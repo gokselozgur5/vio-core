@@ -59,3 +59,26 @@ The 15-DoF inertial residual $r_{\mathcal{I}_{ij}} = [r_{\Delta R}^\top, r_{\Del
 $$H_p = H_{rr} - H_{rm} H_{mm}^{\dagger} H_{mr}, \qquad b_p = b_r - H_{rm} H_{mm}^{\dagger} b_m$$
 
 First-Estimates Jacobians (FEJ) freeze linearization points on marginalized variables so 4-DoF global yaw and translation unobservability is preserved without spurious information gain.
+
+## Design Invariants & Verification Targets
+
+| Invariant | Specification Target | Verification Gate |
+| --- | --- | --- |
+| Analytical Jacobian accuracy | Central finite-difference discrepancy $\|J_{\text{analytic}} - J_{\text{fd}}\|_\infty < 10^{-6}$ including small-angle Taylor regimes | Manifold, IMU, and camera Jacobian test suites |
+| Covariance & Hessian conditioning | Explicit $P \leftarrow \frac{1}{2}(P + P^\top)$ symmetrization, damped Cholesky solve, and PSD eigenvalue clamping ($\lambda \ge 0$) | Positive semi-definite conditioning assertions |
+| Deterministic execution | Zero ambient OS RNG; fixed-seed `XorShift64` RANSAC sampling and canonical landmark/keyframe iteration order | Bitwise-identical trajectory checksum across runs |
+| Memory & type safety | `#![forbid(unsafe_code)]` across pure-Rust crates; pre-allocated sliding-window arenas during steady-state optimization | `cargo clippy -- -D warnings` and C-ABI boundary tests |
+| Zero external solver coupling | Self-contained Rust linear algebra and manifold primitives with zero C++, BLAS, LAPACK, or runtime crate dependencies | Dependency tree audit (`cargo tree --edges normal`) |
+
+## Milestone Roadmap
+
+| Milestone | Scope | Exit Gate |
+| --- | --- | --- |
+| `v0.1.0` Manifold & Camera Foundations | `vio-math` (`SO(3)`/`SE(3)` Lie groups, Cholesky/QR) and `vio-camera` (pinhole, equidistant, distortion Jacobians) | `< 1e-6` finite-difference Jacobian verification across singularity boundaries |
+| `v0.2.0` Visual Front-End & IMU Pre-Integration | `vio-imu` (Forster manifold pre-integration, covariance/bias propagation) and `vio-frontend` (FAST, pyramidal KLT, seeded RANSAC) | Bias-relinearization accuracy and outlier-contaminated synthetic tracking tests |
+| `v0.3.0` Sliding-Window Factor-Graph Solver | `vio-backend` (Levenberg-Marquardt solver, Huber/Cauchy loss, Schur landmark elimination, FEJ marginalization prior) | 4-DoF unobservable nullspace preservation and closed-trajectory convergence |
+| `v0.4.0` Trajectory Benchmarks & C-ABI | `vio-ffi` (`repr(C)` zero-copy C-ABI) and `vio-cli` (deterministic inertial-visual replay, ATE/RPE drift benchmarks) | Reproducible GNSS-denied drift bounds and C header/ABI layout assertions |
+
+## License
+
+MIT. See [`LICENSE`](LICENSE).
