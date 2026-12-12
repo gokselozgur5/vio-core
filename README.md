@@ -8,7 +8,14 @@ The core mathematical, camera, inertial, front-end, and optimization crates are 
 
 > [!NOTE]
 > This repository currently defines the pre-implementation system architecture, manifold formulation, and verification invariants.
-> Workspace crates listed below are planned specification targets tracked across milestones `v0.1.0` through `v0.4.0`.
+> Workspace crates listed below are planned specification targets tracked across milestones `v0.1.0` through `v1.0.0`.
+
+## Specification Documents
+
+- [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md) — Functional (`REQ-001`..`REQ-012`), numerical, determinism, latency/memory (`REQ-013`..`REQ-022`), and failure-mode requirements.
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — Workspace crate DAG, contention-free module layout, and locked Rust public traits (`Scalar`, `So3`, `Se3`, `CameraModel`, `PreintegratedImu`, `VioError`).
+- [`docs/VERIFICATION.md`](docs/VERIFICATION.md) — Analytical vs. finite-difference Jacobian gates (`< 1e-6`), FEJ 4-DoF nullspace invariants, repro-first defect workflow, and CI gates.
+- [`docs/ROADMAP.md`](docs/ROADMAP.md) — Eight-milestone delivery schedule (`v0.1.0`..`v1.0.0`) and measurable Definition of Done criteria.
 
 ## Planned Workspace Crates
 
@@ -19,10 +26,12 @@ The core mathematical, camera, inertial, front-end, and optimization crates are 
 | `vio-imu` | Inertial Kinematics | Forster on-manifold `SO(3)` IMU pre-integration, first-order gyro/accel bias Jacobians, discrete noise covariance propagation | None (`no_std` core) |
 | `vio-frontend` | Visual Tracking | Grid-uniform FAST corner detection, pyramidal Lucas-Kanade (KLT) optical flow, deterministic RANSAC outlier gating, keyframe selection | None |
 | `vio-backend` | Factor-Graph Solver | Sliding-window nonlinear least-squares (Levenberg-Marquardt), robust M-estimators, Schur-complement landmark elimination, FEJ marginalization | None |
+| `vio-loop` | Place Recognition & Loop Closure | BRIEF/ORB binary descriptors, hierarchical binary vocabulary tree, and 7-DoF `Sim(3)` pose-graph optimization (`v0.6.0`) | None |
 | `vio-ffi` | Systems Integration | Zero-copy `repr(C)` C-ABI surface with explicit panic/bounds guards for embedded flight controllers and C/C++ robotics stacks | None |
 | `vio-cli` | Offline Evaluation | Deterministic dataset replay, EuRoC/TUM-VI trajectory runner, ATE/RPE drift evaluator, and CSV/JSON diagnostic output | `std` only |
+| `vio-viz` | 3D Trajectory Studio | Optional WASM/WebGPU 3D camera-frustum, sparse landmark point-cloud, and covisibility visualizer (`v0.7.0`) | WebGPU / WASM (`v0.7.0`) |
 
-All pure-Rust library crates (`vio-math`, `vio-camera`, `vio-imu`, `vio-frontend`, `vio-backend`) enforce `#![forbid(unsafe_code)]`; `unsafe` is confined strictly to the `vio-ffi` C-ABI boundary.
+All pure-Rust estimation crates (`vio-math`, `vio-camera`, `vio-imu`, `vio-frontend`, `vio-backend`, `vio-loop`) enforce `#![forbid(unsafe_code)]`; `unsafe` is confined strictly to the `vio-ffi` C-ABI boundary.
 
 ## Pipeline Architecture
 
@@ -78,6 +87,10 @@ First-Estimates Jacobians (FEJ) freeze linearization points on marginalized vari
 | `v0.2.0` Visual Front-End & IMU Pre-Integration | `vio-imu` (Forster manifold pre-integration, covariance/bias propagation) and `vio-frontend` (FAST, pyramidal KLT, seeded RANSAC) | Bias-relinearization accuracy and outlier-contaminated synthetic tracking tests |
 | `v0.3.0` Sliding-Window Factor-Graph Solver | `vio-backend` (Levenberg-Marquardt solver, Huber/Cauchy loss, Schur landmark elimination, FEJ marginalization prior) | 4-DoF unobservable nullspace preservation and closed-trajectory convergence |
 | `v0.4.0` Trajectory Benchmarks & C-ABI | `vio-ffi` (`repr(C)` zero-copy C-ABI) and `vio-cli` (deterministic inertial-visual replay, ATE/RPE drift benchmarks) | Reproducible GNSS-denied drift bounds and C header/ABI layout assertions |
+| `v0.5.0` Stereo, Fisheye & Online Extrinsic Calibration | Stereo epipolar factors, double-sphere/omnidirectional models, and online camera-IMU spatial/temporal calibration | Direct metric scale recovery and `< 1e-6` extrinsic/temporal Jacobian verification |
+| `v0.6.0` Binary Vocabulary & Sim(3) Pose-Graph Loop Closure | `vio-loop` (BRIEF/ORB descriptors, binary vocabulary tree, geometric verification, 7-DoF `Sim(3)` pose graph) | Zero false-positive loop merges and long-horizon drift collapse under deterministic replay |
+| `v0.7.0` Dataset Suite & WebGPU 3D Trajectory Studio | Native EuRoC/TUM-VI dataset loaders, batch ATE/RPE suite, and `vio-viz` WASM/WebGPU 3D trajectory visualizer | Deterministic benchmark regression reports and interactive 60 FPS 3D frustum/cloud playback |
+| `v1.0.0` Production Hardening, SIMD Kernels & Certification | Zero-allocation steady-state arenas, SIMD image-patch kernels, malformed-input fuzzing, and frozen `1.0` C-ABI | Zero steady-state heap allocations, `< 5 ms` / `< 10 ms` latency budgets, and ABI certification |
 
 ## License
 
