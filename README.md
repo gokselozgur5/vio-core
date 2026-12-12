@@ -23,3 +23,39 @@ The core mathematical, camera, inertial, front-end, and optimization crates are 
 | `vio-cli` | Offline Evaluation | Deterministic dataset replay, EuRoC/TUM-VI trajectory runner, ATE/RPE drift evaluator, and CSV/JSON diagnostic output | `std` only |
 
 All pure-Rust library crates (`vio-math`, `vio-camera`, `vio-imu`, `vio-frontend`, `vio-backend`) enforce `#![forbid(unsafe_code)]`; `unsafe` is confined strictly to the `vio-ffi` C-ABI boundary.
+
+## Pipeline Architecture
+
+```mermaid
+flowchart LR
+    CAM["Camera Stream (20-60 Hz)"] --> FAST["Grid FAST + Pyramidal KLT"]
+    FAST --> RANSAC["Deterministic RANSAC Gate"]
+    IMU["IMU Stream (200-400 Hz)"] --> PRE["Forster SO(3) Pre-Integration"]
+    RANSAC --> KF["Keyframe & Landmark Graph"]
+    PRE --> FG["Sliding-Window Factor Graph"]
+    KF --> FG
+    FG --> SCHUR["Schur Landmark Elimination + LM Step"]
+    SCHUR --> MARG["FEJ Schur Marginalization Prior"]
+    MARG --> FG
+    SCHUR --> POSE["6-DoF Pose, Twist & Covariance"]
+```
+
+## Mathematical Formulation
+
+**Manifold state representation.** Each keyframe $k$ inside the sliding window maintains the navigation state $x_k = (R_k, p_k, v_k, b_{g,k}, b_{a,k}) \in \mathrm{SO}(3) \times \mathbb{R}^3 \times \mathbb{R}^3 \times \mathbb{R}^3 \times \mathbb{R}^3$, paired with inverse-depth visual landmarks $\rho_l \in \mathbb{R}^+$.
+
+Tangent-space perturbations $\delta \xi_k = (\delta \theta_k, \delta p_k, \delta v_k, \delta b_{g,k}, \delta b_{a,k}) \in \mathbb{R}^{15}$ retract onto the rotation manifold via the right-plus operator $R_k \leftarrow R_k \operatorname{Exp}(\delta \theta_k)$, while Euclidean blocks update additively.
+
+**Forster IMU pre-integration.** Raw inertial measurements between keyframes $i$ and $j$ are summarized on-manifold as $(\Delta R_{ij}, \Delta v_{ij}, \Delta p_{ij})$ at linearization biases $(\bar{b}_{g,i}, \bar{b}_{a,i})$ without re-integrating raw samples when biases shift:
+
+$$\Delta R_{ij}(b_{g,i}) \approx \Delta \tilde{R}_{ij} \operatorname{Exp}\!\left(\frac{\partial \Delta \bar{R}_{ij}}{\partial b_g} \delta b_{g,i}\right), \quad \Delta v_{ij}(b_i) \approx \Delta \tilde{v}_{ij} + \frac{\partial \Delta \bar{v}_{ij}}{\partial b_g}\delta b_{g,i} + \frac{\partial \Delta \bar{v}_{ij}}{\partial b_a}\delta b_{a,i}, \quad \Delta p_{ij}(b_i) \approx \Delta \tilde{p}_{ij} + \frac{\partial \Delta \bar{p}_{ij}}{\partial b_g}\delta b_{g,i} + \frac{\partial \Delta \bar{p}_{ij}}{\partial b_a}\delta b_{a,i}$$
+
+The 15-DoF inertial residual $r_{\mathcal{I}_{ij}} = [r_{\Delta R}^\top, r_{\Delta v}^\top, r_{\Delta p}^\top, r_{b_g}^\top, r_{b_a}^\top]^\top$ enforces $r_{\Delta R} = \operatorname{Log}\!\left(\Delta R_{ij}(b_{g,i})^\top R_i^\top R_j\right)$ weighted by the propagated pre-integration covariance $\Sigma_{ij}^{-1}$.
+
+**Visual reprojection residual.** A landmark anchored in host keyframe $h$ with inverse depth $\rho_l$ transforms into target camera frame $c$ as $X_c = R_{bc}^\top \!\left(R_c^\top \!\left(R_h (R_{bc} \, \rho_l^{-1} \pi^{-1}(u_h) + p_{bc}) + p_h - p_c\right) - p_{bc}\right)$, yielding the pixel/tangent residual $r_{c,l} = z_{c,l} - \pi(X_c)$.
+
+**Schur-complement marginalization.** Partitioning the Levenberg-Marquardt normal equations over marginalized states $\delta x_m$ and retained states $\delta x_r$ produces the linearized prior $H_p \, \delta x_r = b_p$:
+
+$$H_p = H_{rr} - H_{rm} H_{mm}^{\dagger} H_{mr}, \qquad b_p = b_r - H_{rm} H_{mm}^{\dagger} b_m$$
+
+First-Estimates Jacobians (FEJ) freeze linearization points on marginalized variables so 4-DoF global yaw and translation unobservability is preserved without spurious information gain.
