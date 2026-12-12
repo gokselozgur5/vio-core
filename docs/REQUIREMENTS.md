@@ -25,3 +25,27 @@ This document defines the normative functional, numerical, determinism, resource
 - **Learned runtime inference:** Neural feature detectors, learned optical flow, and ONNX/GPU inference dependencies are excluded from the estimation pipeline.
 - **External C++/BLAS/LAPACK coupling:** Linking Eigen, Ceres, GTSAM, OpenCV, SuiteSparse, or system BLAS/LAPACK libraries is prohibited across all workspace crates.
 - **Tightly coupled GNSS/magnetometer fusion:** Core crates estimate local metric visual-inertial odometry and loop-closed trajectories in a gravity-aligned frame without global geodetic filtering.
+
+## 3. Numerical, Determinism, and Resource Requirements (`REQ-013`..`REQ-022`)
+
+| ID | Category | Normative Requirement |
+| --- | --- | --- |
+| `REQ-013` | Precision | Default estimation math executes in IEEE-754 `f64` while manifold and camera primitives remain generic over a sealed `Scalar` trait (`f32`/`f64`). |
+| `REQ-014` | Small-Angle Stability | Lie group `Exp`, `Log`, and right/left Jacobians must switch to fourth-order Taylor expansions below $\theta < 10^{-7}\text{ rad}$ with zero division-by-zero branches. |
+| `REQ-015` | Jacobian Accuracy | Every analytical Jacobian across `vio-math`, `vio-camera`, `vio-imu`, and `vio-backend` must match central finite differences within $\|J_{\text{analytic}} - J_{\text{fd}}\|_\infty < 10^{-6}$. |
+| `REQ-016` | Manifold Projection | Rotation states must satisfy $\|R^\top R - I\|_F < 10^{-12}$ and $\det(R) > 0$; periodic SVD/polar re-orthonormalization triggers whenever drift exceeds $10^{-9}$. |
+| `REQ-017` | PSD Conditioning | Pre-integration covariances and marginalized prior Hessians must enforce $P \leftarrow \frac{1}{2}(P + P^\top)$ and clamp negative eigenvalues ($\lambda < 0$) to zero. |
+| `REQ-018` | Determinism | Ambient OS entropy, `HashMap` randomized hashing, and non-deterministic thread reductions are prohibited; RANSAC uses explicit `XorShift64` seeds and BTree/sorted IDs. |
+| `REQ-019` | Memory Safety | Pure-Rust estimation crates (`vio-math`, `vio-camera`, `vio-imu`, `vio-frontend`, `vio-backend`, `vio-loop`) enforce `#![forbid(unsafe_code)]`. |
+| `REQ-020` | Zero-Allocation Hot Path | Steady-state `v1.0.0` frame tracking, IMU integration, and sliding-window optimization operate inside pre-allocated workspace arenas with zero heap allocations per frame. |
+| `REQ-021` | Latency & Footprint | Single-thread `752x480` stereo + `200 Hz` IMU processing targets `< 5.0 ms` front-end tracking, `< 10.0 ms` sliding-window solve (10 keyframes, 150 landmarks), and `< 16 MiB` steady-state RAM. |
+| `REQ-022` | Error Discipline | Libraries return typed `Result<T, VioError>` values for non-finite inputs, singular systems, or invalid parameters and never panic on malformed sensor packets. |
+
+## 4. Failure-Mode & Recovery Rules
+
+| Fault Condition | Detection Threshold | Mandatory Estimator Response |
+| --- | --- | --- |
+| Non-finite or saturated IMU sample | `NaN`/`Inf`, $\Delta t \le 0$, $\|\omega\| > 35\text{ rad/s}$, or $\|a\| > 160\text{ m/s}^2$ | Reject or clamp sample, inflate pre-integration noise covariance, and return `VioError::InvalidImuSample` if timestamps regress. |
+| Pure rotation / zero-parallax motion | Median tracked ray parallax `< 0.5 deg` across candidate keyframe | Suppress new landmark triangulation, retain non-keyframe visual tracks, and marginalize oldest non-anchor frame instead of corrupting scale. |
+| Visual tracking starvation | Tracked inlier count `< 12` for more than `0.5 s` | Transition to short-horizon IMU dead-reckoning, freeze marginalization prior updates, and trigger visual-inertial re-initialization once features recover. |
+| Singular or indefinite normal equations | Cholesky diagonal pivot $\le 10^{-12}$ during LM iteration | Escalate Levenberg-Marquardt damping $\lambda \leftarrow 10\lambda$ up to 5 retries; if still singular, discard step and preserve last valid manifold state. |
