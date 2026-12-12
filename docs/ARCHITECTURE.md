@@ -45,3 +45,46 @@ flowchart TD
 
 - **Thin `lib.rs` rule:** Every crate's `lib.rs` contains only crate-level lint attributes, `mod` declarations, and `pub use` re-exports so parallel feature branches never contend over implementation code in root files.
 - **Right-perturbation convention:** All manifold Jacobians use right-tangent updates ($R \oplus \delta\theta = R \operatorname{Exp}(\delta\theta)$ and $T \oplus \delta\xi = T \operatorname{Exp}(\delta\xi)$ with $\delta\xi = [\delta\rho^\top, \delta\theta^\top]^\top \in \mathbb{R}^6$).
+
+## 3. Locked Core Rust Public Contracts
+
+All foundational crates bind to the frozen public types and trait signatures below (`Matrix<T, const R: usize, const C: usize>` and `Vec3<T> = Matrix<T, 3, 1>` reside in `vio-math`):
+
+```rust
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VioError {
+    NonFiniteInput,
+    SingularMatrix,
+    InvalidParameter,
+    InvalidProjection,
+    InvalidImuSample,
+    NonMonotonicTimestamp,
+    ConvergenceFailure,
+}
+
+pub trait Scalar: Copy + PartialOrd + core::fmt::Debug + 'static {
+    const ZERO: Self; const ONE: Self; const EPSILON: Self; const SMALL_ANGLE: Self;
+    fn sqrt(self) -> Self; fn sin_cos(self) -> (Self, Self); fn atan2(self, x: Self) -> Self;
+    fn abs(self) -> Self; fn is_finite(self) -> bool;
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct So3<T: Scalar> { mat: Matrix<T, 3, 3> } // exp, log, right_jacobian, compose, inverse, act, normalize
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Se3<T: Scalar> { pub rot: So3<T>, pub trans: Vec3<T> } // exp, log, adjoint, compose, inverse, act
+
+pub trait CameraModel<T: Scalar>: Copy + Send + Sync {
+    fn project(&self, p_cam: &Vec3<T>) -> Result<[T; 2], VioError>;
+    fn project_with_jacobian(&self, p_cam: &Vec3<T>) -> Result<([T; 2], Matrix<T, 2, 3>), VioError>;
+    fn unproject(&self, pixel: &[T; 2]) -> Result<Vec3<T>, VioError>;
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct PreintegratedImu<T: Scalar> {
+    pub dt_sum: T, pub delta_r: So3<T>, pub delta_v: Vec3<T>, pub delta_p: Vec3<T>,
+    pub lin_bias_gyro: Vec3<T>, pub lin_bias_accel: Vec3<T>,
+    pub d_r_d_bg: Matrix<T, 3, 3>, pub d_v_d_bg: Matrix<T, 3, 3>, pub d_v_d_ba: Matrix<T, 3, 3>,
+    pub d_p_d_bg: Matrix<T, 3, 3>, pub d_p_d_ba: Matrix<T, 3, 3>, pub cov: Matrix<T, 9, 9>,
+}
+```
