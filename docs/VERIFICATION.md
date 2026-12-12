@@ -17,3 +17,27 @@ $$[J_{\text{fd}}]_{:,i} = \frac{f(x \oplus h e_i) \ominus f(x \oplus (-h e_i))}{
 | Reprojection & inertial factors | `vio-backend` | All pose, velocity, bias, extrinsic, and inverse-depth Jacobians satisfy $\|J - J_{\text{fd}}\|_\infty < 10^{-6}$ | Near-horizon landmarks ($\rho \to 10^{-4}$) and Huber/Cauchy transition thresholds |
 | FEJ 4-DoF unobservable nullspace | `vio-backend` | Sliding-window + marginalized prior Hessian retains 4-DoF global yaw/position nullspace ($\lambda_{1..4} / \lambda_5 < 10^{-9}$) | Sequential keyframe marginalization across closed-loop synthetic trajectories |
 | PSD covariance & Schur prior | `vio-imu`, `vio-backend` | $\|H_p - H_p^\top\|_\infty = 0$ and $\lambda_{\min}(H_p) \ge 0$ after eigenvalue clamping; Cholesky residual $< 10^{-10}$ | Rank-deficient landmark blocks and ill-conditioned pseudo-inverse elimination |
+
+## 2. Repro-First Defect Resolution Protocol
+
+Every numerical, algorithmic, or memory-boundary defect follows a strict two-commit resolution sequence:
+
+1. **Isolated reproduction commit:** Introduce a minimal, deterministic unit or integration test with fixed synthetic inputs that reproduces the defect and fails cleanly against the unpatched logic (or asserts the broken invariant under an explicit regression harness).
+2. **Surgical fix commit:** Apply the minimal mathematical or structural correction in a separate atomic commit that turns the reproduction test green without altering unrelated tolerances or public contracts.
+
+## 3. Deterministic Seed & Ordering Policy
+
+- **Canonical PRNG:** All randomized algorithms (2-point/5-point RANSAC, synthetic noise injection, vocabulary-tree k-means initialization) accept an explicit 64-bit `XorShift64` state seeded by default with `0x5649_4F5F_434F_5245`.
+- **Zero ambient non-determinism:** Reading OS entropy, wall-clock timestamps inside estimator math, or `std::collections::HashMap` iteration order is prohibited; factor assembly iterates strictly in ascending `(KeyframeId, LandmarkId)` order.
+- **Bitwise replay parity:** Re-running the same dataset sequence on the same target architecture must emit bitwise-identical pose states (`f64::to_bits`) and identical trajectory checksums.
+
+## 4. Continuous Integration Quality Gates
+
+| Gate | Command / Check | Blocking Requirement |
+| --- | --- | --- |
+| Formatting | `cargo fmt --all -- --check` | Zero formatting diffs across all workspace crates |
+| Static lints | `cargo clippy --workspace --all-targets -- -D warnings` | Zero warnings; `#![forbid(unsafe_code)]` enforced outside `vio-ffi` |
+| Dependency audit | `cargo tree --edges normal` | Zero external runtime crates in `vio-math`..`vio-ffi`; zero C++/BLAS/LAPACK links |
+| Unit & Jacobian suite | `cargo test --workspace` | 100% pass across analytical vs. finite-difference Jacobian, nullspace, and PSD suites |
+| `no_std` compilation | `cargo check -p vio-math -p vio-camera -p vio-imu --no-default-features` | Core math, camera, and IMU crates compile cleanly without `std` |
+| C-ABI & memory safety | `cargo test -p vio-ffi` (plus Miri on ABI unit tests) | Validated struct sizes/alignments, null-pointer guards, and panic containment |
