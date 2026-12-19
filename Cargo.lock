@@ -3,6 +3,14 @@
 version = 4
 
 [[package]]
+name = "vio-backend"
+version = "0.1.0"
+dependencies = [
+ "vio-imu",
+ "vio-math",
+]
+
+[[package]]
 name = "vio-camera"
 version = "0.1.0"
 dependencies = [
