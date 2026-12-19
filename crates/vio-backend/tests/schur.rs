@@ -48,3 +48,14 @@ fn reduced_and_recovered_increments_match_full_dense_solve() {
         assert!((actual - expected).abs() < 1e-12);
     }
 }
+
+#[test]
+fn recovery_preserves_a_subnormal_depth_row() {
+    let smallest = f64::from_bits(1);
+    let depth = DepthNormalBlock {
+        diagonal: smallest,
+        gradient: 0.0,
+        coupling: [smallest],
+    };
+    assert_eq!(depth.recover(&[0.5]), Ok(-0.5));
+}
