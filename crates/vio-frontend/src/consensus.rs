@@ -35,7 +35,7 @@ pub(super) fn search<const N: usize, M: Copy, C>(
             if inlier_count >= N
                 && best
                     .as_ref()
-                    .map_or(true, |old| inlier_count > old.inlier_count)
+                    .is_none_or(|old| inlier_count > old.inlier_count)
             {
                 best = Some(RansacResult {
                     model,
