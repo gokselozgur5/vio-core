@@ -98,3 +98,35 @@ macro_rules! impl_checked_mul {
 
 impl_checked_mul!(f32);
 impl_checked_mul!(f64);
+
+macro_rules! impl_vec3_operations {
+    ($scalar:ty) => {
+        impl Vec3<$scalar> {
+            /// Returns the skew matrix `[a]x` with action `[a]x b = a.cross(b)`.
+            ///
+            /// Returns [`crate::VioError::NonFiniteInput`] for a non-finite vector.
+            pub fn skew(&self) -> Result<Matrix<$scalar, 3, 3>, crate::VioError> {
+                let [[x], [y], [z]] = self.rows;
+                if ![x, y, z].into_iter().all(<$scalar>::is_finite) {
+                    return Err(crate::VioError::NonFiniteInput);
+                }
+                Ok(Matrix::from_rows([
+                    [0.0, -z, y],
+                    [z, 0.0, -x],
+                    [-y, x, 0.0],
+                ]))
+            }
+
+            /// Returns the right-handed cross product of two column vectors.
+            ///
+            /// Returns [`crate::VioError::NonFiniteInput`] for non-finite operands
+            /// or non-finite intermediate results, including overflow.
+            pub fn cross(&self, rhs: &Self) -> Result<Self, crate::VioError> {
+                self.skew()?.checked_mul(rhs)
+            }
+        }
+    };
+}
+
+impl_vec3_operations!(f32);
+impl_vec3_operations!(f64);
