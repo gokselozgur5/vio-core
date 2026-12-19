@@ -406,3 +406,47 @@ fn position_error(state: NavigationState, reference: NavigationState) -> f64 {
         .sum::<f64>()
         .sqrt()
 }
+
+fn replay(
+    mode: &str,
+    (mut states, gravity): ([NavigationState; 5], Vec3<f64>),
+    visibility: [[bool; POINTS.len()]; 4],
+) -> [NavigationState; 5] {
+    let reference = truth();
+    for (i, acceleration) in ACCELERATION.into_iter().enumerate() {
+        let frame = i + 1;
+        let mut initial = states[frame];
+        let mut offset = [0.0; 15];
+        offset[..6].copy_from_slice(&[0.08, -0.04, 0.06, 0.02, -0.03, 0.01]);
+        initial
+            .apply_increment(&offset)
+            .expect("finite seed perturbation");
+        let final_state = update_interval(
+            states[i],
+            initial,
+            &samples(i as i64, acceleration),
+            gravity,
+            &reference[frame],
+            visibility[i],
+        )
+        .unwrap_or_else(|error| panic!("{mode}, frame {frame}, window update: {error:?}"));
+        let before = position_error(initial, reference[frame]);
+        let after = position_error(final_state, reference[frame]);
+        println!("{mode}, frame {frame}, position error {before:e} -> {after:e} m");
+        assert!(
+            after < 1e-7 && after < before * 1e-5,
+            "{mode}, frame {frame}, position error {before:e} -> {after:e}"
+        );
+        states[frame] = final_state;
+    }
+    states
+}
+
+#[test]
+fn both_initializers_converge_on_the_closed_trajectory() {
+    let stationary = stationary_seed().expect("stationary initialization");
+    let dynamic = dynamic_seed().expect("dynamic initialization");
+    let visible = [[true; POINTS.len()]; 4];
+    replay("stationary", stationary, visible);
+    replay("dynamic", dynamic, visible);
+}
