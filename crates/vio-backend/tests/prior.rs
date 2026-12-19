@@ -256,3 +256,24 @@ fn conditioning_keeps_gradient_only_in_positive_modes() {
     null_step[..3].copy_from_slice(&[2.0, -2.0, 4.0]);
     assert!(quadratic.quadratic_cost(&null_step).unwrap().abs() < 1e-14);
 }
+
+#[test]
+fn conditioning_removes_gradient_in_a_rotated_exact_zero_mode() {
+    let mut window = KeyframeWindow::<2>::new();
+    let evicted = window.insert(state()).unwrap();
+    let retained = window.insert(state()).unwrap();
+    let mut batch = NormalEquations::<30>::default();
+    for (i, row) in batch.hessian[..15].iter_mut().enumerate() {
+        row[i] = 1.0;
+    }
+    batch.hessian[15][15..17].copy_from_slice(&[1.0, 1.0]);
+    batch.hessian[16][15..17].copy_from_slice(&[1.0, 1.0]);
+    batch.gradient[15..17].copy_from_slice(&[1.0, -1.0]);
+
+    let prior = window
+        .marginalize_frame::<30, 15, 1>(&[evicted, retained], evicted, &batch)
+        .unwrap();
+    assert!(prior.quadratic().gradient[..2]
+        .iter()
+        .all(|g| g.abs() < 1e-14));
+}
