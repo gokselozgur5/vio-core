@@ -37,3 +37,39 @@ impl<const N: usize> NormalEquations<N> {
         Ok(())
     }
 }
+
+use crate::{FrameHandle, KeyframeWindow, LmError, LmOptions, LmTrial};
+
+impl<const W: usize> KeyframeWindow<W, f64> {
+    pub(crate) fn evaluate_lm_step<const N: usize>(
+        &mut self,
+        frames: &[FrameHandle],
+        equations: &mut NormalEquations<N>,
+        (delta, predicted): ([f64; N], f64),
+        evaluate: &mut impl FnMut(&Self) -> Result<NormalEquations<N>, LmError>,
+        options: LmOptions,
+        damping: f64,
+    ) -> Result<LmTrial, LmError> {
+        if predicted <= 0.0 {
+            return Ok(options.trial(damping, None));
+        }
+        let candidate = self.candidate(frames, &delta).map_err(LmError::Window)?;
+        let next = match evaluate(&candidate) {
+            Err(LmError::Numerical(VioError::InvalidProjection)) => {
+                return Ok(options.trial(damping, None));
+            }
+            result => result?,
+        };
+        next.validate_lm().map_err(LmError::Numerical)?;
+        let ratio = (equations.cost - next.cost) / predicted;
+        if !ratio.is_finite() {
+            return Err(LmError::Numerical(VioError::NonFiniteInput));
+        }
+        let trial = options.trial(damping, Some(ratio));
+        if trial.accepted {
+            *self = candidate;
+            *equations = next;
+        }
+        Ok(trial)
+    }
+}
