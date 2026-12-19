@@ -1,0 +1,49 @@
+use crate::{FrameHandle, KeyframeWindow, LmError, LmOptions, LmStop, LmTrial, NormalEquations};
+use vio_math::VioError;
+
+impl<const W: usize> KeyframeWindow<W, f64> {
+    /// Optimizes selected live frames, with 15 right-tangent columns per handle.
+    /// The evaluator must return the same objective and column order on each call.
+    /// Trial records cover completed trials. Errors preserve the last accepted state.
+    pub fn optimize_lm<const N: usize>(
+        &mut self,
+        frames: &[FrameHandle],
+        options: LmOptions,
+        mut evaluate: impl FnMut(&Self) -> Result<NormalEquations<N>, LmError>,
+        mut observe: impl FnMut(LmTrial),
+    ) -> Result<LmStop, LmError> {
+        options.validate().map_err(LmError::Numerical)?;
+        self.validate_selection(frames, N)
+            .map_err(LmError::Window)?;
+        let mut equations = evaluate(self)?;
+        equations.validate_lm().map_err(LmError::Numerical)?;
+        let mut damping = options.initial_damping;
+        let mut singular_attempts = 0;
+        for _ in 0..options.max_trials {
+            let trial = match equations.damped_step(damping) {
+                Ok(step) => {
+                    singular_attempts = 0;
+                    self.evaluate_lm_step(
+                        frames,
+                        &mut equations,
+                        step,
+                        &mut evaluate,
+                        options,
+                        damping,
+                    )?
+                }
+                Err(VioError::SingularMatrix) => {
+                    singular_attempts += 1;
+                    options.trial(damping, None)
+                }
+                Err(error) => return Err(LmError::Numerical(error)),
+            };
+            observe(trial);
+            damping = trial.next_damping;
+            if singular_attempts == 6 {
+                return Ok(LmStop::SingularSystem);
+            }
+        }
+        Ok(LmStop::TrialLimit)
+    }
+}

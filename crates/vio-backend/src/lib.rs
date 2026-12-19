@@ -59,3 +59,4 @@ pub use lm::{LmError, LmOptions, LmStop, LmTrial};
 mod step;
 
 mod damping;
+mod optimizer;
