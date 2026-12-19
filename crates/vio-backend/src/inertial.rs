@@ -21,7 +21,9 @@ macro_rules! impl_factor {
             /// Preintegrates samples using the supplied nominal body-frame biases.
             ///
             /// The bias covariance is for the entire interval, in gyroscope then
-            /// accelerometer XYZ order. Both covariances must be positive definite.
+            /// accelerometer XYZ order, with no cross-covariance with motion.
+            /// Both covariances must be positive definite. A rank-deficient
+            /// covariance returns `VioError::SingularMatrix`.
             pub fn from_samples(
                 samples: &[MotionSample<$scalar>],
                 gyro_bias: Vec3<$scalar>,
@@ -42,6 +44,11 @@ macro_rules! impl_factor {
                 }
                 let mut motion = MotionIntegrator::with_noise(gyro_bias, accel_bias, noise)?;
                 motion.integrate(samples)?;
+                // A single interval injects only six noise components into
+                // nine motion components, so its covariance is rank deficient.
+                if samples.len() == 2 {
+                    return Err(VioError::SingularMatrix);
+                }
                 Ok(Self {
                     span_ns: [first.timestamp_ns, last.timestamp_ns],
                     motion_noise: Cholesky::factor(&motion.covariance().matrix(), 0.0)?,
@@ -55,6 +62,8 @@ macro_rules! impl_factor {
             /// Poses map body to world, gravity is in world coordinates in m/s²,
             /// and the keyframe timestamps must match the sample endpoints exactly.
             /// Rotation uses the right tangent of the bias-corrected increment.
+            /// Bias correction is first order around the integration biases.
+            /// A mismatched or overflowing span returns `VioError::InvalidParameter`.
             pub fn residual(
                 &self,
                 start: &NavigationState<$scalar>,
