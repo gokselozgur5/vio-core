@@ -1,5 +1,5 @@
 use core::ops::{Add, Div, Mul, Neg, Sub};
-use vio_math::{EstimatorScalar, Scalar, So3, Vec3, VioError};
+use vio_math::{EstimatorScalar, Matrix, Scalar, So3, Vec3, VioError};
 
 use crate::interval::{check_angular_rate, interval_ns};
 
@@ -32,6 +32,7 @@ pub struct MotionIntegrator<T: Scalar = EstimatorScalar> {
     gyro_bias: Vec3<T>,
     accel_bias: Vec3<T>,
     end_ns: Option<i64>,
+    rotation_gyro_bias_jacobian: Matrix<T, 3, 3>,
 }
 
 impl<T: Scalar + From<u8>> MotionDelta<T> {
@@ -57,12 +58,21 @@ impl<T: Scalar + From<u8>> MotionIntegrator<T> {
             gyro_bias,
             accel_bias,
             end_ns: None,
+            rotation_gyro_bias_jacobian: Matrix::zeros(),
         })
     }
 
     /// Returns the current increments.
     pub fn delta(&self) -> MotionDelta<T> {
         self.delta
+    }
+
+    /// Derivative of the rotation increment with respect to gyroscope bias.
+    ///
+    /// Columns use a right tangent: a bias change applies
+    /// `Exp(J * bias_change)` on the right of the nominal rotation.
+    pub fn rotation_gyro_bias_jacobian(&self) -> Matrix<T, 3, 3> {
+        self.rotation_gyro_bias_jacobian
     }
 
     /// Returns the gyroscope and accelerometer bias estimates, in that order.
@@ -74,6 +84,7 @@ impl<T: Scalar + From<u8>> MotionIntegrator<T> {
     pub fn reset(&mut self) {
         self.delta = MotionDelta::identity();
         self.end_ns = None;
+        self.rotation_gyro_bias_jacobian = Matrix::zeros();
     }
 }
 
@@ -129,20 +140,19 @@ where
     }
 
     fn advance(
-        &self,
         delta: MotionDelta<T>,
-        sample: &MotionSample<T>,
+        increment: &So3<T>,
+        body_acceleration: &Vec3<T>,
         dt: T,
     ) -> Result<MotionDelta<T>, VioError> {
-        let (angle, body_acceleration) = self.corrected_measurement(sample, dt)?;
-        let acceleration = delta.rotation.act(&body_acceleration)?.into_rows();
+        let acceleration = delta.rotation.act(body_acceleration)?.into_rows();
 
         let velocity = delta.velocity.into_rows();
         let position = delta.position.into_rows();
         let dv = acceleration.map(|[value]| [value * dt]);
         let half_dt = dt * <T as From<f32>>::from(0.5);
         Ok(MotionDelta {
-            rotation: delta.rotation.compose(&So3::exp(&angle)?)?,
+            rotation: delta.rotation.compose(increment)?,
             velocity: checked_vector(core::array::from_fn(|i| [velocity[i][0] + dv[i][0]]))?,
             position: checked_vector(core::array::from_fn(|i| {
                 [position[i][0] + (velocity[i][0] * dt + dv[i][0] * half_dt)]
@@ -183,13 +193,32 @@ macro_rules! impl_integrate {
                 }
 
                 let mut delta = self.delta;
+                let mut rotation_jacobian = self.rotation_gyro_bias_jacobian;
                 for pair in samples.windows(2) {
                     let duration_ns = interval_ns(pair[0].timestamp_ns, pair[1].timestamp_ns)?;
                     let dt = duration_ns as $scalar / 1_000_000_000.0;
-                    delta = self.advance(delta, &pair[0], dt)?;
+                    let (angle, acceleration) = self.corrected_measurement(&pair[0], dt)?;
+                    let increment = So3::exp(&angle)?;
+                    let transported = increment
+                        .inverse()
+                        .matrix()
+                        .checked_mul(&rotation_jacobian)?;
+                    let local = So3::right_jacobian(&angle)?.into_rows();
+                    let mut rows = transported.into_rows();
+                    for (row, local_row) in rows.iter_mut().zip(local) {
+                        for (entry, local_entry) in row.iter_mut().zip(local_row) {
+                            *entry -= dt * local_entry;
+                            if !entry.is_finite() {
+                                return Err(VioError::NonFiniteInput);
+                            }
+                        }
+                    }
+                    rotation_jacobian = Matrix::from_rows(rows);
+                    delta = Self::advance(delta, &increment, &acceleration, dt)?;
                 }
 
                 self.delta = delta;
+                self.rotation_gyro_bias_jacobian = rotation_jacobian;
                 self.end_ns = samples.last().map(|sample| sample.timestamp_ns);
                 Ok(())
             }
