@@ -17,7 +17,9 @@ fn rotate<const N: usize>(a: &mut [[f64; N]; N], basis: &mut [[f64; N]; N], p: u
             a[q][i] = right;
         }
     }
-    let shift = (s / c) * pq;
+    // Equal diagonals give an exact shift magnitude of |pq|. Computing it
+    // through the trigonometric ratio can turn an exact zero mode positive.
+    let shift = if pp == qq { pq.abs() } else { (s / c) * pq };
     a[p][p] = pp + shift;
     a[q][q] = qq - shift;
     a[p][q] = 0.0;
