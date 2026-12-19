@@ -33,6 +33,8 @@ pub struct MotionIntegrator<T: Scalar = EstimatorScalar> {
     accel_bias: Vec3<T>,
     end_ns: Option<i64>,
     rotation_gyro_bias_jacobian: Matrix<T, 3, 3>,
+    velocity_gyro_bias_jacobian: Matrix<T, 3, 3>,
+    position_gyro_bias_jacobian: Matrix<T, 3, 3>,
 }
 
 impl<T: Scalar + From<u8>> MotionDelta<T> {
@@ -59,6 +61,8 @@ impl<T: Scalar + From<u8>> MotionIntegrator<T> {
             accel_bias,
             end_ns: None,
             rotation_gyro_bias_jacobian: Matrix::zeros(),
+            velocity_gyro_bias_jacobian: Matrix::zeros(),
+            position_gyro_bias_jacobian: Matrix::zeros(),
         })
     }
 
@@ -75,6 +79,16 @@ impl<T: Scalar + From<u8>> MotionIntegrator<T> {
         self.rotation_gyro_bias_jacobian
     }
 
+    /// Derivative of the starting-frame velocity increment with respect to gyroscope bias.
+    pub fn velocity_gyro_bias_jacobian(&self) -> Matrix<T, 3, 3> {
+        self.velocity_gyro_bias_jacobian
+    }
+
+    /// Derivative of the starting-frame position increment with respect to gyroscope bias.
+    pub fn position_gyro_bias_jacobian(&self) -> Matrix<T, 3, 3> {
+        self.position_gyro_bias_jacobian
+    }
+
     /// Returns the gyroscope and accelerometer bias estimates, in that order.
     pub fn biases(&self) -> (Vec3<T>, Vec3<T>) {
         (self.gyro_bias, self.accel_bias)
@@ -85,6 +99,8 @@ impl<T: Scalar + From<u8>> MotionIntegrator<T> {
         self.delta = MotionDelta::identity();
         self.end_ns = None;
         self.rotation_gyro_bias_jacobian = Matrix::zeros();
+        self.velocity_gyro_bias_jacobian = Matrix::zeros();
+        self.position_gyro_bias_jacobian = Matrix::zeros();
     }
 }
 
@@ -194,10 +210,30 @@ macro_rules! impl_integrate {
 
                 let mut delta = self.delta;
                 let mut rotation_jacobian = self.rotation_gyro_bias_jacobian;
+                let mut velocity_jacobian = self.velocity_gyro_bias_jacobian.into_rows();
+                let mut position_jacobian = self.position_gyro_bias_jacobian.into_rows();
                 for pair in samples.windows(2) {
                     let duration_ns = interval_ns(pair[0].timestamp_ns, pair[1].timestamp_ns)?;
                     let dt = duration_ns as $scalar / 1_000_000_000.0;
                     let (angle, acceleration) = self.corrected_measurement(&pair[0], dt)?;
+                    // The derivative of R * Exp(perturbation) * acceleration
+                    // uses the interval's starting rotation and tangent.
+                    let force_skew = delta.rotation.matrix().checked_mul(&acceleration.skew()?)?;
+                    let force_derivative = force_skew.checked_mul(&rotation_jacobian)?.into_rows();
+                    let half_dt = dt * 0.5;
+                    for (row, force_row) in force_derivative.iter().enumerate() {
+                        for (column, &force_entry) in force_row.iter().enumerate() {
+                            let velocity = &mut velocity_jacobian[row][column];
+                            let position = &mut position_jacobian[row][column];
+                            let dv = -force_entry * dt;
+                            *position += *velocity * dt + dv * half_dt;
+                            *velocity += dv;
+                            if !position.is_finite() || !velocity.is_finite() {
+                                return Err(VioError::NonFiniteInput);
+                            }
+                        }
+                    }
+
                     let increment = So3::exp(&angle)?;
                     let transported = increment
                         .inverse()
@@ -219,6 +255,8 @@ macro_rules! impl_integrate {
 
                 self.delta = delta;
                 self.rotation_gyro_bias_jacobian = rotation_jacobian;
+                self.velocity_gyro_bias_jacobian = Matrix::from_rows(velocity_jacobian);
+                self.position_gyro_bias_jacobian = Matrix::from_rows(position_jacobian);
                 self.end_ns = samples.last().map(|sample| sample.timestamp_ns);
                 Ok(())
             }
