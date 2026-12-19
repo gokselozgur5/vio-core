@@ -102,3 +102,50 @@ pub unsafe extern "C" fn vio_estimator_reset(handle: *mut VioEstimator) -> VioSt
         VioStatus::Ok
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::VioInitOptions;
+    use std::ptr::{null, null_mut};
+
+    fn options() -> VioInitOptions {
+        VioInitOptions {
+            rotation: [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]],
+            position: [1., 2., 3.],
+            velocity: [0.; 3],
+            gyro_bias: [0.; 3],
+            accel_bias: [0.; 3],
+        }
+    }
+
+    #[test]
+    fn raw_handle_lifecycle() {
+        let mut handle = null_mut();
+        // SAFETY: Output and options are live stack objects. The returned handle
+        // is used sequentially and consumed once at the end.
+        unsafe {
+            assert_eq!(vio_estimator_create(&mut handle), VioStatus::Ok);
+            assert!(!handle.is_null());
+            assert_eq!(vio_estimator_initialize(handle, &options()), VioStatus::Ok);
+            assert_eq!(vio_estimator_reset(handle), VioStatus::Ok);
+            assert_eq!(vio_estimator_reset(handle), VioStatus::Ok);
+            assert_eq!(vio_estimator_initialize(handle, &options()), VioStatus::Ok);
+            assert_eq!(vio_estimator_destroy(handle), VioStatus::Ok);
+        }
+    }
+
+    #[test]
+    fn null_pointers_return_stable_status() {
+        // SAFETY: These calls present only checked null input pointers or live options.
+        unsafe {
+            assert_eq!(vio_estimator_create(null_mut()), VioStatus::NullPointer);
+            assert_eq!(vio_estimator_reset(null_mut()), VioStatus::NullPointer);
+            assert_eq!(vio_estimator_destroy(null_mut()), VioStatus::NullPointer);
+            assert_eq!(
+                vio_estimator_initialize(null_mut(), null()),
+                VioStatus::NullPointer
+            );
+        }
+    }
+}
