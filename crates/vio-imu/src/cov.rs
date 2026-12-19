@@ -44,13 +44,30 @@ impl<T: Scalar + Into<f64>> ImuNoise<T> {
         if rows != Matrix::from_rows(rows).transpose().into_rows() {
             return Err(VioError::InvalidParameter);
         }
-        let scale = rows.iter().flatten().fold(0.0_f64, |m, x| m.max(x.abs()));
-        if scale != 0.0 {
-            for x in rows.iter_mut().flatten() {
-                *x /= scale;
-            }
-            validate_psd(rows)?;
+        let mut deviations = [0.0; 6];
+        for (i, deviation) in deviations.iter_mut().enumerate() {
+            *deviation = vio_math::checked_sqrt(rows[i][i])?;
         }
+        // Check PSD in correlation coordinates so a large variance cannot
+        // mask invalid covariance on a smaller axis.
+        for (i, &left) in deviations.iter().enumerate() {
+            for (j, &right) in deviations.iter().enumerate().skip(i) {
+                let value = rows[i][j];
+                if value == 0.0 {
+                    continue;
+                }
+                if left == 0.0 || right == 0.0 {
+                    return Err(VioError::InvalidParameter);
+                }
+                let correlation = (value / left.max(right)) / left.min(right);
+                if correlation.abs() > 1.0 + 32.0 * f64::EPSILON {
+                    return Err(VioError::InvalidParameter);
+                }
+                rows[i][j] = correlation;
+                rows[j][i] = correlation;
+            }
+        }
+        validate_psd(rows)?;
         Ok(Self(covariance))
     }
 }
