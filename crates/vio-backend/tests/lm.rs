@@ -173,3 +173,53 @@ fn reduces_cost_on_an_overdetermined_two_view_inertial_window() {
         }
     }
 }
+
+#[test]
+fn zero_prediction_skips_candidate_evaluation() {
+    let mut window = KeyframeWindow::<1>::new();
+    let frame = window.insert(state()).unwrap();
+    let mut evaluations = 0;
+    let mut trials = Vec::new();
+    let stop = window
+        .optimize_lm(
+            &[frame],
+            LmOptions {
+                max_trials: 2,
+                ..LmOptions::default()
+            },
+            |_| {
+                evaluations += 1;
+                Ok(NormalEquations::<15>::default())
+            },
+            |trial| trials.push(trial),
+        )
+        .unwrap();
+    assert_eq!(stop, LmStop::TrialLimit);
+    assert_eq!(evaluations, 1);
+    assert_eq!(trials.len(), 2);
+    assert!(trials
+        .iter()
+        .all(|trial| trial.gain_ratio.is_none() && !trial.accepted));
+    assert_eq!(window.get(frame), Ok(&state()));
+}
+
+#[test]
+fn nonfinite_normal_equations_return_a_typed_error() {
+    use vio_backend::LmError;
+    use vio_math::VioError;
+
+    let mut window = KeyframeWindow::<1>::new();
+    let frame = window.insert(state()).unwrap();
+    let result = window.optimize_lm(
+        &[frame],
+        LmOptions::default(),
+        |_| {
+            Ok(NormalEquations::<15> {
+                cost: f64::NAN,
+                ..NormalEquations::default()
+            })
+        },
+        |_| panic!("An invalid initial model cannot produce a trial"),
+    );
+    assert_eq!(result, Err(LmError::Numerical(VioError::NonFiniteInput)));
+}
