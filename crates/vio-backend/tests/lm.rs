@@ -93,3 +93,38 @@ fn inertial_equations(
         .unwrap();
     equations
 }
+
+fn add_visual_equations(
+    equations: &mut NormalEquations<15>,
+    host: &NavigationState,
+    target: &NavigationState,
+    truth: &NavigationState,
+) {
+    use vio_camera::CameraModel;
+
+    let camera = vio_camera::Pinhole::<f64>::new(200.0, 220.0, 160.0, 120.0).unwrap();
+    for (x, y, depth) in [
+        (0.1, 0.2, 2.0),
+        (-0.1, 0.3, 3.0),
+        (0.2, -0.3, 4.0),
+        (-0.2, -0.1, 5.0),
+    ] {
+        let landmark = vio_backend::InverseDepthLandmark::new([x, y], 1.0 / depth).unwrap();
+        let point = Vec3::from_rows([[x * depth], [y * depth], [depth]]);
+        let world_point = host.pose.act(&point).unwrap();
+        let observed = camera
+            .project(&truth.pose.inverse().unwrap().act(&world_point).unwrap())
+            .unwrap();
+        let block = landmark
+            .linearize(&camera, &host.pose, &target.pose, observed)
+            .unwrap();
+        let jacobian = block.target.into_rows().map(|pose| {
+            let mut row = [0.0; 15];
+            row[..6].copy_from_slice(&pose);
+            row
+        });
+        equations
+            .add_block(LOSS, &block.residual, &jacobian)
+            .unwrap();
+    }
+}
