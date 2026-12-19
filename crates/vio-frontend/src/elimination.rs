@@ -47,3 +47,30 @@ pub(super) fn reduce<const R: usize, const C: usize>(
     }
     Ok(permutation)
 }
+
+pub(super) type Action = [[f64; 10]; 10];
+
+/// Builds the multiplication-by-z matrix acting on the column of basis monomials.
+pub(super) fn action(mut equations: [[f64; 20]; 10]) -> Result<Action, VioError> {
+    for row in &mut equations {
+        let scale = row.iter().fold(0.0_f64, |max, value| max.max(value.abs()));
+        if scale == 0.0 || !scale.is_finite() {
+            return Err(VioError::SingularMatrix);
+        }
+        for value in row {
+            *value /= scale;
+        }
+    }
+    reduce(&mut equations, 10, None, 1e-12)?;
+    let mut action = [[0.0; 10]; 10];
+    for (row, monomial) in action.iter_mut().zip([4, 5, 6, 7, 8, 9, 13, 14, 15, 18]) {
+        if monomial < 10 {
+            for (entry, coefficient) in row.iter_mut().zip(&equations[monomial][10..]) {
+                *entry = -coefficient;
+            }
+        } else {
+            row[monomial - 10] = 1.0;
+        }
+    }
+    Ok(action)
+}
