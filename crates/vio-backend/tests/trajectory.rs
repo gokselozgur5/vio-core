@@ -1,8 +1,14 @@
 #![forbid(unsafe_code)]
 
-use vio_backend::NavigationState;
-use vio_math::{Se3, Vec3};
+use vio_backend::{
+    InertialFactor, InverseDepthLandmark, KeyframeWindow, LmError, LmOptions, NavigationState,
+    NormalEquations, RobustLoss,
+};
+use vio_camera::Pinhole;
+use vio_imu::{ImuNoise, MotionSample};
+use vio_math::{Matrix, Se3, Vec3, VioError};
 
+const GYRO_BIAS: [f64; 3] = [0.0, 0.0, 0.01];
 const ACCELERATION: [[f64; 3]; 4] = [
     [1.0, 0.0, 0.0],
     [-1.0, 1.0, 0.0],
@@ -30,7 +36,7 @@ fn truth() -> [NavigationState; 5] {
                 ..Se3::identity()
             },
             velocity: vector(velocity),
-            gyro_bias: vector([0.0, 0.0, 0.01]),
+            gyro_bias: vector(GYRO_BIAS),
             accel_bias: Vec3::zeros(),
         }
     })
@@ -43,17 +49,13 @@ fn reference_trajectory_returns_to_rest_at_the_origin() {
     assert_eq!(states[4], states[0]);
 }
 
-use vio_backend::InertialFactor;
-use vio_imu::{ImuNoise, MotionSample};
-use vio_math::{Matrix, VioError};
-
 const GRAVITY: f64 = 9.81;
 const SECOND_NS: i64 = 1_000_000_000;
 
 fn samples(interval: i64, [x, y, z]: [f64; 3]) -> [MotionSample<f64>; 3] {
     [0, SECOND_NS / 2, SECOND_NS].map(|offset| MotionSample {
         timestamp_ns: interval * SECOND_NS + offset,
-        angular_velocity: truth()[0].gyro_bias,
+        angular_velocity: vector(GYRO_BIAS),
         acceleration: vector([x, y, z + GRAVITY]),
     })
 }
@@ -65,7 +67,7 @@ fn span(samples: &[MotionSample<f64>; 3]) -> [i64; 2] {
 fn inertial(samples: &[MotionSample<f64>; 3]) -> Result<InertialFactor, VioError> {
     InertialFactor::<f64>::from_samples(
         samples,
-        truth()[0].gyro_bias,
+        vector(GYRO_BIAS),
         Vec3::zeros(),
         ImuNoise::<f64>::diagonal([1.0; 6])?,
         Matrix::identity(),
@@ -165,9 +167,6 @@ fn inertial_reference(imu: &[MotionSample<f64>; 3]) -> Result<[[f64; 15]; 15], V
     }
     Ok(jacobian)
 }
-
-use vio_backend::InverseDepthLandmark;
-use vio_camera::Pinhole;
 
 const POINTS: [[f64; 3]; 6] = [
     [0.4, 0.5, 2.0],
@@ -324,8 +323,6 @@ fn dynamic_initialization_recovers_metric_scale_and_gravity(
     Ok(())
 }
 
-use vio_backend::{KeyframeWindow, LmError, LmOptions, NormalEquations, RobustLoss};
-
 const LOSS: RobustLoss = RobustLoss::Huber { scale: 100.0 };
 
 fn update_interval(
@@ -339,14 +336,15 @@ fn update_interval(
     let factor = inertial(imu).map_err(LmError::Numerical)?;
     let camera = Pinhole::<f64>::new(80.0, 90.0, 64.0, 48.0).map_err(LmError::Numerical)?;
     let mut window = KeyframeWindow::<2>::new();
-    window.insert(host).map_err(LmError::Window)?;
+    let fixed = window.insert(host).map_err(LmError::Window)?;
     let moving = window.insert(initial).map_err(LmError::Window)?;
     window.optimize_lm(
         &[moving],
         LmOptions::default(),
         |window| {
+            let host = window.get(fixed).map_err(LmError::Window)?;
             let target = window.get(moving).map_err(LmError::Window)?;
-            let residual = |end: &NavigationState| factor.residual(&host, end, span(imu), gravity);
+            let residual = |end: &NavigationState| factor.residual(host, end, span(imu), gravity);
             let mut equations = NormalEquations::default();
             equations
                 .add_block(
