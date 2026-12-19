@@ -51,6 +51,25 @@ macro_rules! impl_checked_mul {
     ($scalar:ty) => {
         impl<const R: usize, const C: usize> Matrix<$scalar, R, C> {
             /// Multiplies two matrices with matching inner dimensions.
+            ///
+            /// Returns [`crate::VioError::NonFiniteInput`] for non-finite operands
+            /// or non-finite intermediate results, including overflow.
+            ///
+            /// ```
+            /// use vio_math::Matrix;
+            ///
+            #[doc = concat!("let lhs = Matrix::<", stringify!($scalar), ", 1, 2>::from_rows([[2.0, 3.0]]);")]
+            /// let rhs = Matrix::from_rows([[4.0], [5.0]]);
+            /// assert_eq!(lhs.checked_mul(&rhs).unwrap().into_rows(), [[23.0]]);
+            /// ```
+            ///
+            /// ```compile_fail,E0308
+            /// use vio_math::Matrix;
+            ///
+            #[doc = concat!("let lhs = Matrix::<", stringify!($scalar), ", 1, 2>::from_rows([[2.0, 3.0]]);")]
+            /// let rhs = Matrix::from_rows([[4.0]]);
+            /// let _ = lhs.checked_mul(&rhs);
+            /// ```
             pub fn checked_mul<const K: usize>(
                 &self,
                 rhs: &Matrix<$scalar, C, K>,
