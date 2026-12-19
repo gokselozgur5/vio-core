@@ -84,3 +84,51 @@ fn rotation_comparison_rejects_swapped_convention() -> Result<(), VioError> {
     );
     Ok(())
 }
+
+const SEEDS: std::ops::Range<u64> = 0x5649_4F5F_434F_5245..0x5649_4F5F_434F_5265;
+const ANGLES: [f64; 6] = [
+    1e-10,
+    1e-6,
+    0.12,
+    1.2,
+    std::f64::consts::PI - 1e-9,
+    std::f64::consts::PI + 1e-9,
+];
+
+fn sample(state: &mut u64) -> f64 {
+    *state ^= *state << 13;
+    *state ^= *state >> 7;
+    *state ^= *state << 17;
+    (*state >> 11) as f64 / (1_u64 << 53) as f64
+}
+
+fn rotation_axis(state: &mut u64) -> [f64; 3] {
+    let axis = std::array::from_fn(|_| 0.25 + sample(state));
+    let norm = axis.iter().map(|x| x * x).sum::<f64>().sqrt();
+    axis.map(|x| x / norm)
+}
+
+#[test]
+fn seeded_rotation_jacobians() {
+    for seed in SEEDS {
+        let mut state = seed;
+        let axis = rotation_axis(&mut state);
+        for angle in ANGLES {
+            let phi = axis.map(|x| x * angle);
+            let vector = point(phi);
+            for (name, analytic, right) in [
+                ("left", So3::left_jacobian(&vector), false),
+                ("right", So3::right_jacobian(&vector), true),
+            ] {
+                let analytic = analytic.unwrap_or_else(|error| {
+                    panic!("seed {seed:#018x}, rotation {phi:?}, {name}: {error:?}")
+                });
+                let error = row_error(analytic.into_rows(), rotation_difference(phi, right));
+                assert!(
+                    error < TOLERANCE,
+                    "seed {seed:#018x}, rotation {phi:?}, {name}: max row error {error:e}"
+                );
+            }
+        }
+    }
+}
