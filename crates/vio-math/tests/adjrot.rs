@@ -1,0 +1,50 @@
+use vio_math::{So3, Vec3};
+
+fn quaternion([x, y, z]: [f64; 3]) -> [f64; 4] {
+    let half = x.hypot(y).hypot(z) * 0.5;
+    let (sin, cos) = half.sin_cos();
+    let scale = if half == 0.0 { 0.5 } else { 0.5 * sin / half };
+    [cos, scale * x, scale * y, scale * z]
+}
+
+fn assert_centered_difference(angle: f64) {
+    let phi = [2.0, -3.0, 6.0].map(|component| angle * component / 7.0);
+    let rotation = Vec3::from_rows(phi.map(|component| [component]));
+    let [w, x, y, z] = quaternion(phi);
+    let mut expected = [[[0.0; 3]; 3]; 2];
+    const H: f64 = 1e-7;
+    for column in 0..3 {
+        let mut plus = phi;
+        let mut minus = phi;
+        plus[column] += H;
+        minus[column] -= H;
+        let plus = quaternion(plus);
+        let minus = quaternion(minus);
+        let [dw, dx, dy, dz] = std::array::from_fn(|i| (plus[i] - minus[i]) / (2.0 * H));
+        // Vector parts of q' * conj(q) and conj(q) * q'.
+        let common = [w * dx - x * dw, w * dy - y * dw, w * dz - z * dw];
+        let cross = [y * dz - z * dy, z * dx - x * dz, x * dy - y * dx];
+        for row in 0..3 {
+            expected[0][row][column] = 2.0 * (common[row] + cross[row]);
+            expected[1][row][column] = 2.0 * (common[row] - cross[row]);
+        }
+    }
+
+    let left = So3::left_jacobian(&rotation).unwrap();
+    let right = So3::right_jacobian(&rotation).unwrap();
+    for (actual, expected) in [left, right].into_iter().zip(expected) {
+        for (row, expected) in actual.into_rows().into_iter().zip(expected) {
+            let error: f64 = row
+                .into_iter()
+                .zip(expected)
+                .map(|(a, b)| (a - b).abs())
+                .sum();
+            assert!(error < 1e-6, "angle {angle:e}, row error {error:e}");
+        }
+    }
+}
+
+#[test]
+fn both_tangents_match_centered_differences_on_a_tilted_axis() {
+    assert_centered_difference(0.9);
+}
