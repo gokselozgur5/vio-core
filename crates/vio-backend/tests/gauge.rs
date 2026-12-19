@@ -84,25 +84,51 @@ fn evictions(
     }
 }
 
+const GAUGE_RATIO: f64 = 1e-9;
+
 #[test]
-fn repeated_eviction_retains_observable_information() {
-    evictions(false, |cycle, prior, _| {
-        let hessian = &prior.quadratic().hessian;
-        assert!(hessian[3][3] > 0.0, "cycle {cycle}: missing roll curvature");
-    });
+fn repeated_eviction_preserves_four_small_eigenvalues() {
+    for observe_gauge in [false, true] {
+        evictions(observe_gauge, |cycle, prior, _| {
+            let eigenvalues = spectrum(prior.quadratic().hessian);
+            let gap = eigenvalues[4];
+            let largest = eigenvalues[14];
+            eprintln!("cycle {cycle}, gauge observed {observe_gauge}: {eigenvalues:?}");
+            assert!(
+                eigenvalues.iter().all(|value| value.is_finite())
+                    && largest > 0.0
+                    && gap > GAUGE_RATIO * largest
+                    && eigenvalues[0] >= -64.0 * f64::EPSILON * largest,
+                "cycle {cycle}: invalid prior spectrum {eigenvalues:?}"
+            );
+            if observe_gauge {
+                assert!(
+                    eigenvalues[0] / gap >= GAUGE_RATIO,
+                    "cycle {cycle}: control retained a null direction: {eigenvalues:?}"
+                );
+            } else {
+                assert!(
+                    eigenvalues[..4]
+                        .iter()
+                        .all(|value| value.abs() / gap < GAUGE_RATIO),
+                    "cycle {cycle}: gauge eigenvalues exceeded the ratio: {eigenvalues:?}"
+                );
+            }
+        });
+    }
 }
 
 // Householder tridiagonalization followed by Sturm bisection.
 fn spectrum(mut matrix: [[f64; 15]; 15]) -> [f64; 15] {
     let mut off_diagonal = [0.0; 14];
-    for k in 0..14 {
+    for (k, off) in off_diagonal.iter_mut().enumerate() {
         let mut v: [f64; 15] = std::array::from_fn(|i| if i > k { matrix[i][k] } else { 0.0 });
         let norm = v.iter().map(|x| x * x).sum::<f64>().sqrt();
         if norm == 0.0 {
             continue;
         }
-        off_diagonal[k] = -norm.copysign(v[k + 1]);
-        v[k + 1] -= off_diagonal[k];
+        *off = -norm.copysign(v[k + 1]);
+        v[k + 1] -= *off;
         let norm = v.iter().map(|x| x * x).sum::<f64>().sqrt();
         v.iter_mut().for_each(|x| *x /= norm);
         let w = matrix.map(|row| row.iter().zip(v).map(|(a, b)| a * b).sum::<f64>());
