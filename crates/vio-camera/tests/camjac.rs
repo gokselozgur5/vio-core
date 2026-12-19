@@ -90,3 +90,51 @@ fn angular_projection_and_bearing_derivatives() {
         });
     }
 }
+
+#[test]
+fn distorted_pinhole_projection_and_bearing_derivatives() {
+    use vio_camera::{Pinhole, RadTan};
+
+    let parameters = [320.0, 290.0, 280.0, 240.0, -0.12, 0.035, 0.004, -0.007];
+    let model = |[fx, fy, cx, cy, k1, k2, p1, p2]: [f64; 8]| {
+        (
+            Pinhole::new(fx, fy, cx, cy).unwrap(),
+            RadTan::new([k1, k2, p1, p2]).unwrap(),
+        )
+    };
+    let (camera, lens) = model(parameters);
+    for sample in [[0.0, 0.0, 2.0], [0.3, -0.2, 1.5], [0.9, -0.7, 1.0]] {
+        let projection = lens
+            .project_with_intrinsics(&camera, &point(sample))
+            .unwrap();
+        let pixel = lens.project(&camera, &point(sample)).unwrap();
+        assert_eq!(projection.pixel, pixel);
+        check_columns(sample, projection.point.into_rows(), |xyz| {
+            lens.project(&camera, &point(xyz)).unwrap()
+        });
+        check_columns(parameters, projection.intrinsics.into_rows(), |params| {
+            let (camera, lens) = model(params);
+            lens.project(&camera, &point(sample)).unwrap()
+        });
+
+        let inverse = lens.unproject_with_jacobians(&camera, &pixel).unwrap();
+        let [x, y, z] = sample;
+        let norm = (x * x + y * y + z * z).sqrt();
+        for ([actual], original) in inverse.bearing.into_rows().into_iter().zip(sample) {
+            assert!((actual - original / norm).abs() < 1e-12);
+        }
+        check_columns(pixel, inverse.pixel.into_rows(), |uv| {
+            lens.unproject(&camera, &uv)
+                .unwrap()
+                .into_rows()
+                .map(|[v]| v)
+        });
+        check_columns(parameters, inverse.intrinsics.into_rows(), |params| {
+            let (camera, lens) = model(params);
+            lens.unproject(&camera, &pixel)
+                .unwrap()
+                .into_rows()
+                .map(|[v]| v)
+        });
+    }
+}
