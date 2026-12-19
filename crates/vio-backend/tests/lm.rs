@@ -72,7 +72,7 @@ fn inertial_equations(
     host: &NavigationState,
     target: &NavigationState,
 ) -> NormalEquations<15> {
-    let residual = |end| factor.residual(host, end, SPAN, Vec3::zeros()).unwrap();
+    let residual = |end: &NavigationState| factor.residual(host, end, SPAN, Vec3::zeros()).unwrap();
     let mut jacobian = [[0.0; 15]; 15];
     let step = 1e-5;
     for column in 0..15 {
@@ -126,5 +126,50 @@ fn add_visual_equations(
         equations
             .add_block(LOSS, &block.residual, &jacobian)
             .unwrap();
+    }
+}
+
+#[test]
+fn reduces_cost_on_an_overdetermined_two_view_inertial_window() {
+    let mut host = state();
+    host.velocity = Vec3::from_rows([[0.3], [0.0], [0.0]]);
+    let mut truth = host;
+    truth.pose.trans = host.velocity;
+    let mut initial = truth;
+    let mut offset = [0.0; 15];
+    offset[0] = 0.1;
+    offset[4] = -0.05;
+    offset[8] = 0.1;
+    offset[10] = 0.02;
+    initial.apply_increment(&offset).unwrap();
+
+    let mut window = KeyframeWindow::<2>::new();
+    let anchor = window.insert(host).unwrap();
+    let moving = window.insert(initial).unwrap();
+    let factor = inertial_factor();
+    let evaluate = |window: &KeyframeWindow<2>| {
+        let host = window.get(anchor).unwrap();
+        let target = window.get(moving).unwrap();
+        let mut equations = inertial_equations(&factor, host, target);
+        add_visual_equations(&mut equations, host, target, &truth);
+        Ok(equations)
+    };
+    let initial_cost = evaluate(&window).unwrap().cost;
+    let mut trials = Vec::new();
+    window
+        .optimize_lm(&[moving], LmOptions::default(), evaluate, |trial| {
+            trials.push(trial)
+        })
+        .unwrap();
+
+    assert!(initial_cost > 0.0);
+    assert!(evaluate(&window).unwrap().cost < initial_cost * 1e-6);
+    assert_eq!(window.get(anchor), Ok(&host));
+    assert!(trials[0].accepted);
+    for trial in trials {
+        if trial.accepted {
+            assert!(trial.gain_ratio.unwrap() > LmOptions::default().min_gain_ratio);
+            assert!(trial.next_damping < trial.damping);
+        }
     }
 }
