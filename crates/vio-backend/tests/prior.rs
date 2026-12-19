@@ -22,8 +22,8 @@ fn conditioning_clamps_the_spectrum_and_is_exactly_symmetric() {
     batch.hessian[15][15] = 3.0;
     batch.hessian[16][16] = 3.0;
     batch.hessian[17][17] = -1.0;
-    batch.hessian[15][16] = 3.0;
-    batch.hessian[16][15] = 1.0;
+    batch.hessian[15][16] = 2.0;
+    batch.hessian[16][15] = 2.0;
     let prior = window
         .marginalize_frame::<30, 15, 1>(&[evicted, retained], evicted, &batch)
         .unwrap();
