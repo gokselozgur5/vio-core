@@ -1,5 +1,6 @@
-use vio_imu::{ImuNoise, MotionIntegrator, MotionSample};
-use vio_math::{Cholesky, EstimatorScalar, Matrix, Scalar, Vec3, VioError};
+use crate::{imu::difference, NavigationState};
+use vio_imu::{ImuNoise, MotionDelta, MotionIntegrator, MotionSample};
+use vio_math::{Cholesky, EstimatorScalar, Matrix, Scalar, So3, Vec3, VioError};
 
 /// A preintegrated IMU interval with independent motion and bias-change noise.
 #[derive(Debug, Clone)]
@@ -34,6 +35,43 @@ macro_rules! impl_factor {
                     motion_noise: Cholesky::factor(&motion.covariance().matrix(), 0.0)?,
                     bias_noise: Cholesky::factor(&bias_covariance, 0.0)?,
                     motion,
+                })
+            }
+            fn corrected_delta(
+                &self,
+                start: &NavigationState<$scalar>,
+            ) -> Result<MotionDelta<$scalar>, VioError> {
+                let (gyro, accel) = self.motion.biases();
+                let dbg = difference(start.gyro_bias, gyro);
+                let dba = difference(start.accel_bias, accel);
+                let nominal = self.motion.delta();
+                let rotation = self
+                    .motion
+                    .rotation_gyro_bias_jacobian()
+                    .checked_mul(&dbg)?;
+                let correct = |value: Vec3<$scalar>,
+                               gyro: Matrix<$scalar, 3, 3>,
+                               accel: Matrix<$scalar, 3, 3>|
+                 -> Result<Vec3<$scalar>, VioError> {
+                    let value = value.into_rows();
+                    let gyro = gyro.checked_mul(&dbg)?.into_rows();
+                    let accel = accel.checked_mul(&dba)?.into_rows();
+                    Ok(Vec3::from_rows(core::array::from_fn(|i| {
+                        [value[i][0] + gyro[i][0] + accel[i][0]]
+                    })))
+                };
+                Ok(MotionDelta {
+                    rotation: nominal.rotation.compose(&So3::exp(&rotation)?)?,
+                    velocity: correct(
+                        nominal.velocity,
+                        self.motion.velocity_gyro_bias_jacobian(),
+                        self.motion.velocity_accel_bias_jacobian(),
+                    )?,
+                    position: correct(
+                        nominal.position,
+                        self.motion.position_gyro_bias_jacobian(),
+                        self.motion.position_accel_bias_jacobian(),
+                    )?,
                 })
             }
         }
