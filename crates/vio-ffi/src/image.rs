@@ -44,3 +44,40 @@ pub unsafe extern "C" fn vio_gray_image_read(
         VioStatus::Ok
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::mem::MaybeUninit;
+
+    #[test]
+    fn reads_last_row_without_touching_padding() {
+        let pixels = [
+            MaybeUninit::new(10u8),
+            MaybeUninit::new(20),
+            MaybeUninit::uninit(),
+            MaybeUninit::new(30),
+            MaybeUninit::new(40),
+        ];
+        let mut view = VioGrayImageView {
+            data: pixels.as_ptr().cast(),
+            len_bytes: pixels.len(),
+            width: 2,
+            height: 2,
+            row_stride_bytes: 3,
+        };
+        let mut out = 0;
+        // SAFETY: Metadata and output are live and disjoint. The selected
+        // pixel is initialized, and invalid lengths are rejected before access.
+        unsafe {
+            assert_eq!(vio_gray_image_read(&view, 1, 1, &mut out), VioStatus::Ok);
+            assert_eq!(out, 40);
+            view.len_bytes -= 1;
+            assert_eq!(
+                vio_gray_image_read(&view, 0, 0, &mut out),
+                VioStatus::InvalidParameter
+            );
+            assert_eq!(out, 40);
+        }
+    }
+}
