@@ -69,3 +69,38 @@ fn rotation_is_continuous_across_the_series_threshold() {
         }
     }
 }
+
+macro_rules! numerical_edges {
+    ($name:ident, $float:ty, $tolerance:expr) => {
+        #[test]
+        fn $name() {
+            for invalid in [<$float>::NAN, <$float>::INFINITY, <$float>::NEG_INFINITY] {
+                for axis in 0..3 {
+                    let mut vector = [[0.0]; 3];
+                    vector[axis][0] = invalid;
+                    assert_eq!(
+                        So3::exp(&Vec3::from_rows(vector)),
+                        Err(vio_math::VioError::NonFiniteInput)
+                    );
+                }
+            }
+
+            let vector = Vec3::from_rows([[<$float>::MAX]; 3]);
+            assert_eq!(So3::exp(&vector), Err(vio_math::VioError::NonFiniteInput));
+
+            let large = <$float>::MAX / 4.0;
+            let vector = Vec3::from_rows([[large], [-large], [large]]);
+            let rows = So3::exp(&vector).unwrap().matrix().into_rows();
+            assert_proper_rotation(rows.map(|row| row.map(f64::from)), $tolerance);
+
+            let tiny = <$float>::from_bits(1);
+            let vector = Vec3::from_rows([[0.0], [0.0], [tiny]]);
+            let rows = So3::exp(&vector).unwrap().matrix().into_rows();
+            assert_eq!(rows[1][0], tiny);
+            assert_eq!(rows[0][1], -tiny);
+        }
+    };
+}
+
+numerical_edges!(single_precision_numerical_edges, f32, 5e-7);
+numerical_edges!(double_precision_numerical_edges, f64, 1e-14);
