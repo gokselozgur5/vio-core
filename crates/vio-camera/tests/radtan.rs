@@ -78,3 +78,31 @@ fn inverse_reports_exhaustion_when_newton_cycles() {
         Err(vio_math::VioError::ConvergenceFailure)
     );
 }
+
+#[test]
+fn distortion_jacobian_matches_central_differences() {
+    let model = RadTan::new([0.12, -0.02, 0.003, -0.005]).unwrap();
+    let point = [0.76, -0.61];
+    let rows = model.distortion_jacobian(point).unwrap().into_rows();
+    let step = 1e-6;
+    for column in 0..2 {
+        let mut plus = point;
+        let mut minus = point;
+        plus[column] += step;
+        minus[column] -= step;
+        let plus = model.distort(plus).unwrap();
+        let minus = model.distort(minus).unwrap();
+        let numerical = core::array::from_fn(|row| (plus[row] - minus[row]) / (2.0 * step));
+        assert_near(rows.map(|row| row[column]), numerical, 1e-8);
+    }
+}
+
+#[test]
+fn nonzero_distortion_round_trips_in_f32() {
+    let model = RadTan::new([0.12_f32, -0.02, 0.003, -0.005]).unwrap();
+    let point = [0.76, -0.61];
+    let actual = model.undistort(model.distort(point).unwrap()).unwrap();
+    for (actual, expected) in actual.into_iter().zip(point) {
+        assert!((actual - expected).abs() < 2e-6);
+    }
+}
