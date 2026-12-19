@@ -1,6 +1,6 @@
 use core::ops::{Add, Div, Mul, Neg, Sub};
 
-use crate::Pinhole;
+use crate::{Pinhole, ProjectionJacobian};
 use vio_math::{Matrix, Scalar, Vec3, VioError};
 
 /// Angular camera with radial map `theta * (1 + k1*theta^2 + k2*theta^4
@@ -91,8 +91,7 @@ where
         (scale, [x / norm, y / norm], norm)
     }
 
-    /// Projects a point inside the calibrated angular interval.
-    pub fn project(&self, point: &Vec3<T>) -> Result<[T; 2], VioError> {
+    fn projection_polar(&self, point: &Vec3<T>) -> Result<(T, [T; 2]), VioError> {
         let [[x], [y], [z]] = point.into_rows();
         if ![x, y, z].into_iter().all(Scalar::is_finite) {
             return Err(VioError::NonFiniteInput);
@@ -106,6 +105,12 @@ where
         if theta > self.max_theta {
             return Err(VioError::InvalidProjection);
         }
+        Ok((theta, [a, b]))
+    }
+
+    /// Projects a point inside the calibrated angular interval.
+    pub fn project(&self, point: &Vec3<T>) -> Result<[T; 2], VioError> {
+        let (theta, [a, b]) = self.projection_polar(point)?;
         let radius = self.radius(theta);
         let [fx, fy, cx, cy] = self.intrinsics.intrinsics();
         let pixel = [fx * (radius * a) + cx, fy * (radius * b) + cy];
@@ -113,6 +118,38 @@ where
             return Err(VioError::NonFiniteInput);
         }
         Ok(pixel)
+    }
+
+    /// Returns projection derivatives in calibration order
+    /// `[fx, fy, cx, cy, k1, k2, k3, k4]`. Distortion columns vanish on axis.
+    pub fn project_with_intrinsics(
+        &self,
+        point: &Vec3<T>,
+    ) -> Result<ProjectionJacobian<T>, VioError> {
+        let (pixel, point_jacobian) = self.project_with_jacobian(point)?;
+        let (theta, [a, b]) = self.projection_polar(point)?;
+        let radius = self.radius(theta);
+        let square = theta * theta;
+        let [fx, fy, _, _] = self.intrinsics.intrinsics();
+        let mut rows = [[T::ZERO; 8]; 2];
+        rows[0][0] = radius * a;
+        rows[1][1] = radius * b;
+        rows[0][2] = T::ONE;
+        rows[1][3] = T::ONE;
+        let mut power = theta * square;
+        for column in 4..8 {
+            rows[0][column] = fx * (a * power);
+            rows[1][column] = fy * (b * power);
+            power = power * square;
+        }
+        if !rows.into_iter().flatten().all(Scalar::is_finite) {
+            return Err(VioError::NonFiniteInput);
+        }
+        Ok(ProjectionJacobian {
+            pixel,
+            point: point_jacobian,
+            intrinsics: Matrix::from_rows(rows),
+        })
     }
 
     /// Recovers a unit camera-frame ray from a pixel in the calibrated domain.
