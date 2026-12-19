@@ -78,7 +78,21 @@ fn inertial_observations_match_the_reference_trajectory() -> Result<(), VioError
     for (i, acceleration) in ACCELERATION.into_iter().enumerate() {
         let imu = samples(i as i64, acceleration);
         let gravity = vector([0.0, 0.0, -GRAVITY]);
-        let residual = inertial(&imu)?.residual(&states[i], &states[i + 1], span(&imu), gravity)?;
+        let factor = inertial(&imu)?;
+        let evaluate =
+            |end: &NavigationState| factor.residual(&states[i], end, span(&imu), gravity);
+        let residual = evaluate(&states[i + 1])?;
+        let jacobian = inertial_columns(&states[i + 1], evaluate)?;
+        // Bias-change noise is identity, independent of the motion covariance.
+        for (row, entries) in jacobian.iter().enumerate().skip(9) {
+            for (column, &value) in entries.iter().enumerate() {
+                let expected = if row == column { 1.0 } else { 0.0 };
+                assert!(
+                    (value - expected).abs() < 1e-6,
+                    "interval {i}, bias row {row}, column {column}: {value}"
+                );
+            }
+        }
         for (row, value) in residual.into_iter().enumerate() {
             assert!(
                 value.abs() < 1e-10,
@@ -87,4 +101,33 @@ fn inertial_observations_match_the_reference_trajectory() -> Result<(), VioError
         }
     }
     Ok(())
+}
+
+const STEP: f64 = 1e-7;
+
+fn central<const ROWS: usize, const COLS: usize>(
+    mut evaluate: impl FnMut(usize, f64) -> Result<[f64; ROWS], VioError>,
+) -> Result<[[f64; COLS]; ROWS], VioError> {
+    let mut jacobian = [[0.0; COLS]; ROWS];
+    for column in 0..COLS {
+        let plus = evaluate(column, STEP)?;
+        let minus = evaluate(column, -STEP)?;
+        for (row, (a, b)) in jacobian.iter_mut().zip(plus.into_iter().zip(minus)) {
+            row[column] = (a - b) / (2.0 * STEP);
+        }
+    }
+    Ok(jacobian)
+}
+
+fn inertial_columns(
+    target: &NavigationState,
+    residual: impl Fn(&NavigationState) -> Result<[f64; 15], VioError>,
+) -> Result<[[f64; 15]; 15], VioError> {
+    central(|column, shift| {
+        let mut state = *target;
+        let mut increment = [0.0; 15];
+        increment[column] = shift;
+        state.apply_increment(&increment)?;
+        residual(&state)
+    })
 }
