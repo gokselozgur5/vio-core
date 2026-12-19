@@ -82,3 +82,20 @@ fn validate_psd(mut rows: [[f64; 6]; 6]) -> Result<(), VioError> {
     }
     Ok(())
 }
+
+/// Uncertainty in right rotation tangent, starting-frame velocity, and
+/// starting-frame position, with XYZ coordinates in each block.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MotionCovariance<T: Scalar = EstimatorScalar>(Matrix<T, 9, 9>);
+
+impl<T: Scalar + From<u8>> MotionCovariance<T> {
+    /// Returns the uncertainty of an empty preintegration interval.
+    pub fn zero() -> Self {
+        Self(Matrix::zeros())
+    }
+
+    /// Returns the covariance in rotation, velocity, position order.
+    pub fn matrix(&self) -> Matrix<T, 9, 9> {
+        self.0
+    }
+}

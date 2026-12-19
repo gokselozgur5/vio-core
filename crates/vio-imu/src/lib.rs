@@ -11,4 +11,4 @@ pub use motion::{MotionDelta, MotionIntegrator, MotionSample};
 
 mod cov;
 
-pub use cov::ImuNoise;
+pub use cov::{ImuNoise, MotionCovariance};
