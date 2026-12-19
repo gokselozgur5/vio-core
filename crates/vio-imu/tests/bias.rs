@@ -79,3 +79,36 @@ fn relinearizes_rotation_at_zero_specific_force() -> Result<(), VioError> {
     assert_eq!(reference.position, zero);
     Ok(())
 }
+
+#[test]
+fn relinearizes_high_jerk_with_irregular_sampling() -> Result<(), VioError> {
+    let gyro_bias = vector([0.03, -0.01, 0.02]);
+    let accel_bias = vector([-0.10, 0.04, 0.08]);
+    let samples: Vec<_> = (0..=40)
+        .map(|index| {
+            // Alternate 4 ms and 6 ms intervals, ending at 200 ms.
+            let timestamp_ns = (index / 2) * (DURATION_NS / 20) + (index % 2) * 4_000_000;
+            let rate = match (index / 10) % 3 {
+                0 => [8.0, 0.0, 0.0],
+                1 => [0.0, -7.0, 0.0],
+                _ => [0.0, 0.0, 6.0],
+            };
+            let force = if index % 2 == 0 {
+                [12.0, -4.0, 9.0]
+            } else {
+                [-8.0, 6.0, -3.0]
+            };
+            MotionSample {
+                timestamp_ns,
+                angular_velocity: vector(rate),
+                acceleration: vector(force),
+            }
+        })
+        .collect();
+    let nominal = replay(&samples, gyro_bias, accel_bias)?;
+    let gyro = vector([0.012, 0.0, 0.0]);
+    let accel = vector([0.0, -0.016, 0.0]);
+    let errors = correction_errors(&samples, &nominal, gyro, accel)?;
+    assert!(errors.into_iter().all(|e| e < LIMIT), "{errors:?}");
+    Ok(())
+}
