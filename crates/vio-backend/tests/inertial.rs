@@ -168,3 +168,48 @@ fn rejects_nonfinite_terminal_measurement() {
         VioError::NonFiniteInput
     );
 }
+
+#[test]
+fn rejects_nonfinite_state_or_gravity() {
+    let [start, mut end] = states();
+    let factor = factor();
+    assert_eq!(
+        factor.residual(&start, &end, SPAN, vector(0.0, f64::INFINITY, 0.0)),
+        Err(VioError::NonFiniteInput)
+    );
+    end.gyro_bias = vector(f64::NAN, 0.0, 0.0);
+    assert_eq!(
+        factor.residual(&start, &end, SPAN, Vec3::zeros()),
+        Err(VioError::NonFiniteInput)
+    );
+}
+
+#[test]
+fn reconstructs_constant_acceleration_in_single_precision() {
+    let samples = [0, 500_000_000, 1_000_000_000].map(|timestamp_ns| MotionSample {
+        timestamp_ns,
+        angular_velocity: Vec3::<f32>::zeros(),
+        acceleration: Vec3::from_rows([[0.0], [0.0], [2.0]]),
+    });
+    let zero = Vec3::zeros();
+    let factor = InertialFactor::<f32>::from_samples(
+        &samples,
+        zero,
+        zero,
+        ImuNoise::<f32>::diagonal([1.0; 6]).unwrap(),
+        Matrix::identity(),
+    )
+    .unwrap();
+    let start = NavigationState {
+        pose: Se3::identity(),
+        velocity: zero,
+        gyro_bias: zero,
+        accel_bias: zero,
+    };
+    let mut end = start;
+    end.pose.trans = Vec3::from_rows([[0.0], [0.0], [-4.0]]);
+    end.velocity = Vec3::from_rows([[0.0], [0.0], [-8.0]]);
+    let gravity = Vec3::from_rows([[0.0], [0.0], [-10.0]]);
+    let residual = factor.residual(&start, &end, SPAN, gravity).unwrap();
+    assert!(residual.iter().all(|x| x.abs() < 1e-5), "{residual:?}");
+}
