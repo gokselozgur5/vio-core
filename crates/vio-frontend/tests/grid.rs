@@ -1,6 +1,6 @@
 use vio_frontend::{
     fast::{detect_corners, FastCorner},
-    grid::FeatureGrid,
+    grid::{FeatureGrid, GridError},
     pyramid::GrayImage,
 };
 
@@ -72,4 +72,35 @@ fn breaks_ties_by_coordinates_and_assigns_partial_cells() {
         assert_eq!(output, expected);
         candidates.reverse();
     }
+}
+
+#[test]
+fn rejects_invalid_inputs_before_writing() {
+    let image = GrayImage::new(&[0; 7], (2, 2), 5).unwrap();
+    for dimensions in [(0, 1), (1, 0)] {
+        assert_eq!(
+            FeatureGrid::new(image, dimensions).unwrap_err(),
+            GridError::InvalidCellSize
+        );
+    }
+    let grid = FeatureGrid::new(image, (1, 1)).unwrap();
+    let valid = [corner(0, 0, 1), corner(1, 1, 2)];
+    let mut output = [EMPTY; 2];
+    assert_eq!(
+        grid.select(&valid, usize::MAX, &mut output),
+        Err(GridError::SizeOverflow)
+    );
+    assert_eq!(
+        grid.select(&valid, 1, &mut output[..1]),
+        Err(GridError::OutputTooShort)
+    );
+    for invalid in [corner(2, 0, 3), corner(0, 2, 3)] {
+        assert_eq!(
+            grid.select(&[valid[0], invalid], 1, &mut output),
+            Err(GridError::OutsideImage)
+        );
+    }
+    assert_eq!(grid.select(&valid, 0, &mut output), Ok(0));
+    assert_eq!(grid.select(&[], 1, &mut output), Ok(0));
+    assert_eq!(output, [EMPTY; 2]);
 }
