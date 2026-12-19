@@ -31,3 +31,51 @@ fn cauchy_at_scale_uses_one_weight_for_the_entire_block() {
     close(normal.hessian[1][0], 0.5);
     close(normal.hessian[1][1], 1.0);
 }
+
+#[test]
+fn gradient_matches_an_independent_cost_derivative() {
+    let huber = |r: f64| {
+        if r.abs() <= 2.0 {
+            0.5 * r * r
+        } else {
+            2.0 * (r.abs() - 1.0)
+        }
+    };
+    let cauchy = |r: f64| 2.0 * (r * r / 4.0).ln_1p();
+    let cases: [(RobustLoss, fn(f64) -> f64); 2] = [
+        (RobustLoss::Huber { scale: 2.0 }, huber),
+        (RobustLoss::Cauchy { scale: 2.0 }, cauchy),
+    ];
+    for (loss, reference) in cases {
+        for r in [-4.0, -1.0, 0.0, 1.0, 4.0] {
+            let step = 1e-5;
+            let derivative = (reference(r + step) - reference(r - step)) / (2.0 * step);
+            let mut normal = NormalEquations::default();
+            normal.add_block(loss, &[r], &[[1.0]]).unwrap();
+            assert!((normal.gradient[0] - derivative).abs() < 1e-9);
+        }
+    }
+}
+
+#[test]
+fn zero_and_extreme_magnitudes_keep_the_expected_scaling() {
+    for loss in [
+        RobustLoss::Huber { scale: 1.0 },
+        RobustLoss::Cauchy { scale: 1.0 },
+    ] {
+        let mut normal = NormalEquations::default();
+        normal.add_block(loss, &[0.0], &[[2.0]]).unwrap();
+        assert_eq!(normal.cost, 0.0);
+        assert_eq!(normal.gradient, [0.0]);
+        assert_eq!(normal.hessian, [[4.0]]);
+        close(loss.cost(1e-150).unwrap() / 5e-301, 1.0);
+    }
+    let huber = RobustLoss::Huber { scale: 1e-200 };
+    close(huber.cost(1e200).unwrap(), 1.0);
+    let cauchy = RobustLoss::Cauchy { scale: 1.0 };
+    close(cauchy.cost(1e200).unwrap(), 1e200_f64.ln());
+    let mut normal = NormalEquations::default();
+    normal.add_block(cauchy, &[1e200], &[[1e200]]).unwrap();
+    close(normal.gradient[0], 1.0);
+    close(normal.hessian[0][0], 1.0);
+}
