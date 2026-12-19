@@ -80,4 +80,39 @@ mod tests {
             assert_eq!(out, 40);
         }
     }
+
+    #[test]
+    fn rejects_invalid_geometry_before_reading_pixels() {
+        let storage = MaybeUninit::<u8>::uninit();
+        let mut view = VioGrayImageView {
+            data: storage.as_ptr(),
+            len_bytes: usize::MAX,
+            width: 2,
+            height: 2,
+            row_stride_bytes: usize::MAX,
+        };
+        let mut out = 99;
+        // SAFETY: The descriptors and output are live. Each call rejects its
+        // metadata before accessing the uninitialized byte.
+        unsafe {
+            for stride in [usize::MAX, isize::MAX as usize, 1] {
+                view.row_stride_bytes = stride;
+                assert_eq!(
+                    vio_gray_image_read(&view, 0, 0, &mut out),
+                    VioStatus::InvalidParameter
+                );
+            }
+            view.row_stride_bytes = 2;
+            assert_eq!(
+                vio_gray_image_read(&view, 2, 0, &mut out),
+                VioStatus::InvalidParameter
+            );
+            view.data = std::ptr::null();
+            assert_eq!(
+                vio_gray_image_read(&view, 0, 0, &mut out),
+                VioStatus::NullPointer
+            );
+        }
+        assert_eq!(out, 99);
+    }
 }
