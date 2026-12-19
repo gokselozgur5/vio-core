@@ -64,3 +64,39 @@ pub fn two_point(
     write_mask(&result.model, matches, inliers, config.threshold, residual)?;
     Ok(result)
 }
+
+/// Estimates an essential matrix for the source-to-destination pose.
+///
+/// Scores the absolute bilinear residual on unit bearings and requires at
+/// least five inliers. Equal counts retain the earliest draw and candidate.
+/// Mask entries follow input order. Extra entries are left untouched.
+pub fn five_point(
+    matches: &[crate::twopoint::BearingMatch<f64>],
+    config: RansacConfig,
+    rng: &mut XorShift64,
+    inliers: &mut [bool],
+) -> Result<RansacResult<vio_math::Matrix<f64, 3, 3>>, RansacError> {
+    use crate::{
+        consensus::{search, validate, write_mask},
+        fivepoint::{essential_candidates, EssentialCandidates},
+        scoring::essential_residual,
+    };
+
+    validate::<5>(matches, inliers, config)?;
+    let result = search(
+        matches,
+        config,
+        rng,
+        essential_candidates,
+        EssentialCandidates::as_slice,
+        essential_residual,
+    )?;
+    write_mask(
+        &result.model,
+        matches,
+        inliers,
+        config.threshold,
+        essential_residual,
+    )?;
+    Ok(result)
+}
