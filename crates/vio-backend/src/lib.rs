@@ -28,3 +28,5 @@ mod linearize;
 mod projection;
 mod visual;
 pub use linearize::ReprojectionLinearization;
+
+mod whitening;
