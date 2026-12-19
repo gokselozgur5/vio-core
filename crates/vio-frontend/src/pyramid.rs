@@ -4,6 +4,7 @@ pub enum PyramidError {
     InvalidStride,
     SizeOverflow,
     InputTooShort,
+    OutputTooShort,
 }
 
 /// A borrowed grayscale image with a row stride measured in bytes.
@@ -44,5 +45,49 @@ impl<'a> GrayImage<'a> {
 
     pub fn row(&self, y: usize) -> Option<&'a [u8]> {
         (y < self.height).then(|| &self.pixels[y * self.stride..][..self.width])
+    }
+}
+
+fn half_size((width, height): (usize, usize)) -> (usize, usize) {
+    (width.div_ceil(2), height.div_ceil(2))
+}
+
+impl GrayImage<'_> {
+    /// Returns the visible image dimensions as (width, height).
+    pub fn size(&self) -> (usize, usize) {
+        (self.width, self.height)
+    }
+
+    /// Writes a tightly packed octave with dimensions rounded up after halving.
+    ///
+    /// Samples are centered at (2x, 2y). The separable [1, 2, 1] kernel
+    /// clamps coordinates to the image edge and rounds the final sum to the
+    /// nearest byte value, with ties rounded up. Extra output bytes are untouched.
+    pub fn downsample<'a>(self, output: &'a mut [u8]) -> Result<GrayImage<'a>, PyramidError> {
+        let (width, height) = half_size(self.size());
+        let output = output
+            .get_mut(..width * height)
+            .ok_or(PyramidError::OutputTooShort)?;
+        let taps = [(-1, 1u16), (0, 2), (1, 1)];
+        for (y, row) in output.chunks_exact_mut(width).enumerate() {
+            for (x, pixel) in row.iter_mut().enumerate() {
+                let mut sum = 0;
+                for (dy, wy) in taps {
+                    let sy = (2 * y).saturating_add_signed(dy).min(self.height - 1);
+                    let source = &self.pixels[sy * self.stride..][..self.width];
+                    for (dx, wx) in taps {
+                        let sx = (2 * x).saturating_add_signed(dx).min(self.width - 1);
+                        sum += u16::from(source[sx]) * wx * wy;
+                    }
+                }
+                *pixel = ((sum + 8) / 16) as u8;
+            }
+        }
+        Ok(GrayImage {
+            pixels: output,
+            width,
+            height,
+            stride: width,
+        })
     }
 }
