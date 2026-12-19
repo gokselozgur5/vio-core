@@ -74,6 +74,11 @@ macro_rules! impl_checked_mul {
                 &self,
                 rhs: &Matrix<$scalar, C, K>,
             ) -> Result<Matrix<$scalar, R, K>, crate::VioError> {
+                let mut inputs = self.rows.iter().flatten().chain(rhs.rows.iter().flatten());
+                if !inputs.all(|value| value.is_finite()) {
+                    return Err(crate::VioError::NonFiniteInput);
+                }
+
                 let mut product = Matrix::<$scalar, R, K>::zeros();
                 for (left_row, output_row) in self.rows.iter().zip(&mut product.rows) {
                     for (column, entry) in output_row.iter_mut().enumerate() {
