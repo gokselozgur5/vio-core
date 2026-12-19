@@ -1,6 +1,8 @@
-use core::ops::{Add, Div, Mul, Sub};
+use core::ops::{Add, Div, Mul, Neg, Sub};
 
-use vio_math::{Scalar, Vec3, VioError};
+use vio_math::{Matrix, Scalar, Vec3, VioError};
+
+use crate::CameraModel;
 
 /// Calibrated pinhole camera with focal lengths and principal point in pixels.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -60,5 +62,43 @@ where
             return Err(VioError::NonFiniteInput);
         }
         Ok(Vec3::from_rows([[x], [y], [T::ONE]]))
+    }
+}
+
+impl<T> CameraModel<T> for Pinhole<T>
+where
+    T: Scalar
+        + Send
+        + Sync
+        + Add<Output = T>
+        + Sub<Output = T>
+        + Mul<Output = T>
+        + Div<Output = T>
+        + Neg<Output = T>,
+{
+    fn project(&self, p_cam: &Vec3<T>) -> Result<[T; 2], VioError> {
+        Pinhole::project(self, p_cam)
+    }
+
+    fn project_with_jacobian(
+        &self,
+        p_cam: &Vec3<T>,
+    ) -> Result<([T; 2], Matrix<T, 2, 3>), VioError> {
+        let pixel = self.project(p_cam)?;
+        let [[x], [y], [z]] = p_cam.into_rows();
+        let du_dx = self.fx / z;
+        let dv_dy = self.fy / z;
+        let rows = [
+            [du_dx, T::ZERO, -du_dx * (x / z)],
+            [T::ZERO, dv_dy, -dv_dy * (y / z)],
+        ];
+        if !rows.into_iter().flatten().all(Scalar::is_finite) {
+            return Err(VioError::NonFiniteInput);
+        }
+        Ok((pixel, Matrix::from_rows(rows)))
+    }
+
+    fn unproject(&self, pixel: &[T; 2]) -> Result<Vec3<T>, VioError> {
+        Pinhole::unproject(self, pixel)
     }
 }
