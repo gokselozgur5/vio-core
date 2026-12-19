@@ -1,4 +1,4 @@
-use crate::patch::{sample_bilinear, PatchError};
+use crate::patch::{sample_bilinear, sample_patch, PatchError, PatchSample};
 use crate::pyramid::GrayImage;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -9,26 +9,42 @@ pub enum KltError {
     Diverged,
 }
 
+const RADIUS: usize = 4;
+const SIDE: usize = 2 * RADIUS + 1;
+const AREA: usize = SIDE * SIDE;
+
 fn track_level(
     reference: GrayImage<'_>,
     target: GrayImage<'_>,
     (x, y): (f64, f64),
     (mut u, mut v): (f64, f64),
 ) -> Result<(f64, f64), KltError> {
+    let radius = RADIUS as f64;
+    let mut template = [PatchSample {
+        intensity: 0.0,
+        dx: 0.0,
+        dy: 0.0,
+    }; AREA];
+    sample_patch(
+        reference,
+        (x - radius, y - radius),
+        (SIDE, SIDE),
+        &mut template,
+    )
+    .map_err(KltError::Sampling)?;
+
     for _ in 0..24 {
         let (mut xx, mut xy, mut yy, mut bx, mut by) = (0.0, 0.0, 0.0, 0.0, 0.0);
-        for j in -4..=4 {
-            for i in -4..=4 {
-                let (i, j) = (f64::from(i), f64::from(j));
-                let a = sample_bilinear(reference, (x + i, y + j)).map_err(KltError::Sampling)?;
-                let b = sample_bilinear(target, (u + i, v + j)).map_err(KltError::Sampling)?;
-                let residual = a.intensity - b.intensity;
-                xx += b.dx * b.dx;
-                xy += b.dx * b.dy;
-                yy += b.dy * b.dy;
-                bx += b.dx * residual;
-                by += b.dy * residual;
-            }
+        for (index, a) in template.iter().enumerate() {
+            let i = (index % SIDE) as f64 - radius;
+            let j = (index / SIDE) as f64 - radius;
+            let b = sample_bilinear(target, (u + i, v + j)).map_err(KltError::Sampling)?;
+            let residual = a.intensity - b.intensity;
+            xx += b.dx * b.dx;
+            xy += b.dx * b.dy;
+            yy += b.dy * b.dy;
+            bx += b.dx * residual;
+            by += b.dy * residual;
         }
         let trace = xx + yy;
         let det = xx * yy - xy * xy;
