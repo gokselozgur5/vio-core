@@ -42,11 +42,15 @@ where
         {
             return Err(VioError::InvalidParameter);
         }
-        Ok(Self {
+        let camera = Self {
             intrinsics,
             coefficients,
             max_theta,
-        })
+        };
+        if !camera.radius(max_theta).is_finite() {
+            return Err(VioError::InvalidParameter);
+        }
+        Ok(camera)
     }
 
     // Bound the derivative by interval Horner evaluation in theta squared.
@@ -109,5 +113,46 @@ where
             return Err(VioError::NonFiniteInput);
         }
         Ok(pixel)
+    }
+
+    /// Recovers a unit camera-frame ray from a pixel in the calibrated domain.
+    pub fn unproject(&self, &[u, v]: &[T; 2]) -> Result<Vec3<T>, VioError> {
+        let [fx, fy, cx, cy] = self.intrinsics.intrinsics();
+        let [x, y] = [(u - cx) / fx, (v - cy) / fy];
+        if ![x, y].into_iter().all(Scalar::is_finite) {
+            return Err(VioError::NonFiniteInput);
+        }
+        let (scale, [a, b], norm) = Self::polar(x, y);
+        let theta = self.invert_radius(scale * norm)?;
+        let (sin, cos) = theta.sin_cos();
+        Ok(Vec3::from_rows([[a * sin], [b * sin], [cos]]))
+    }
+
+    fn invert_radius(&self, radius: T) -> Result<T, VioError> {
+        let limit = self.radius(self.max_theta);
+        if radius > limit {
+            return Err(VioError::InvalidProjection);
+        }
+        if radius == T::ZERO {
+            return Ok(T::ZERO);
+        }
+        if radius == limit {
+            return Ok(self.max_theta);
+        }
+        let (mut lo, mut hi) = (T::ZERO, self.max_theta);
+        // Allow bisection down to adjacent values even in the subnormal range.
+        for _ in 0..1100 {
+            let mid = lo + (hi - lo) / (T::ONE + T::ONE);
+            let value = self.radius(mid);
+            if value == radius || mid == lo || mid == hi {
+                return Ok(mid);
+            }
+            if value < radius {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        Err(VioError::ConvergenceFailure)
     }
 }
