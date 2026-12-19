@@ -1,7 +1,7 @@
 use core::ops::{Add, Div, Mul, Neg, Sub};
 use vio_math::{EstimatorScalar, Scalar, So3, Vec3, VioError};
 
-use crate::interval::check_angular_rate;
+use crate::interval::{check_angular_rate, interval_ns};
 
 /// An IMU measurement at an integer nanosecond timestamp.
 #[derive(Debug, Clone, Copy)]
@@ -127,3 +127,51 @@ where
         })
     }
 }
+
+macro_rules! impl_integrate {
+    ($scalar:ty) => {
+        impl MotionIntegrator<$scalar> {
+            /// Accumulates motion over adjacent sample timestamps.
+            ///
+            /// Supply both boundaries. Each interval uses its first measurement
+            /// and the final sample supplies only the end timestamp. Consecutive
+            /// calls must share the boundary timestamp unless the state is reset.
+            ///
+            /// Corrected specific force is rotated using the interval's starting
+            /// orientation, then held constant. Translation is exact for constant
+            /// acceleration at fixed orientation and first-order under rotation.
+            /// Initial velocity and gravity are applied separately by the caller.
+            ///
+            /// Returns `InvalidImuSample` for fewer than two samples or a corrected
+            /// angular rate above 35 rad/s, `NonMonotonicTimestamp` for unordered
+            /// pairs, and `InvalidParameter` for a mismatched boundary or interval
+            /// overflow. Non-finite measurements or arithmetic return
+            /// `NonFiniteInput`. Errors leave the accumulator unchanged.
+            pub fn integrate(&mut self, samples: &[MotionSample<$scalar>]) -> Result<(), VioError> {
+                if samples.len() < 2 {
+                    return Err(VioError::InvalidImuSample);
+                }
+                if self
+                    .end_ns
+                    .is_some_and(|end| end != samples[0].timestamp_ns)
+                {
+                    return Err(VioError::InvalidParameter);
+                }
+
+                let mut delta = self.delta;
+                for pair in samples.windows(2) {
+                    let duration_ns = interval_ns(pair[0].timestamp_ns, pair[1].timestamp_ns)?;
+                    let dt = duration_ns as $scalar / 1_000_000_000.0;
+                    delta = self.advance(delta, &pair[0], dt)?;
+                }
+
+                self.delta = delta;
+                self.end_ns = samples.last().map(|sample| sample.timestamp_ns);
+                Ok(())
+            }
+        }
+    };
+}
+
+impl_integrate!(f32);
+impl_integrate!(f64);
