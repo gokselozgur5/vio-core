@@ -9,4 +9,4 @@ pub use error::VioError;
 pub use linalg::NormalEquations;
 pub use matrix::{Matrix, Vec3};
 mod scalar;
-pub use scalar::{EstimatorScalar, Scalar};
+pub use scalar::{checked_atan2, checked_sin_cos, checked_sqrt, EstimatorScalar, Scalar};

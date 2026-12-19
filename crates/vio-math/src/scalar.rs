@@ -56,3 +56,33 @@ macro_rules! impl_scalar {
 
 impl_scalar!(f32, 3.452_669_8e-4);
 impl_scalar!(f64, 1.490_116_119_384_765_6e-8);
+
+/// Computes a square root, rejecting non-finite input and negative radicands.
+pub fn checked_sqrt<T: Scalar>(value: T) -> Result<T, crate::VioError> {
+    if !value.is_finite() {
+        return Err(crate::VioError::NonFiniteInput);
+    }
+    if value < T::ZERO {
+        return Err(crate::VioError::InvalidParameter);
+    }
+    Ok(value.sqrt())
+}
+
+/// Computes the sine and cosine of a finite angle in radians.
+pub fn checked_sin_cos<T: Scalar>(angle: T) -> Result<(T, T), crate::VioError> {
+    if !angle.is_finite() {
+        return Err(crate::VioError::NonFiniteInput);
+    }
+    Ok(angle.sin_cos())
+}
+
+/// Computes the angle of a finite, nonzero vector in radians.
+pub fn checked_atan2<T: Scalar>(y: T, x: T) -> Result<T, crate::VioError> {
+    if !y.is_finite() || !x.is_finite() {
+        return Err(crate::VioError::NonFiniteInput);
+    }
+    if y == T::ZERO && x == T::ZERO {
+        return Err(crate::VioError::InvalidParameter);
+    }
+    Ok(y.atan2(x))
+}
