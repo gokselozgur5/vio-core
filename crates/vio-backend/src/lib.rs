@@ -9,3 +9,5 @@ mod keyframe;
 mod window;
 pub use keyframe::FrameHandle;
 pub use window::{KeyframeWindow, WindowError};
+
+mod update;
