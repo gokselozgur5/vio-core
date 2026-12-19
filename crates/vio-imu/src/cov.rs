@@ -1,4 +1,4 @@
-use vio_math::{EstimatorScalar, Matrix, Scalar, VioError};
+use vio_math::{EstimatorScalar, Matrix, Scalar, So3, Vec3, VioError};
 
 /// Covariance of independent samples of body-frame angular rate and specific force.
 ///
@@ -102,6 +102,45 @@ impl<T: Scalar + From<u8>> MotionCovariance<T> {
 macro_rules! impl_covariance {
     ($scalar:ty) => {
         impl MotionCovariance<$scalar> {
+            /// Propagates one interval using the nominal starting rotation,
+            /// corrected angular displacement and corrected body-frame force.
+            /// The duration is in seconds and must be finite and positive.
+            pub fn propagate_interval(
+                &self,
+                rotation: &So3<$scalar>,
+                angle: &Vec3<$scalar>,
+                force: &Vec3<$scalar>,
+                dt: $scalar,
+                noise: &ImuNoise<$scalar>,
+            ) -> Result<Self, VioError> {
+                if !dt.is_finite() {
+                    return Err(VioError::NonFiniteInput);
+                }
+                if dt <= 0.0 {
+                    return Err(VioError::InvalidParameter);
+                }
+                let rotation = rotation.matrix();
+                let force_skew = rotation.checked_mul(&force.skew()?)?.into_rows();
+                let body_to_start = rotation.into_rows();
+                let transport = So3::<$scalar>::exp(angle)?.inverse().matrix().into_rows();
+                let right = So3::<$scalar>::right_jacobian(angle)?.into_rows();
+                let mut f = Matrix::<$scalar, 9, 9>::identity().into_rows();
+                let mut g = Matrix::<$scalar, 9, 6>::zeros().into_rows();
+                let half_dt = 0.5 * dt;
+                for i in 0..3 {
+                    f[6 + i][3 + i] = dt;
+                    for j in 0..3 {
+                        f[i][j] = transport[i][j];
+                        f[3 + i][j] = -force_skew[i][j] * dt;
+                        f[6 + i][j] = f[3 + i][j] * half_dt;
+                        g[i][j] = right[i][j] * dt;
+                        g[3 + i][3 + j] = body_to_start[i][j] * dt;
+                        g[6 + i][3 + j] = g[3 + i][3 + j] * half_dt;
+                    }
+                }
+                self.propagate(&Matrix::from_rows(f), &Matrix::from_rows(g), noise)
+            }
+
             /// Applies a discrete state transition and sampled noise Jacobian.
             /// Returns `NonFiniteInput` for non-finite inputs or arithmetic.
             pub fn propagate(
