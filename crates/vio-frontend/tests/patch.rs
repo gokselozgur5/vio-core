@@ -1,4 +1,4 @@
-use vio_frontend::patch::{sample_bilinear, sample_patch, PatchSample};
+use vio_frontend::patch::{sample_bilinear, sample_patch, PatchError, PatchSample};
 use vio_frontend::pyramid::GrayImage;
 
 const SENTINEL: PatchSample = PatchSample {
@@ -41,4 +41,50 @@ fn differentiates_the_bilinear_surface_at_fractional_coordinates() {
             dy: 5.25,
         })
     );
+}
+
+#[test]
+fn rejects_incomplete_support_before_writing_any_sample() {
+    let image = GrayImage::new(&[0; 9], (3, 3), 3).unwrap();
+    let tiny = GrayImage::new(&[0], (1, 1), 1).unwrap();
+    let mut output = [SENTINEL; 4];
+
+    for (image, origin, size) in [
+        (image, (1.25, 0.5), (2, 2)),
+        (image, (0.5, 1.25), (2, 2)),
+        (image, (2.0, 0.0), (1, 1)),
+        (image, (0.0, 2.0), (1, 1)),
+        (image, (-0.25, 0.0), (1, 1)),
+        (image, (0.0, -0.25), (1, 1)),
+        (image, (f64::MAX, 0.0), (1, 1)),
+        (tiny, (0.0, 0.0), (1, 1)),
+    ] {
+        assert_eq!(
+            sample_patch(image, origin, size, &mut output),
+            Err(PatchError::IncompleteSupport)
+        );
+        assert_eq!(output, [SENTINEL; 4]);
+    }
+}
+
+#[test]
+fn rejects_invalid_arguments_without_modifying_output() {
+    let image = GrayImage::new(&[0; 9], (3, 3), 3).unwrap();
+    let mut output = [SENTINEL; 1];
+    for (origin, size, error) in [
+        ((f64::NAN, 0.0), (1, 1), PatchError::NonFiniteOrigin),
+        ((0.0, f64::INFINITY), (1, 1), PatchError::NonFiniteOrigin),
+        (
+            (f64::NEG_INFINITY, 0.0),
+            (1, 1),
+            PatchError::NonFiniteOrigin,
+        ),
+        ((0.0, 0.0), (0, 1), PatchError::InvalidDimensions),
+        ((0.0, 0.0), (1, 0), PatchError::InvalidDimensions),
+        ((0.0, 0.0), (usize::MAX, 2), PatchError::SizeOverflow),
+        ((0.0, 0.0), (2, 2), PatchError::OutputTooShort),
+    ] {
+        assert_eq!(sample_patch(image, origin, size, &mut output), Err(error));
+        assert_eq!(output, [SENTINEL; 1]);
+    }
 }
