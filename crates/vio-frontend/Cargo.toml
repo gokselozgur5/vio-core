@@ -2,3 +2,6 @@
 name = "vio-frontend"
 version = "0.1.0"
 edition = "2021"
+
+[dependencies]
+vio-math = { path = "../vio-math" }
