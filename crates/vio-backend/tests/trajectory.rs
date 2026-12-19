@@ -88,16 +88,22 @@ fn inertial_observations_match_the_reference_trajectory() -> Result<(), VioError
         let reference = inertial_reference(&imu)?;
         let mut maximum = 0.0_f64;
         for (row, entries) in jacobian.iter().enumerate() {
+            let mut row_error = 0.0;
             for (column, &value) in entries.iter().enumerate() {
                 let error = (value - reference[row][column]).abs();
                 assert!(
                     error < 1e-6,
                     "interval {i}, inertial row {row}, column {column}: {error}"
                 );
-                maximum = maximum.max(error);
+                row_error += error;
             }
+            assert!(
+                row_error < 1e-6,
+                "interval {i}, inertial row {row}, sum of errors: {row_error}"
+            );
+            maximum = maximum.max(row_error);
         }
-        println!("interval {i}, maximum inertial derivative error {maximum:e}");
+        println!("interval {i}, inertial Jacobian infinity-norm error {maximum:e}");
         for (row, value) in residual.into_iter().enumerate() {
             assert!(
                 value.abs() < 1e-10,
@@ -217,6 +223,7 @@ fn reprojection_observations_match_the_reference_trajectory() -> Result<(), VioE
                     .residual(&camera, &poses[0], &poses[1], pixel)
             })?;
             for (row, entries) in numerical.into_iter().enumerate() {
+                let mut row_error = 0.0;
                 let analytic = block.host.into_rows()[row]
                     .into_iter()
                     .chain(block.target.into_rows()[row])
@@ -227,8 +234,13 @@ fn reprojection_observations_match_the_reference_trajectory() -> Result<(), VioE
                         error < 1e-6,
                         "frame {frame}, track {id}, row {row}, column {column}: {error}"
                     );
-                    maximum = maximum.max(error);
+                    row_error += error;
                 }
+                assert!(
+                    row_error < 1e-6,
+                    "frame {frame}, track {id}, row {row}, sum of errors: {row_error}"
+                );
+                maximum = maximum.max(row_error);
             }
             assert!(
                 block.residual.iter().all(|value| value.abs() < 1e-10),
@@ -237,7 +249,7 @@ fn reprojection_observations_match_the_reference_trajectory() -> Result<(), VioE
             );
         }
     }
-    println!("maximum reprojection derivative error {maximum:e}");
+    println!("maximum reprojection Jacobian infinity-norm error {maximum:e}");
     Ok(())
 }
 
