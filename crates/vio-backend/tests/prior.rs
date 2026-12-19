@@ -87,3 +87,48 @@ fn retained_cost_matches_constrained_batch_after_eviction() {
     assert!((origin - constrained_cost([0.0; 15])).abs() < 1e-12);
     assert!((prior.cost(&window).unwrap() - origin - expected).abs() < 1e-12);
 }
+#[test]
+fn invalid_batches_preserve_frames_and_recycled_handles_stay_stale() {
+    use vio_backend::WindowError;
+    use vio_math::VioError;
+
+    let mut window = KeyframeWindow::<2>::new();
+    let evicted = window.insert(state()).unwrap();
+    let retained = window.insert(state()).unwrap();
+    let frames = [evicted, retained];
+    let mut batch = NormalEquations::<30>::default();
+    assert_eq!(
+        window
+            .marginalize_frame::<30, 15, 1>(&frames, evicted, &batch)
+            .unwrap_err(),
+        WindowError::Numerical(VioError::SingularMatrix)
+    );
+    batch.gradient[29] = f64::NAN;
+    assert_eq!(
+        window
+            .marginalize_frame::<30, 15, 1>(&frames, evicted, &batch)
+            .unwrap_err(),
+        WindowError::Numerical(VioError::NonFiniteInput)
+    );
+    assert_eq!(window.get(evicted), Ok(&state()));
+    batch.gradient[29] = 0.0;
+    for (i, row) in batch.hessian.iter_mut().enumerate() {
+        row[i] = 1.0;
+    }
+    assert_eq!(
+        window
+            .marginalize_frame::<30, 14, 1>(&frames, evicted, &batch)
+            .unwrap_err(),
+        WindowError::Numerical(VioError::InvalidParameter)
+    );
+    let prior = window
+        .marginalize_frame::<30, 15, 1>(&frames, evicted, &batch)
+        .unwrap();
+    let replacement = window.insert(state()).unwrap();
+    assert_ne!(replacement, evicted);
+    assert_eq!(window.get(evicted), Err(WindowError::StaleHandle));
+    assert_eq!(prior.frames(), &[retained]);
+    window.remove(retained).unwrap();
+    window.insert(state()).unwrap();
+    assert_eq!(prior.cost(&window), Err(WindowError::StaleHandle));
+}
