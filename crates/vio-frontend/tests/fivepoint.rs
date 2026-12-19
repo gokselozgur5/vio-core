@@ -46,3 +46,49 @@ fn recovers_the_source_to_destination_essential_matrix() {
         (inner.abs() / norm - 1.0).abs() < 1e-10
     }));
 }
+
+#[test]
+fn every_candidate_satisfies_the_geometry_in_a_second_scene() {
+    let rotation = [
+        [12.0 / 13.0, 0.0, 5.0 / 13.0],
+        [0.0, 1.0, 0.0],
+        [-5.0 / 13.0, 0.0, 12.0 / 13.0],
+    ];
+    let points = [
+        [-0.9, 0.5, 1.8],
+        [0.5, -0.6, 2.1],
+        [1.1, 0.9, 2.8],
+        [-0.4, -1.1, 3.2],
+        [0.6, 0.3, 5.7],
+    ];
+    let matches = scene(rotation, [-0.4, 0.5, 0.1], points);
+    let candidates = essential_candidates(&matches).unwrap();
+    assert_eq!(candidates, essential_candidates(&matches).unwrap());
+
+    for (i, candidate) in candidates.as_slice().iter().enumerate() {
+        let e = candidate.into_rows();
+        for pair in matches {
+            let source = pair.source.into_rows().map(|[v]| v);
+            let destination = pair.destination.into_rows().map(|[v]| v);
+            let residual = dot(destination, e.map(|row| dot(row, source)));
+            assert!(
+                residual.abs()
+                    <= 1e-7 * (dot(source, source) * dot(destination, destination)).sqrt()
+            );
+        }
+        let determinant = dot(e[0], cross(e[1], e[2]));
+        let trace: f64 = e.iter().map(|&row| dot(row, row)).sum();
+        let gram_squared: f64 = e.iter().flat_map(|&a| e.map(|b| dot(a, b).powi(2))).sum();
+        assert!((trace - 1.0).abs() < 1e-12);
+        assert!(determinant.abs() < 1e-7);
+        assert!((gram_squared - 0.5).abs() < 1e-7);
+        for other in &candidates.as_slice()[..i] {
+            let inner: f64 = e
+                .into_iter()
+                .zip(other.into_rows())
+                .map(|(a, b)| dot(a, b))
+                .sum();
+            assert!(inner.abs() < 1.0 - 1e-12);
+        }
+    }
+}
