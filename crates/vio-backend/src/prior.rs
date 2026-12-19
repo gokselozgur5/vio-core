@@ -46,6 +46,8 @@ impl<const W: usize> Window<W, f64> {
     /// Supply the quadratic of factors being removed and any previous prior,
     /// assembled at the selected frames' first estimates. Each frame occupies
     /// 15 columns in right-update order. Eliminate independent depths first.
+    /// The evicted block must be positive definite. The returned constant
+    /// includes the cost reduction from minimizing over the evicted frame.
     pub fn marginalize_frame<const B: usize, const N: usize, const K: usize>(
         &mut self,
         frames: &[FrameHandle],
@@ -79,6 +81,7 @@ impl<const W: usize> Window<W, f64> {
         Ok(prior)
     }
 }
+
 impl<const N: usize, const K: usize> DensePrior<N, K> {
     /// Quadratic coefficients at the retained frames' first estimates.
     pub fn quadratic(&self) -> &NormalEquations<N> {
@@ -87,6 +90,8 @@ impl<const N: usize, const K: usize> DensePrior<N, K> {
 
     /// Evaluates cost and shifts the gradient to the live states, keeping the
     /// first-estimate Jacobians fixed. Columns follow the prior's frame order.
+    /// Away from the reference, the result uses the frozen chart derivative
+    /// as a local approximation under right updates.
     pub fn linearize<const W: usize>(
         &self,
         window: &Window<W, f64>,
@@ -104,6 +109,7 @@ impl<const N: usize, const K: usize> DensePrior<N, K> {
         Ok(local)
     }
 }
+
 impl<const N: usize, const K: usize> DensePrior<N, K> {
     /// Adds this prior to a batch assembled at the frames' first estimates.
     /// Each retained handle must appear in `frames`. Errors leave the batch intact.
@@ -147,6 +153,7 @@ impl<const N: usize, const K: usize> DensePrior<N, K> {
         Ok(())
     }
 }
+
 impl<const N: usize, const K: usize> DensePrior<N, K> {
     /// Adds the prior at the live states to the optimizer's normal equations.
     /// Each retained handle must appear in `frames`. Errors leave the equations intact.
