@@ -97,3 +97,43 @@ fn unknown_rotation_replays_essential_candidate_order() {
         [true, false, true, true, true, true, false, true, true]
     );
 }
+
+#[test]
+fn invalid_inputs_and_degenerate_draws_preserve_the_mask() {
+    use vio_frontend::ransac::{five_point, RansacError};
+    use vio_math::VioError;
+
+    let pair = BearingMatch {
+        source: ray([0.0, 0.0, 1.0]),
+        destination: ray([1.0, 0.0, 1.0]),
+    };
+    let mut matches = [pair; 5];
+    let config = RansacConfig {
+        iterations: 3,
+        threshold: 1e-8,
+    };
+    let mut mask = [true; 5];
+    let mut rng = XorShift64::new(0);
+    assert_eq!(rng, XorShift64::default());
+
+    assert_eq!(
+        five_point(&matches[..4], config, &mut rng, &mut mask),
+        Err(RansacError::InsufficientMatches)
+    );
+    assert_eq!(
+        five_point(&matches, config, &mut rng, &mut mask[..4]),
+        Err(RansacError::InsufficientCapacity)
+    );
+    assert_eq!(
+        five_point(&matches, config, &mut rng, &mut mask),
+        Err(RansacError::NoConsensus)
+    );
+    matches[4].source = ray([0.0, f64::NAN, 1.0]);
+    let before = rng;
+    assert_eq!(
+        five_point(&matches, config, &mut rng, &mut mask),
+        Err(RansacError::InvalidInput(VioError::NonFiniteInput))
+    );
+    assert_eq!(rng, before);
+    assert_eq!(mask, [true; 5]);
+}
