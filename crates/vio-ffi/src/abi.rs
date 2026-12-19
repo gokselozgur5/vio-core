@@ -180,4 +180,9 @@ mod tests {
             assert_eq!(vio_estimator_destroy(handle), VioStatus::Ok);
         }
     }
+
+    #[test]
+    fn catches_unwinding_panics() {
+        assert_eq!(guard(|| panic!("test panic")), VioStatus::Panic);
+    }
 }
