@@ -277,3 +277,33 @@ fn conditioning_removes_gradient_in_a_rotated_exact_zero_mode() {
         .iter()
         .all(|g| g.abs() < 1e-14));
 }
+
+fn diagonal_batch(first_diagonal: f64, cost: f64) -> NormalEquations<30> {
+    let mut batch = NormalEquations {
+        cost,
+        ..Default::default()
+    };
+    for (i, row) in batch.hessian.iter_mut().enumerate() {
+        row[i] = 1.0;
+    }
+    batch.hessian[0][0] = first_diagonal;
+    batch.gradient[0] = first_diagonal;
+    batch
+}
+
+#[test]
+fn exact_fit_priors_are_usable_by_the_next_damped_step() {
+    for n in core::iter::once(3).chain(1..=256) {
+        let mut window = KeyframeWindow::<2>::new();
+        let evicted = window.insert(state()).unwrap();
+        let retained = window.insert(state()).unwrap();
+        let scale = f64::from(n);
+        let batch = diagonal_batch(scale, 0.5 * scale);
+        let prior = window
+            .marginalize_frame::<30, 15, 1>(&[evicted, retained], evicted, &batch)
+            .unwrap();
+        let quadratic = prior.quadratic();
+        assert!(quadratic.damped_step(1.0).is_ok(), "exact fit for n={n}");
+        assert!(quadratic.cost.abs() <= 4.0 * f64::EPSILON * batch.cost);
+    }
+}
