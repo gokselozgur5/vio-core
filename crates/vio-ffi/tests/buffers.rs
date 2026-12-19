@@ -29,14 +29,13 @@ fn run_caller(case: &str, declarations: &str) {
     let executable = scratch.0.join("caller");
     fs::write(&source, format!("{declarations}\n{CALLER}")).unwrap();
 
-    let test_binary = env::current_exe().unwrap();
-    let library_dir = test_binary.parent().unwrap();
-    let library = library_dir.join(format!("libvio_ffi{}", env::consts::DLL_SUFFIX));
+    let library = built_library();
+    let library_dir = library.parent().unwrap();
     let status = Command::new("cc")
         .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/src"))
         .args(["-std=c11", "-I", "."])
         .arg(source)
-        .arg(library)
+        .arg(&library)
         .args(["-Xlinker", "-rpath", "-Xlinker"])
         .arg(library_dir)
         .arg("-o")
@@ -45,6 +44,34 @@ fn run_caller(case: &str, declarations: &str) {
         .unwrap();
     assert!(status.success());
     assert!(Command::new(executable).status().unwrap().success());
+}
+
+fn built_library() -> PathBuf {
+    let executable = env::current_exe().unwrap();
+    let output = executable.parent().unwrap();
+    let name = format!("libvio_ffi{}", env::consts::DLL_SUFFIX);
+    let is_file = |path: &PathBuf| fs::symlink_metadata(path).is_ok_and(|m| m.is_file());
+
+    if output.ends_with("deps") {
+        let library = output.join(name);
+        assert!(is_file(&library), "missing built library: {library:?}");
+        return library;
+    }
+
+    // With a separate Cargo build directory, the library can be in a sibling out directory.
+    let package = output.parent().and_then(std::path::Path::parent).unwrap();
+    assert!(output.ends_with("out") && package.ends_with("build/vio-ffi"));
+    let libraries: Vec<_> = fs::read_dir(package)
+        .unwrap()
+        .map(|entry| entry.unwrap().path().join("out").join(&name))
+        .filter(is_file)
+        .collect();
+    assert_eq!(
+        libraries.len(),
+        1,
+        "expected one built library: {libraries:?}"
+    );
+    libraries.into_iter().next().unwrap()
 }
 
 const CALLER: &str = r#"
