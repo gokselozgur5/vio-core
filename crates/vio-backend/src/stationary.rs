@@ -1,7 +1,7 @@
 use vio_imu::MotionSample;
-use vio_math::Scalar;
+use vio_math::{Scalar, Vec3};
 
-use crate::gravity::norm;
+use crate::gravity::{gravity_direction, norm};
 use crate::{StationaryError, StationaryThresholds};
 
 fn measurements<T: Scalar + Into<f64>>(sample: &MotionSample<T>) -> [[f64; 3]; 2] {
@@ -40,4 +40,41 @@ fn checked_means<T: Scalar + Into<f64>>(
         }
     }
     Ok(means)
+}
+
+/// Estimates expressed in the IMU body frame.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct StationaryEstimate {
+    /// Unit vector pointing down, opposite to the mean specific force.
+    pub gravity_direction: Vec3<f64>,
+    /// Mean measured angular velocity in radians per second.
+    pub gyro_bias: Vec3<f64>,
+}
+
+/// Estimates gravity direction and gyro bias from a candidate stationary interval.
+///
+/// Samples contribute equally to the means. Both input precisions use double
+/// precision for the calculations and estimates. Accelerometer bias is assumed
+/// negligible for tilt estimation. Gravity constrains tilt and leaves global yaw
+/// unobservable, including when the IMU is inverted.
+pub fn initialize_stationary<T: Scalar + Into<f64>>(
+    samples: &[MotionSample<T>],
+    limits: &StationaryThresholds,
+) -> Result<StationaryEstimate, StationaryError> {
+    limits.validate()?;
+    crate::initialization::check_support(
+        samples,
+        limits.min_samples,
+        limits.min_duration_ns,
+        limits.max_gap_ns,
+    )?;
+    let [force, rate] = checked_means(samples, limits)?;
+    Ok(StationaryEstimate {
+        gravity_direction: gravity_direction(
+            force,
+            limits.gravity_magnitude,
+            limits.gravity_tolerance,
+        )?,
+        gyro_bias: Vec3::from_rows(rate.map(|value| [value])),
+    })
 }
