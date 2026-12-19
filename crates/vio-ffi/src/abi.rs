@@ -2,7 +2,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 
 use crate::{VioEstimator, VioStatus};
 
-fn guard(call: impl FnOnce() -> VioStatus) -> VioStatus {
+pub(crate) fn guard(call: impl FnOnce() -> VioStatus) -> VioStatus {
     catch_unwind(AssertUnwindSafe(call)).unwrap_or_else(|payload| {
         if let Err(drop_panic) = catch_unwind(AssertUnwindSafe(|| drop(payload))) {
             // A second payload may also panic on drop. Keep it from unwinding across C.
@@ -30,7 +30,7 @@ pub unsafe extern "C" fn vio_estimator_create(out: *mut *mut VioEstimator) -> Vi
     })
 }
 
-fn check_pointer<T>(pointer: *const T) -> Result<(), VioStatus> {
+pub(crate) fn check_pointer<T>(pointer: *const T) -> Result<(), VioStatus> {
     if pointer.is_null() {
         Err(VioStatus::NullPointer)
     } else if !pointer.is_aligned() {
