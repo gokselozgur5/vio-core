@@ -19,3 +19,41 @@ fn angular_bearing_jacobian_accepts_closed_calibration_limit() {
         }
     }
 }
+
+fn check_columns<const INPUT: usize, const OUTPUT: usize>(
+    input: [f64; INPUT],
+    jacobian: [[f64; INPUT]; OUTPUT],
+    evaluate: impl Fn([f64; INPUT]) -> [f64; OUTPUT],
+) {
+    // Wide-angle inverse rays are sensitive to calibration perturbations.
+    // Use a larger step elsewhere to limit roundoff, especially in pixel outputs.
+    let step = if INPUT == 8 && OUTPUT == 3 {
+        1e-7
+    } else {
+        1e-5
+    };
+    for column in 0..INPUT {
+        let centered_difference = |step: f64| {
+            let (mut plus, mut minus) = (input, input);
+            plus[column] += step;
+            minus[column] -= step;
+            let (plus, minus) = (evaluate(plus), evaluate(minus));
+            std::array::from_fn::<_, OUTPUT, _>(|row| (plus[row] - minus[row]) / (2.0 * step))
+        };
+        let coarse = centered_difference(step);
+        let fine = centered_difference(step / 2.0);
+        for (row, entries) in jacobian.iter().enumerate() {
+            // Richardson extrapolation cancels the leading second-order error.
+            let numerical = (4.0 * fine[row] - coarse[row]) / 3.0;
+            let analytic = entries[column];
+            assert!(
+                (analytic - numerical).abs() < 1e-6,
+                "input {input:?}, row {row}, column {column}: {analytic} versus {numerical}"
+            );
+        }
+    }
+}
+
+fn point([x, y, z]: [f64; 3]) -> vio_math::Vec3<f64> {
+    vio_math::Vec3::from_rows([[x], [y], [z]])
+}
