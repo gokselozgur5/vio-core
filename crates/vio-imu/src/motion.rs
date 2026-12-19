@@ -41,3 +41,43 @@ impl<T: Scalar + From<u8>> MotionDelta<T> {
         }
     }
 }
+
+impl<T: Scalar + From<u8>> MotionIntegrator<T> {
+    /// Starts with zero increments and the supplied gyroscope and accelerometer biases.
+    ///
+    /// Returns `NonFiniteInput` if either bias has a non-finite component.
+    pub fn new(gyro_bias: Vec3<T>, accel_bias: Vec3<T>) -> Result<Self, vio_math::VioError> {
+        checked_vector(gyro_bias.into_rows())?;
+        checked_vector(accel_bias.into_rows())?;
+        Ok(Self {
+            delta: MotionDelta::identity(),
+            gyro_bias,
+            accel_bias,
+            end_ns: None,
+        })
+    }
+
+    /// Returns the current increments.
+    pub fn delta(&self) -> MotionDelta<T> {
+        self.delta
+    }
+
+    /// Returns the gyroscope and accelerometer bias estimates, in that order.
+    pub fn biases(&self) -> (Vec3<T>, Vec3<T>) {
+        (self.gyro_bias, self.accel_bias)
+    }
+
+    /// Starts a new keyframe interval with the same bias estimates.
+    pub fn reset(&mut self) {
+        self.delta = MotionDelta::identity();
+        self.end_ns = None;
+    }
+}
+
+fn checked_vector<T: Scalar>(rows: [[T; 1]; 3]) -> Result<Vec3<T>, vio_math::VioError> {
+    if rows.iter().all(|[value]| value.is_finite()) {
+        Ok(Vec3::from_rows(rows))
+    } else {
+        Err(vio_math::VioError::NonFiniteInput)
+    }
+}
