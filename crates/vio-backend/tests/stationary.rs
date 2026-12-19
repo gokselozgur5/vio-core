@@ -43,3 +43,48 @@ fn rejects_translation_scatter_and_constant_spin() {
         Err(StationaryError::MotionDetected)
     );
 }
+
+fn noise(seed: &mut u32) -> f64 {
+    *seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+    f64::from(*seed) / f64::from(u32::MAX) - 0.5
+}
+
+#[test]
+fn estimates_tilt_and_bias_with_independently_seeded_noise() {
+    let force = [2.25, 3.0, 9.0];
+    let bias = [0.01, -0.02, 0.03];
+    let (mut accel_seed, mut gyro_seed) = (42, 123);
+    let samples: [_; 64] = core::array::from_fn(|i| {
+        sample(
+            i as i64,
+            force.map(|value| value + 0.004 * noise(&mut accel_seed)),
+            bias.map(|value| value + 0.0004 * noise(&mut gyro_seed)),
+        )
+    });
+    let estimate = initialize_stationary(&samples, &LIMITS).unwrap();
+    for ([actual], expected) in estimate
+        .gravity_direction
+        .into_rows()
+        .into_iter()
+        .zip(force)
+    {
+        assert!((actual + expected / 9.75).abs() < 0.0005);
+    }
+    for ([actual], expected) in estimate.gyro_bias.into_rows().into_iter().zip(bias) {
+        assert!((actual - expected).abs() < 0.0002);
+    }
+}
+
+#[test]
+fn near_inversion_has_a_gravity_direction_for_f32_samples() {
+    let samples: [_; 3] = core::array::from_fn(|i| MotionSample {
+        timestamp_ns: i as i64 * 10_000_000,
+        acceleration: Vec3::from_rows([[0.0001_f32], [0.0], [-9.75]]),
+        angular_velocity: Vec3::from_rows([[0.0]; 3]),
+    });
+    let estimate = initialize_stationary(&samples, &LIMITS).unwrap();
+    let [[x], [y], [z]] = estimate.gravity_direction.into_rows();
+    assert!((x + 0.0001 / 9.75).abs() < 1e-10);
+    assert_eq!(y, 0.0);
+    assert!((z - 1.0).abs() < 1e-9);
+}
