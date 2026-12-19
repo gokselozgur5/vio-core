@@ -165,3 +165,46 @@ fn inertial_reference(imu: &[MotionSample<f64>; 3]) -> Result<[[f64; 15]; 15], V
     }
     Ok(jacobian)
 }
+
+use vio_backend::InverseDepthLandmark;
+use vio_camera::Pinhole;
+
+const POINTS: [[f64; 3]; 6] = [
+    [0.4, 0.5, 2.0],
+    [-0.3, 0.6, 3.0],
+    [0.8, -0.5, 4.0],
+    [-0.7, -0.4, 5.0],
+    [0.1, 0.9, 3.5],
+    [0.9, 0.2, 2.5],
+];
+
+fn track(
+    point: [f64; 3],
+    target: &NavigationState,
+) -> Result<(InverseDepthLandmark, [f64; 2]), VioError> {
+    let [x, y, z] = point;
+    let [[tx], [ty], [tz]] = target.pose.trans.into_rows();
+    // The reference camera is at the body origin and stays world-aligned.
+    let pixel = [
+        80.0 * (x - tx) / (z - tz) + 64.0,
+        90.0 * (y - ty) / (z - tz) + 48.0,
+    ];
+    Ok((InverseDepthLandmark::new([x / z, y / z], 1.0 / z)?, pixel))
+}
+
+#[test]
+fn reprojection_observations_match_the_reference_trajectory() -> Result<(), VioError> {
+    let camera = Pinhole::<f64>::new(80.0, 90.0, 64.0, 48.0)?;
+    let states = truth();
+    for (frame, target) in states.iter().enumerate().skip(1) {
+        for (id, point) in POINTS.into_iter().enumerate() {
+            let (landmark, pixel) = track(point, target)?;
+            let residual = landmark.residual(&camera, &states[0].pose, &target.pose, pixel)?;
+            assert!(
+                residual.iter().all(|value| value.abs() < 1e-10),
+                "frame {frame}, track {id}: {residual:?}"
+            );
+        }
+    }
+    Ok(())
+}
