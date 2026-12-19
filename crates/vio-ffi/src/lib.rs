@@ -5,7 +5,9 @@ pub use handle::VioEstimator;
 
 mod abi;
 mod status;
-pub use abi::{vio_estimator_create, vio_estimator_destroy, vio_estimator_initialize};
+pub use abi::{
+    vio_estimator_create, vio_estimator_destroy, vio_estimator_initialize, vio_estimator_reset,
+};
 pub use status::VioStatus;
 
 mod types;

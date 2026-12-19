@@ -86,3 +86,19 @@ pub unsafe extern "C" fn vio_estimator_initialize(
         }
     })
 }
+
+/// Clears the initial frame. Reset is valid on an empty estimator.
+///
+/// # Safety
+/// A non-null, aligned handle must be live and exclusively accessible for the call.
+#[no_mangle]
+pub unsafe extern "C" fn vio_estimator_reset(handle: *mut VioEstimator) -> VioStatus {
+    guard(|| {
+        if let Err(status) = check_pointer(handle) {
+            return status;
+        }
+        // SAFETY: The checked handle is live and exclusively accessible by contract.
+        unsafe { &mut *handle }.reset();
+        VioStatus::Ok
+    })
+}
