@@ -55,10 +55,24 @@ where
         if !angle.is_finite() {
             return Err(VioError::NonFiniteInput);
         }
-        let axis = [u, v, w].map(|component| component / scaled_norm);
-        let a = angle.sin_cos().0;
-        let half_sin = (angle * <T as From<f32>>::from(0.5)).sin_cos().0;
-        let b = <T as From<f32>>::from(2.0) * half_sin * half_sin;
+        let scalar = <T as From<f32>>::from;
+        let (axis, a, b) = if angle < T::ONE / scalar(10_000_000.0) {
+            // Fourth-order series for sin(angle)/angle and (1 - cos(angle))/angle².
+            let q = angle * angle;
+            (
+                [x, y, z],
+                T::ONE + q * (q / scalar(120.0) - T::ONE / scalar(6.0)),
+                scalar(0.5) + q * (q / scalar(720.0) - T::ONE / scalar(24.0)),
+            )
+        } else {
+            // Use the half-angle identity to avoid cancellation near zero.
+            let half_sin = (angle * scalar(0.5)).sin_cos().0;
+            (
+                [u, v, w].map(|component| component / scaled_norm),
+                angle.sin_cos().0,
+                scalar(2.0) * half_sin * half_sin,
+            )
+        };
         let [x, y, z] = axis;
         let skew = [[T::ZERO, -z, y], [z, T::ZERO, -x], [-y, x, T::ZERO]];
         let squared = x * x + y * y + z * z;
