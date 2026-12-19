@@ -24,6 +24,33 @@ macro_rules! impl_bearing_match {
                     .cross(&Self::unit(&self.destination)?)
             }
 
+            /// Estimates a unit translation direction, up to sign, from two matches.
+            ///
+            /// The relative pose maps source points to destination points as
+            /// `rotation * point + translation`. The result is in the destination frame.
+            /// Returns `SingularMatrix` if the squared sine between either ray pair
+            /// or between the two epipolar plane normals is at most machine epsilon.
+            /// Invalid rays return the errors documented by [Self::epipolar_normal].
+            pub fn translation_direction(
+                &self,
+                other: &Self,
+                rotation: &So3<$scalar>,
+            ) -> Result<Vec3<$scalar>, VioError> {
+                let first = self.epipolar_normal(rotation)?;
+                let second = other.epipolar_normal(rotation)?;
+                let first = Self::unit_constraint(first)?;
+                let second = Self::unit_constraint(second)?;
+                Self::unit_constraint(first.cross(&second)?)
+            }
+
+            fn unit_constraint(vector: Vec3<$scalar>) -> Result<Vec3<$scalar>, VioError> {
+                let [[x], [y], [z]] = vector.into_rows();
+                if x * x + y * y + z * z <= <$scalar>::EPSILON {
+                    return Err(VioError::SingularMatrix);
+                }
+                Self::unit(&vector)
+            }
+
             fn unit(vector: &Vec3<$scalar>) -> Result<Vec3<$scalar>, VioError> {
                 let values = vector.into_rows().map(|[value]| value);
                 if !values.into_iter().all(<$scalar>::is_finite) {
