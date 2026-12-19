@@ -90,4 +90,47 @@ mod tests {
             assert_eq!(out, SAMPLE);
         }
     }
+
+    #[test]
+    fn rejects_misaligned_and_invalid_sample_spans() {
+        let storage = MaybeUninit::<VioImuSample>::uninit();
+        let size = size_of::<VioImuSample>();
+        let unaligned = storage.as_ptr().cast::<u8>().wrapping_add(1).cast();
+        let mut view = VioImuView {
+            data: unaligned,
+            len_bytes: size,
+            count: 1,
+            sample_stride_bytes: size,
+        };
+        let mut out = SAMPLE;
+        // SAFETY: The descriptor and output are live. Rejected inputs never
+        // access the payload, including the pointer into the unaligned bytes.
+        unsafe {
+            assert_eq!(
+                vio_imu_read(&view, 0, &mut out),
+                VioStatus::MisalignedPointer
+            );
+            view.data = storage.as_ptr();
+            let huge_stride =
+                (isize::MAX as usize + 1).next_multiple_of(align_of::<VioImuSample>());
+            for (index, count, stride, len) in [
+                (0, 1, size, size - 1),
+                (0, 1, size + 1, size),
+                (0, 1, size - 1, size),
+                (1, 1, size, size),
+                (0, 0, size, size),
+                (0, 2, huge_stride, usize::MAX),
+                (0, usize::MAX, size, usize::MAX),
+            ] {
+                view.count = count;
+                view.sample_stride_bytes = stride;
+                view.len_bytes = len;
+                assert_eq!(
+                    vio_imu_read(&view, index, &mut out),
+                    VioStatus::InvalidParameter
+                );
+            }
+        }
+        assert_eq!(out, SAMPLE);
+    }
 }
