@@ -97,12 +97,11 @@ where
         + Div<Output = T>
         + Neg<Output = T>,
 {
-    fn advance(
+    fn corrected_measurement(
         &self,
-        delta: MotionDelta<T>,
         sample: &MotionSample<T>,
         dt: T,
-    ) -> Result<MotionDelta<T>, VioError> {
+    ) -> Result<(Vec3<T>, Vec3<T>), VioError> {
         let subtract_bias = |measurement: Vec3<T>, bias: Vec3<T>| {
             let measurement = measurement.into_rows();
             let bias = bias.into_rows();
@@ -126,10 +125,17 @@ where
         if norm_squared > MAX_ACCELERATION * MAX_ACCELERATION {
             return Err(VioError::InvalidImuSample);
         }
-        let acceleration = delta
-            .rotation
-            .act(&Vec3::from_rows(acceleration))?
-            .into_rows();
+        Ok((angle, Vec3::from_rows(acceleration)))
+    }
+
+    fn advance(
+        &self,
+        delta: MotionDelta<T>,
+        sample: &MotionSample<T>,
+        dt: T,
+    ) -> Result<MotionDelta<T>, VioError> {
+        let (angle, body_acceleration) = self.corrected_measurement(sample, dt)?;
+        let acceleration = delta.rotation.act(&body_acceleration)?.into_rows();
 
         let velocity = delta.velocity.into_rows();
         let position = delta.position.into_rows();
