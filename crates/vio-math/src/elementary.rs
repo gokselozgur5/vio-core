@@ -88,3 +88,44 @@ const TWO_OVER_PI: [u64; 21] = [
     0xfc27_57d1_f534_ddc0,
     0xa2f9_836e_4e44_1529,
 ];
+
+// Takes a positive finite input above pi/4 and returns the nearest quadrant
+// and a remainder in [-pi/4, pi/4]. The quotient never needs to fit an integer.
+fn reduce_angle(value: f64) -> (u64, f64) {
+    let bits = value.to_bits();
+    let exponent = (bits >> 52) as usize;
+    let significand = (bits & ((1 << 52) - 1)) | (1 << 52);
+    let shift = 64 * TWO_OVER_PI.len() + 52 + 1023 - exponent;
+    let mut product = [0_u64; TWO_OVER_PI.len() + 1];
+    let mut carry = 0;
+    for (out, limb) in product.iter_mut().zip(TWO_OVER_PI) {
+        let partial = u128::from(limb) * u128::from(significand) + carry;
+        *out = partial as u64;
+        carry = partial >> 64;
+    }
+    product[TWO_OVER_PI.len()] = carry as u64;
+
+    let bit = |index: usize| (product[index / 64] >> (index % 64)) & 1;
+    let round_up = bit(shift - 1);
+    let quadrant = (bit(shift) + 2 * bit(shift + 1) + round_up) % 4;
+
+    // Negate before conversion when rounding up to avoid subtracting two
+    // nearly equal floating-point values near a quadrant boundary.
+    if round_up != 0 {
+        let mut carry = true;
+        for limb in &mut product {
+            (*limb, carry) = (!*limb).overflowing_add(u64::from(carry));
+        }
+    }
+    let top = (shift - 1) / 64;
+    let width = shift - 64 * top;
+    product[top] &= u64::MAX >> (64 - width);
+    const LIMB_SCALE: f64 = 1.0 / 18_446_744_073_709_551_616.0;
+    let mut fraction = 0.0;
+    for limb in &product[..top] {
+        fraction = (fraction + *limb as f64) * LIMB_SCALE;
+    }
+    let scale = f64::from_bits((1023 - width as u64) << 52);
+    let remainder = (fraction + product[top] as f64) * scale * core::f64::consts::FRAC_PI_2;
+    (quadrant, if round_up == 0 { remainder } else { -remainder })
+}
