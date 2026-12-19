@@ -39,3 +39,42 @@ fn corner_pixel_round_trips_through_pinhole_and_distortion() {
     let pixel = camera.project(&Vec3::from_rows([[x], [y], [1.0]])).unwrap();
     assert_near(pixel, corner, 1e-10);
 }
+
+#[test]
+fn zero_distortion_is_identity_even_when_squaring_would_overflow() {
+    let model = RadTan::new([0.0_f32; 4]).unwrap();
+    let point = [f32::MAX, -f32::MAX];
+    assert_eq!(model.distort(point), Ok(point));
+    assert_eq!(model.undistort(point), Ok(point));
+}
+
+#[test]
+fn rejects_nonfinite_coefficients_coordinates_and_forward_results() {
+    use vio_math::VioError::NonFiniteInput;
+
+    assert_eq!(RadTan::new([f64::NAN, 0.0, 0.0, 0.0]), Err(NonFiniteInput));
+    let model = RadTan::new([0.5_f64, 0.0, 0.0, 0.0]).unwrap();
+    assert_eq!(model.distort([f64::MAX, 0.0]), Err(NonFiniteInput));
+    assert_eq!(model.undistort([0.0, f64::INFINITY]), Err(NonFiniteInput));
+}
+
+#[test]
+fn inverse_rejects_singular_and_ill_conditioned_jacobians() {
+    for k2 in [1.0, 1.0 + f64::EPSILON] {
+        let model = RadTan::new([-2.0, k2, 0.0, 0.0]).unwrap();
+        assert_eq!(
+            model.undistort([1.0, 0.0]),
+            Err(vio_math::VioError::SingularMatrix)
+        );
+    }
+}
+
+#[test]
+fn inverse_reports_exhaustion_when_newton_cycles() {
+    let model = RadTan::new([-0.5_f64, 0.0, 0.0, 0.0]).unwrap();
+    // Newton alternates between x = 1 and x = 0 with y = 0.
+    assert_eq!(
+        model.undistort([1.0, 0.0]),
+        Err(vio_math::VioError::ConvergenceFailure)
+    );
+}
