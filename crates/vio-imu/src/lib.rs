@@ -4,3 +4,7 @@
 mod interval;
 
 pub use interval::{integrate_angular_interval, AngularSample};
+
+mod motion;
+
+pub use motion::{MotionDelta, MotionIntegrator, MotionSample};
