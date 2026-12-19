@@ -79,3 +79,28 @@ impl<const W: usize> Window<W, f64> {
         Ok(prior)
     }
 }
+impl<const N: usize, const K: usize> DensePrior<N, K> {
+    /// Quadratic coefficients at the retained frames' first estimates.
+    pub fn quadratic(&self) -> &NormalEquations<N> {
+        &self.quadratic
+    }
+
+    /// Evaluates cost and shifts the gradient to the live states, keeping the
+    /// first-estimate Jacobians fixed. Columns follow the prior's frame order.
+    pub fn linearize<const W: usize>(
+        &self,
+        window: &Window<W, f64>,
+    ) -> Result<NormalEquations<N>, WindowError> {
+        let delta = self.offset(window)?;
+        let mut local = self.quadratic.clone();
+        local.cost = self
+            .quadratic
+            .quadratic_cost(&delta)
+            .map_err(WindowError::Numerical)?;
+        for (gradient, row) in local.gradient.iter_mut().zip(&local.hessian) {
+            *gradient += row.iter().zip(delta).map(|(&h, d)| h * d).sum::<f64>();
+        }
+        local.validate_finite().map_err(WindowError::Numerical)?;
+        Ok(local)
+    }
+}
