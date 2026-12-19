@@ -450,3 +450,53 @@ fn both_initializers_converge_on_the_closed_trajectory() {
     replay("stationary", stationary, visible);
     replay("dynamic", dynamic, visible);
 }
+
+fn state_bits(state: NavigationState) -> impl Iterator<Item = u64> {
+    state
+        .pose
+        .rot
+        .matrix()
+        .into_rows()
+        .into_iter()
+        .flatten()
+        .chain(
+            [
+                state.pose.trans,
+                state.velocity,
+                state.gyro_bias,
+                state.accel_bias,
+            ]
+            .into_iter()
+            .flat_map(|vector| vector.into_rows().into_iter().flatten()),
+        )
+        .map(f64::to_bits)
+}
+
+#[test]
+fn dropped_tracks_recover_with_bitwise_repeatability() {
+    let mut visible = [[true; POINTS.len()]; 4];
+    visible[1] = [true, false, true, false, true, false];
+    visible[2] = [false; POINTS.len()];
+    let stationary = stationary_seed().expect("stationary initialization");
+    let dynamic = dynamic_seed().expect("dynamic initialization");
+    for (mode, seed) in [
+        ("stationary dropout", stationary),
+        ("dynamic dropout", dynamic),
+    ] {
+        let baseline = replay(mode, seed, visible);
+        for repeat in 1..=2 {
+            println!("{mode}, repeat {repeat}");
+            let actual = replay(mode, seed, visible);
+            for (frame, (expected, actual)) in baseline.into_iter().zip(actual).enumerate() {
+                for (component, (expected, actual)) in
+                    state_bits(expected).zip(state_bits(actual)).enumerate()
+                {
+                    assert_eq!(
+                        actual, expected,
+                        "{mode}, repeat {repeat}, frame {frame}, state component {component}"
+                    );
+                }
+            }
+        }
+    }
+}
