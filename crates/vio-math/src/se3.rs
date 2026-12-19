@@ -1,5 +1,5 @@
 use crate::{Matrix, Scalar, So3, Vec3, VioError};
-use core::ops::{Add, Mul};
+use core::ops::{Add, Mul, Neg};
 
 /// A rigid pose acting on column vectors as `rot * point + trans`.
 ///
@@ -40,6 +40,19 @@ impl<T: Scalar + Add<Output = T> + Mul<Output = T>> Se3<T> {
         Ok(Self {
             rot: self.rot.compose(&rhs.rot)?,
             trans: self.act(&rhs.trans)?,
+        })
+    }
+}
+
+impl<T: Scalar + Add<Output = T> + Mul<Output = T> + Neg<Output = T>> Se3<T> {
+    /// Returns the pose that reverses this transform.
+    /// Returns `NonFiniteInput` for non-finite translation or overflow.
+    pub fn inverse(&self) -> Result<Self, VioError> {
+        let rot = self.rot.inverse();
+        let trans = rot.act(&self.trans)?.into_rows().map(|[value]| [-value]);
+        Ok(Self {
+            rot,
+            trans: Matrix::from_rows(trans),
         })
     }
 }
