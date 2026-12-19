@@ -6,6 +6,7 @@ use crate::{FrameHandle, NavigationState};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WindowError {
     Full,
+    StaleHandle,
 }
 
 /// An allocation-free window with explicit insertion and removal.
@@ -25,7 +26,11 @@ impl<const N: usize, T: Scalar> KeyframeWindow<N, T> {
 
     /// Inserts a frame into a vacant slot or returns an error at capacity.
     pub fn insert(&mut self, state: NavigationState<T>) -> Result<FrameHandle, WindowError> {
-        for (slot, (entry, generation)) in self.states.iter_mut().zip(self.generations).enumerate()
+        for (slot, (entry, generation)) in self
+            .states
+            .iter_mut()
+            .zip(self.generations.iter().copied())
+            .enumerate()
         {
             if let (None, Some(generation)) = (&*entry, generation) {
                 *entry = Some(state);
@@ -33,5 +38,37 @@ impl<const N: usize, T: Scalar> KeyframeWindow<N, T> {
             }
         }
         Err(WindowError::Full)
+    }
+
+    /// Returns the resident state identified by a live handle.
+    pub fn get(&self, handle: FrameHandle) -> Result<&NavigationState<T>, WindowError> {
+        self.live_slot(handle)?;
+        self.states[handle.slot]
+            .as_ref()
+            .ok_or(WindowError::StaleHandle)
+    }
+
+    /// Removes a frame and invalidates its handle. Exhausted slots are retired.
+    pub fn remove(&mut self, handle: FrameHandle) -> Result<NavigationState<T>, WindowError> {
+        self.live_slot(handle)?;
+        let state = self.states[handle.slot]
+            .take()
+            .ok_or(WindowError::StaleHandle)?;
+        self.generations[handle.slot] = handle.generation.checked_add(1);
+        Ok(state)
+    }
+
+    fn live_slot(&self, handle: FrameHandle) -> Result<(), WindowError> {
+        if self.generations.get(handle.slot) == Some(&Some(handle.generation)) {
+            Ok(())
+        } else {
+            Err(WindowError::StaleHandle)
+        }
+    }
+}
+
+impl<const N: usize, T: Scalar> Default for KeyframeWindow<N, T> {
+    fn default() -> Self {
+        Self::new()
     }
 }
