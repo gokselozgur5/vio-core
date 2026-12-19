@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+#![cfg(all(not(miri), any(target_os = "linux", target_os = "macos")))]
 
 use std::{env, fs, path::PathBuf, process::Command};
 
@@ -12,12 +13,21 @@ impl Drop for Scratch {
 
 #[test]
 fn c11_estimator_lifecycle() {
-    let directory = env::temp_dir().join(format!("vio-ffi-c11-{}", std::process::id()));
+    run_caller("lifecycle", LIFECYCLE);
+}
+
+#[test]
+fn c11_rejects_invalid_initialization() {
+    run_caller("invalid", INVALID);
+}
+
+fn run_caller(case: &str, caller: &str) {
+    let directory = env::temp_dir().join(format!("vio-ffi-c11-{}-{case}", std::process::id()));
     fs::create_dir(&directory).unwrap();
     let scratch = Scratch(directory);
     let source = scratch.0.join("caller.c");
     let executable = scratch.0.join("caller");
-    fs::write(&source, CALLER).unwrap();
+    fs::write(&source, caller).unwrap();
 
     let test_binary = env::current_exe().unwrap();
     let deps = test_binary.parent().unwrap();
@@ -25,7 +35,8 @@ fn c11_estimator_lifecycle() {
         .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/src"))
         .args(["-std=c11", "-I", "."])
         .arg(source)
-        .args(["-L", deps.to_str().unwrap()])
+        .arg("-L")
+        .arg(deps)
         .arg("-lvio_ffi")
         .args(["-Xlinker", "-rpath", "-Xlinker"])
         .arg(deps)
@@ -37,7 +48,7 @@ fn c11_estimator_lifecycle() {
     assert!(Command::new(executable).status().unwrap().success());
 }
 
-const CALLER: &str = r#"
+const LIFECYCLE: &str = r#"
 #include "vio.h"
 int main(void) {
     VioEstimator *handle;
@@ -46,5 +57,24 @@ int main(void) {
     if (vio_estimator_initialize(handle, &options) != VIO_OK) return 2;
     if (vio_estimator_reset(handle) != VIO_OK) return 3;
     return vio_estimator_destroy(handle) == VIO_OK ? 0 : 4;
+}
+"#;
+
+const INVALID: &str = r#"
+#include "vio.h"
+#include <math.h>
+#include <stddef.h>
+
+int main(void) {
+    VioEstimator *handle;
+    VioInitOptions options = {.rotation = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}};
+    if (vio_estimator_create(&handle) != VIO_OK) return 1;
+    if (vio_estimator_initialize(handle, NULL) != VIO_NULL_POINTER) return 2;
+    options.gyro_bias[0] = NAN;
+    if (vio_estimator_initialize(handle, &options) != VIO_NON_FINITE_INPUT) return 3;
+    options.gyro_bias[0] = 0;
+    options.rotation[0][0] = -1;
+    if (vio_estimator_initialize(handle, &options) != VIO_INVALID_PARAMETER) return 4;
+    return vio_estimator_destroy(handle) == VIO_OK ? 0 : 5;
 }
 "#;
