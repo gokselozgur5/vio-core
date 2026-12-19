@@ -44,3 +44,52 @@ fn overflow_and_stale_handles_preserve_residents() {
         Err(WindowError::Full)
     );
 }
+
+#[test]
+fn each_tangent_coordinate_updates_only_its_expected_components() {
+    for coordinate in 0..15 {
+        let baseline = fixture();
+        let mut window = KeyframeWindow::<1>::new();
+        let frame = window.insert(baseline).unwrap();
+        let mut delta = [0.0; 15];
+        delta[coordinate] = if (3..6).contains(&coordinate) {
+            core::f64::consts::FRAC_PI_2
+        } else {
+            0.5
+        };
+        window.apply_increment(frame, &delta).unwrap();
+        let updated = window.get(frame).unwrap();
+
+        let mut translation = baseline.pose.trans.into_rows();
+        if coordinate < 3 {
+            translation[(coordinate + 1) % 3][0] += 0.5;
+        }
+        assert_eq!(updated.pose.trans, Matrix::from_rows(translation));
+
+        let rotate_row = |[x, y, z]: [f64; 3]| match coordinate {
+            3 => [x, z, -y],
+            4 => [-z, y, x],
+            5 => [y, -x, z],
+            _ => [x, y, z],
+        };
+        let expected = baseline.pose.rot.matrix().into_rows().map(rotate_row);
+        let actual = updated.pose.rot.matrix().into_rows();
+        for (actual, expected) in actual
+            .into_iter()
+            .flatten()
+            .zip(expected.into_iter().flatten())
+        {
+            assert!((actual - expected).abs() < 1e-12, "coordinate {coordinate}");
+        }
+
+        let mut additive =
+            [baseline.velocity, baseline.gyro_bias, baseline.accel_bias].map(Vec3::into_rows);
+        if coordinate >= 6 {
+            additive[(coordinate - 6) / 3][coordinate % 3][0] += 0.5;
+        }
+        assert_eq!(
+            [updated.velocity, updated.gyro_bias, updated.accel_bias],
+            additive.map(Vec3::from_rows),
+        );
+    }
+}
