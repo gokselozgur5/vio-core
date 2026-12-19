@@ -231,7 +231,9 @@ fn seeded_angular_camera_jacobians() {
     let model = vio_camera::KannalaBrandt::new([fx, fy, cx, cy], [a, b, c, d], 2.2).unwrap();
     for seed in SEEDS {
         let [axis, front, [x, y, z]] = camera_points(seed);
-        for xyz in [axis, front, [x, y, -0.2 * z]] {
+        // Keep the rear ray inside the calibrated interval for every seed.
+        let rear_depth = -x.hypot(y) * (0.35 + 0.1 * z);
+        for xyz in [axis, front, [x, y, rear_depth]] {
             let result = model
                 .project_with_intrinsics(&point(xyz))
                 .unwrap_or_else(|error| {
