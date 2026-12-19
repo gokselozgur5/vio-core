@@ -20,3 +20,6 @@ pub use robust::robustify;
 
 mod normal;
 pub use normal::NormalEquations;
+
+mod landmark;
+pub use landmark::InverseDepthLandmark;
