@@ -57,3 +57,36 @@ fn check_columns<const INPUT: usize, const OUTPUT: usize>(
 fn point([x, y, z]: [f64; 3]) -> vio_math::Vec3<f64> {
     vio_math::Vec3::from_rows([[x], [y], [z]])
 }
+
+#[test]
+fn angular_projection_and_bearing_derivatives() {
+    let parameters = [320.0, 290.0, 280.0, 240.0, 0.02, -0.003, 0.0004, -0.00002];
+    let model = |[fx, fy, cx, cy, k1, k2, k3, k4]: [f64; 8]| {
+        KannalaBrandt::new([fx, fy, cx, cy], [k1, k2, k3, k4], 2.2).unwrap()
+    };
+    let camera = model(parameters);
+    for sample in [[0.0, 0.0, 2.0], [0.3, -0.2, 1.5], [0.9, -0.4, -0.6]] {
+        let projection = camera.project_with_intrinsics(&point(sample)).unwrap();
+        let pixel = camera.project(&point(sample)).unwrap();
+        assert_eq!(projection.pixel, pixel);
+        check_columns(sample, projection.point.into_rows(), |xyz| {
+            camera.project(&point(xyz)).unwrap()
+        });
+        check_columns(parameters, projection.intrinsics.into_rows(), |params| {
+            model(params).project(&point(sample)).unwrap()
+        });
+
+        let inverse = camera.unproject_with_jacobians(&pixel).unwrap();
+        assert_eq!(inverse.bearing, camera.unproject(&pixel).unwrap());
+        check_columns(pixel, inverse.pixel.into_rows(), |uv| {
+            camera.unproject(&uv).unwrap().into_rows().map(|[v]| v)
+        });
+        check_columns(parameters, inverse.intrinsics.into_rows(), |params| {
+            model(params)
+                .unproject(&pixel)
+                .unwrap()
+                .into_rows()
+                .map(|[v]| v)
+        });
+    }
+}
