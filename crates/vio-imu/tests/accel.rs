@@ -83,3 +83,50 @@ macro_rules! check_changing_orientation {
 
 check_changing_orientation!(changing_orientation_f32, f32, 0.002, 0.0002);
 check_changing_orientation!(changing_orientation_f64, f64, 1e-6, 1e-8);
+
+#[test]
+fn rejected_window_preserves_derivatives_and_reset_clears_them() {
+    let bias = vector([0.125_f64, -0.25, 0.5]);
+    let mut motion = MotionIntegrator::<f64>::new(Vec3::zeros(), bias).unwrap();
+    let sample = |timestamp_ns| MotionSample {
+        timestamp_ns,
+        angular_velocity: vector([1.0, 0.0, 0.0]),
+        acceleration: bias,
+    };
+    let start = sample(0);
+    let boundary = sample(250_000_000);
+    motion.integrate(&[start, boundary]).unwrap();
+    let derivatives = |motion: &MotionIntegrator<f64>| {
+        [
+            motion.velocity_accel_bias_jacobian().into_rows(),
+            motion.position_accel_bias_jacobian().into_rows(),
+        ]
+    };
+    let expected = derivatives(&motion);
+    let nominal = motion.delta();
+    let middle = sample(500_000_000);
+    let invalid = MotionSample {
+        acceleration: vector([f64::NAN; 3]),
+        ..middle
+    };
+    let end = sample(750_000_000);
+    assert_eq!(
+        motion.integrate(&[boundary, invalid, end]),
+        Err(vio_math::VioError::NonFiniteInput)
+    );
+    assert_eq!(derivatives(&motion), expected);
+    assert_eq!(motion.delta(), nominal);
+
+    let mut reference = motion.clone();
+    reference.reset();
+    reference
+        .integrate(&[start, boundary, middle, end])
+        .unwrap();
+    motion.integrate(&[boundary, middle, end]).unwrap();
+    assert_eq!(derivatives(&motion), derivatives(&reference));
+    assert_eq!(motion.delta(), reference.delta());
+
+    motion.reset();
+    assert_eq!(derivatives(&motion), [[[0.0; 3]; 3]; 2]);
+    assert_eq!(motion.biases(), (Vec3::zeros(), bias));
+}
