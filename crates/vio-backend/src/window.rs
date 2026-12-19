@@ -84,3 +84,33 @@ impl<const N: usize, T: Scalar> Default for KeyframeWindow<N, T> {
         Self::new()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use vio_math::{Se3, Vec3};
+
+    use super::*;
+
+    #[test]
+    fn exhausted_generation_retires_only_its_slot() {
+        let state = NavigationState {
+            pose: Se3::identity(),
+            velocity: Vec3::zeros(),
+            gyro_bias: Vec3::zeros(),
+            accel_bias: Vec3::zeros(),
+        };
+        let mut window = KeyframeWindow::<2>::new();
+        window.generations[0] = Some(u64::MAX);
+        let exhausted = window.insert(state).unwrap();
+        let resident = window.insert(state).unwrap();
+
+        assert_eq!(window.remove(exhausted), Ok(state));
+        assert_eq!(window.get(exhausted), Err(WindowError::StaleHandle));
+        assert_eq!(window.insert(state), Err(WindowError::Full));
+        assert_eq!(window.get(resident), Ok(&state));
+        assert_eq!(window.remove(resident), Ok(state));
+        let reused = window.insert(state).unwrap();
+        assert_eq!(window.get(reused), Ok(&state));
+        assert_eq!(window.get(exhausted), Err(WindowError::StaleHandle));
+    }
+}
