@@ -148,4 +148,36 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn rejects_invalid_options_on_a_live_handle() {
+        let mut handle = null_mut();
+        let mut input = options();
+        let unaligned = (&raw const input).cast::<u8>().wrapping_add(1);
+        // SAFETY: The handle is exclusively owned until destruction. Options are
+        // live, null, or deliberately misaligned within the live options allocation.
+        unsafe {
+            assert_eq!(vio_estimator_create(&mut handle), VioStatus::Ok);
+            assert_eq!(
+                vio_estimator_initialize(handle, null()),
+                VioStatus::NullPointer
+            );
+            assert_eq!(
+                vio_estimator_initialize(handle, unaligned.cast::<VioInitOptions>()),
+                VioStatus::MisalignedPointer
+            );
+            input.rotation[0][0] = -1.;
+            assert_eq!(
+                vio_estimator_initialize(handle, &input),
+                VioStatus::InvalidParameter
+            );
+            input = options();
+            input.velocity[0] = f64::INFINITY;
+            assert_eq!(
+                vio_estimator_initialize(handle, &input),
+                VioStatus::NonFiniteInput
+            );
+            assert_eq!(vio_estimator_destroy(handle), VioStatus::Ok);
+        }
+    }
 }
