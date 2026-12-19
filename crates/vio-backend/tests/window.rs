@@ -93,3 +93,33 @@ fn each_tangent_coordinate_updates_only_its_expected_components() {
         );
     }
 }
+
+#[test]
+fn numerical_failures_preserve_window_state() {
+    let mut state = fixture();
+    state.accel_bias = Vec3::from_rows([[f64::MAX], [0.0], [0.0]]);
+    let mut window = KeyframeWindow::<2>::new();
+    let frame = window.insert(state).unwrap();
+    let nonfinite = WindowError::Numerical(vio_math::VioError::NonFiniteInput);
+
+    for coordinate in 0..15 {
+        for invalid in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let mut delta = [0.0; 15];
+            delta[coordinate] = invalid;
+            assert_eq!(window.apply_increment(frame, &delta), Err(nonfinite));
+            assert_eq!(window.get(frame), Ok(&state));
+        }
+    }
+
+    let mut delta = [0.0; 15];
+    delta[0] = 1.0;
+    delta[12] = f64::MAX;
+    assert_eq!(window.apply_increment(frame, &delta), Err(nonfinite));
+    assert_eq!(window.get(frame), Ok(&state));
+
+    let mut invalid = state;
+    invalid.pose.trans = Vec3::from_rows([[f64::NAN], [0.0], [0.0]]);
+    assert_eq!(window.insert(invalid), Err(nonfinite));
+    assert!(window.insert(fixture()).is_ok());
+    assert_eq!(window.get(frame), Ok(&state));
+}
