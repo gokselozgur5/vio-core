@@ -185,4 +185,26 @@ mod tests {
     fn catches_unwinding_panics() {
         assert_eq!(guard(|| panic!("test panic")), VioStatus::Panic);
     }
+
+    #[test]
+    fn drops_caught_panic_payload() {
+        use std::panic::panic_any;
+        use std::sync::{
+            atomic::{AtomicBool, Ordering},
+            Arc,
+        };
+
+        struct DropSentinel(Arc<AtomicBool>);
+
+        impl Drop for DropSentinel {
+            fn drop(&mut self) {
+                self.0.store(true, Ordering::Relaxed);
+            }
+        }
+
+        let dropped = Arc::new(AtomicBool::new(false));
+        let payload = DropSentinel(Arc::clone(&dropped));
+        assert_eq!(guard(|| panic_any(payload)), VioStatus::Panic);
+        assert!(dropped.load(Ordering::Relaxed));
+    }
 }
