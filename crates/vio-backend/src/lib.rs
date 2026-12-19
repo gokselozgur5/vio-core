@@ -37,6 +37,6 @@ pub use inertial::InertialFactor;
 mod imu;
 
 mod initialization;
-pub use initialization::StationaryError;
+pub use initialization::{StationaryError, StationaryThresholds};
 
 mod gravity;
