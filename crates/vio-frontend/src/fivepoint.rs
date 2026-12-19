@@ -102,3 +102,42 @@ impl EssentialCandidates {
         &self.matrices[..self.count]
     }
 }
+
+/// Estimates essential matrices for the pose that maps source points to
+/// destination points as `R * p + t`. Each candidate represents `[t]x * R`
+/// up to scale and has unit Frobenius norm.
+///
+/// Zero rays return `InvalidParameter`. Nonfinite rays return `NonFiniteInput`.
+/// Rank-deficient constraints return `SingularMatrix`. If no numerical root
+/// satisfies the geometric checks, returns `ConvergenceFailure`.
+pub fn essential_candidates(
+    matches: &[BearingMatch<f64>; 5],
+) -> Result<EssentialCandidates, VioError> {
+    use vio_math::Matrix;
+
+    let mut result = EssentialCandidates {
+        matrices: [Matrix::from_rows([[0.0; 3]; 3]); 10],
+        count: 0,
+    };
+    visit_candidates(matches, |flat| {
+        let rows = core::array::from_fn(|r| core::array::from_fn(|c| flat[r * 3 + c]));
+        let duplicate = result.as_slice().iter().any(|matrix| {
+            let previous = matrix.into_rows();
+            [1.0, -1.0].into_iter().any(|sign| {
+                previous
+                    .iter()
+                    .flatten()
+                    .zip(flat)
+                    .all(|(a, b)| (a - sign * b).abs() <= 1e-6)
+            })
+        });
+        if !duplicate && result.count < result.matrices.len() {
+            result.matrices[result.count] = Matrix::from_rows(rows);
+            result.count += 1;
+        }
+    })?;
+    if result.count == 0 {
+        return Err(VioError::ConvergenceFailure);
+    }
+    Ok(result)
+}
