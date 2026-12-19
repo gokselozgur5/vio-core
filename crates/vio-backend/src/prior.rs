@@ -147,3 +147,15 @@ impl<const N: usize, const K: usize> DensePrior<N, K> {
         Ok(())
     }
 }
+impl<const N: usize, const K: usize> DensePrior<N, K> {
+    /// Adds the prior at the live states to the optimizer's normal equations.
+    /// Each retained handle must appear in `frames`. Errors leave the equations intact.
+    pub fn add_to<const W: usize, const B: usize>(
+        &self,
+        window: &Window<W, f64>,
+        frames: &[FrameHandle],
+        equations: &mut NormalEquations<B>,
+    ) -> Result<(), WindowError> {
+        self.accumulate(window, frames, equations, &self.linearize(window)?)
+    }
+}
