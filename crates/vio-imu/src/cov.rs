@@ -163,6 +163,8 @@ macro_rules! impl_covariance {
                             + (0.5 * added[i][j] + 0.5 * added[j][i])
                     })
                 });
+                let rows = clamp_spectrum(rows.map(|row| row.map(f64::from)))?
+                    .map(|row| row.map(|x| x as $scalar));
                 if !rows.iter().flatten().all(|x| x.is_finite()) {
                     return Err(VioError::NonFiniteInput);
                 }
@@ -174,3 +176,49 @@ macro_rules! impl_covariance {
 
 impl_covariance!(f32);
 impl_covariance!(f64);
+
+// Jacobi diagonalization of the symmetric covariance in normalized coordinates.
+fn clamp_spectrum(rows: [[f64; 9]; 9]) -> Result<[[f64; 9]; 9], VioError> {
+    if !rows.iter().flatten().all(|x| x.is_finite()) {
+        return Err(VioError::NonFiniteInput);
+    }
+    let max_abs = |m: f64, x: &f64| m.max(x.abs());
+    let scale = rows.iter().flatten().fold(f64::MIN_POSITIVE, max_abs);
+    let mut a = rows.map(|row| row.map(|x| x / scale));
+    let mut basis = Matrix::<f64, 9, 9>::identity().into_rows();
+    for _ in 0..512 {
+        let (mut p, mut q) = (0, 1);
+        for (i, row) in a.iter().enumerate() {
+            for (j, x) in row.iter().enumerate().skip(i + 1) {
+                if x.abs() > a[p][q].abs() {
+                    (p, q) = (i, j);
+                }
+            }
+        }
+        if a[p][q].abs() <= f64::EPSILON {
+            let eigenvalues = core::array::from_fn::<_, 9, _>(|i| a[i][i]);
+            if eigenvalues.iter().all(|&x| x >= 0.0) {
+                return Ok(rows);
+            }
+            return Ok(core::array::from_fn(|i| {
+                core::array::from_fn(|j| {
+                    let (i, j) = (i.min(j), i.max(j));
+                    let dot = |k: usize| basis[k][i] * basis[k][j] * eigenvalues[k].max(0.0);
+                    (0..9).map(dot).sum::<f64>() * scale
+                })
+            }));
+        }
+        let angle = 0.5 * Scalar::atan2(2.0 * a[p][q], a[p][p] - a[q][q]);
+        let (s, c) = Scalar::sin_cos(angle);
+        let rotate = |x, y| (c * x + s * y, c * y - s * x);
+        for row in &mut a {
+            (row[p], row[q]) = rotate(row[p], row[q]);
+        }
+        for i in 0..9 {
+            (a[p][i], a[q][i]) = rotate(a[p][i], a[q][i]);
+            (basis[p][i], basis[q][i]) = rotate(basis[p][i], basis[q][i]);
+        }
+        (a[p][q], a[q][p]) = (0.0, 0.0);
+    }
+    Err(VioError::ConvergenceFailure)
+}
