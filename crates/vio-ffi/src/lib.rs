@@ -11,4 +11,4 @@ pub use abi::{
 pub use status::VioStatus;
 
 mod types;
-pub use types::VioInitOptions;
+pub use types::{VioGrayImageView, VioImuSample, VioImuView, VioInitOptions};
