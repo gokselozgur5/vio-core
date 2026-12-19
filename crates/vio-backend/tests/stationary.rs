@@ -88,3 +88,40 @@ fn near_inversion_has_a_gravity_direction_for_f32_samples() {
     assert_eq!(y, 0.0);
     assert!((z - 1.0).abs() < 1e-9);
 }
+
+#[test]
+fn validates_interval_support_and_timestamps() {
+    let mut samples =
+        core::array::from_fn::<_, 3, _>(|i| sample(i as i64, [0.0, 0.0, 9.75], [0.0; 3]));
+    assert_eq!(
+        initialize_stationary(&samples[..2], &LIMITS),
+        Err(StationaryError::InsufficientSupport)
+    );
+    samples[2].timestamp_ns -= 1;
+    assert_eq!(
+        initialize_stationary(&samples, &LIMITS),
+        Err(StationaryError::InsufficientSupport)
+    );
+    samples[2].timestamp_ns += 2;
+    assert_eq!(
+        initialize_stationary(&samples, &LIMITS),
+        Err(StationaryError::InsufficientSupport)
+    );
+    samples[2].timestamp_ns = samples[1].timestamp_ns;
+    assert_eq!(
+        initialize_stationary(&samples, &LIMITS),
+        Err(StationaryError::NonMonotonicTimestamp)
+    );
+
+    for (sample, time) in samples.iter_mut().zip([i64::MIN, -1, 0]) {
+        sample.timestamp_ns = time;
+    }
+    let limits = StationaryThresholds {
+        max_gap_ns: i64::MAX,
+        ..LIMITS
+    };
+    assert_eq!(
+        initialize_stationary(&samples, &limits),
+        Err(StationaryError::TimestampOverflow)
+    );
+}
