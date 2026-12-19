@@ -27,3 +27,25 @@ impl Default for XorShift64 {
         Self::new(DEFAULT_SEED)
     }
 }
+
+/// Draws distinct indices in ascending order using exactly N random words.
+///
+/// The caller must ensure that the population contains at least N items.
+pub(super) fn sample<const N: usize>(rng: &mut XorShift64, population: usize) -> [usize; N] {
+    let mut indices = [0; N];
+    for used in 0..N {
+        // Select a rank among the remaining indices, then skip occupied slots.
+        let remaining = (population - used) as u128;
+        let mut index = ((u128::from(rng.next_u64()) * remaining) >> 64) as usize;
+        for &occupied in &indices[..used] {
+            if occupied > index {
+                break;
+            }
+            index += 1;
+        }
+        let position = indices[..used].partition_point(|&occupied| occupied < index);
+        indices.copy_within(position..used, position + 1);
+        indices[position] = index;
+    }
+    indices
+}
