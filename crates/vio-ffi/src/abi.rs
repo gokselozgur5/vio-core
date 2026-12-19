@@ -54,3 +54,35 @@ pub unsafe extern "C" fn vio_estimator_destroy(handle: *mut VioEstimator) -> Vio
         VioStatus::Ok
     })
 }
+
+/// Replaces the initial frame on success. A failed call preserves the current state.
+///
+/// # Safety
+/// A non-null, aligned handle must be live and exclusively accessible for the call.
+/// Non-null, aligned options must be initialized, readable, immutable for the call,
+/// and disjoint from the estimator allocation.
+#[no_mangle]
+pub unsafe extern "C" fn vio_estimator_initialize(
+    handle: *mut VioEstimator,
+    options: *const crate::VioInitOptions,
+) -> VioStatus {
+    use vio_backend::{NavigationState, WindowError};
+    use vio_math::VioError;
+
+    guard(|| {
+        if let Err(status) = check_pointer(handle).and_then(|()| check_pointer(options)) {
+            return status;
+        }
+        // SAFETY: The checked input points to initialized, immutable caller storage.
+        let state = NavigationState::try_from(unsafe { &*options });
+        let result = state.map_err(WindowError::Numerical).and_then(|state| {
+            // SAFETY: The checked handle is live and exclusively accessible by contract.
+            unsafe { &mut *handle }.initialize(state)
+        });
+        match result {
+            Ok(()) => VioStatus::Ok,
+            Err(WindowError::Numerical(VioError::NonFiniteInput)) => VioStatus::NonFiniteInput,
+            Err(_) => VioStatus::InvalidParameter,
+        }
+    })
+}
