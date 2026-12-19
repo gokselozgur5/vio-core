@@ -29,23 +29,61 @@ fn run_caller(case: &str, caller: &str) {
     let executable = scratch.0.join("caller");
     fs::write(&source, caller).unwrap();
 
-    let test_binary = env::current_exe().unwrap();
-    let deps = test_binary.parent().unwrap();
+    let library = built_library();
+    let library_dir = library.parent().unwrap();
     let built = Command::new("cc")
         .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/src"))
         .args(["-std=c11", "-I", "."])
         .arg(source)
-        .arg("-L")
-        .arg(deps)
-        .arg("-lvio_ffi")
+        .arg(&library)
         .args(["-Xlinker", "-rpath", "-Xlinker"])
-        .arg(deps)
+        .arg(library_dir)
         .arg("-o")
         .arg(&executable)
         .status()
         .unwrap();
     assert!(built.success());
     assert!(Command::new(executable).status().unwrap().success());
+}
+
+fn built_library() -> PathBuf {
+    let executable = env::current_exe().unwrap();
+    let output = executable.parent().unwrap();
+    let name = format!("libvio_ffi{}", env::consts::DLL_SUFFIX);
+    let is_library =
+        |path: &PathBuf| fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_file());
+
+    if output.ends_with("deps") {
+        let library = output.join(name);
+        assert!(is_library(&library), "missing built library: {library:?}");
+        return library;
+    }
+
+    let package = output.parent().and_then(std::path::Path::parent).unwrap();
+    assert!(
+        output.ends_with("out") && package.ends_with("build/vio-ffi"),
+        "unexpected Cargo test output directory: {output:?}"
+    );
+
+    let mut libraries = Vec::new();
+    for entry in fs::read_dir(package).unwrap() {
+        let entry = entry.unwrap();
+        if entry.file_type().unwrap().is_dir() {
+            let sibling_output = entry.path().join("out");
+            let library = sibling_output.join(&name);
+            if fs::symlink_metadata(sibling_output).is_ok_and(|metadata| metadata.is_dir())
+                && is_library(&library)
+            {
+                libraries.push(library);
+            }
+        }
+    }
+    assert_eq!(
+        libraries.len(),
+        1,
+        "expected one built library in {package:?}: {libraries:?}"
+    );
+    libraries.pop().unwrap()
 }
 
 const LIFECYCLE: &str = r#"
