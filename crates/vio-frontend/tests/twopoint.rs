@@ -41,3 +41,17 @@ fn recovers_destination_frame_translation_and_scores_held_out_rays() {
     let actual = mismatched.epipolar_residual(&rotation, &direction).unwrap();
     assert!((actual - expected).abs() < 1e-12);
 }
+
+#[test]
+fn recovers_translation_with_extreme_f32_bearing_scales() {
+    let rotation = So3::<f32>::identity();
+    let large = f32::MAX;
+    let small = f32::from_bits(1);
+    let first = bearing_match::<f32>([0.0, 0.0, large], [large, 0.0, large]);
+    let second = bearing_match([0.0, small, small], [small, small, small]);
+    let [[x], [y], [z]] = first
+        .translation_direction(&second, &rotation)
+        .unwrap()
+        .into_rows();
+    assert!((x.abs() - 1.0).abs() < 1e-6 && y.abs() < 1e-6 && z.abs() < 1e-6);
+}
