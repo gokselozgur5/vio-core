@@ -2,6 +2,7 @@ use core::ops::{Add, Div, Mul, Neg, Sub};
 use vio_math::{EstimatorScalar, Matrix, Scalar, So3, Vec3, VioError};
 
 use crate::interval::{check_angular_rate, interval_ns};
+use crate::{ImuNoise, MotionCovariance};
 
 /// An IMU measurement at an integer nanosecond timestamp.
 #[derive(Debug, Clone, Copy)]
@@ -32,6 +33,8 @@ pub struct MotionIntegrator<T: Scalar = EstimatorScalar> {
     gyro_bias: Vec3<T>,
     accel_bias: Vec3<T>,
     end_ns: Option<i64>,
+    noise: Option<ImuNoise<T>>,
+    covariance: MotionCovariance<T>,
     rotation_gyro_bias_jacobian: Matrix<T, 3, 3>,
     velocity_gyro_bias_jacobian: Matrix<T, 3, 3>,
     velocity_accel_bias_jacobian: Matrix<T, 3, 3>,
@@ -62,12 +65,33 @@ impl<T: Scalar + From<u8>> MotionIntegrator<T> {
             gyro_bias,
             accel_bias,
             end_ns: None,
+            noise: None,
+            covariance: MotionCovariance::zero(),
             rotation_gyro_bias_jacobian: Matrix::zeros(),
             velocity_gyro_bias_jacobian: Matrix::zeros(),
             velocity_accel_bias_jacobian: Matrix::zeros(),
             position_gyro_bias_jacobian: Matrix::zeros(),
             position_accel_bias_jacobian: Matrix::zeros(),
         })
+    }
+
+    /// Starts an interval with fixed biases and per-sample measurement noise.
+    ///
+    /// The biases are treated as deterministic. The initial covariance is zero.
+    pub fn with_noise(
+        gyro_bias: Vec3<T>,
+        accel_bias: Vec3<T>,
+        noise: ImuNoise<T>,
+    ) -> Result<Self, VioError> {
+        let mut integrator = Self::new(gyro_bias, accel_bias)?;
+        integrator.noise = Some(noise);
+        Ok(integrator)
+    }
+
+    /// Returns preintegrated uncertainty. It starts at zero and is propagated
+    /// when the integrator is constructed with measurement noise.
+    pub fn covariance(&self) -> MotionCovariance<T> {
+        self.covariance
     }
 
     /// Returns the current increments.
@@ -112,6 +136,7 @@ impl<T: Scalar + From<u8>> MotionIntegrator<T> {
     pub fn reset(&mut self) {
         self.delta = MotionDelta::identity();
         self.end_ns = None;
+        self.covariance = MotionCovariance::zero();
         self.rotation_gyro_bias_jacobian = Matrix::zeros();
         self.velocity_gyro_bias_jacobian = Matrix::zeros();
         self.velocity_accel_bias_jacobian = Matrix::zeros();
@@ -247,6 +272,7 @@ macro_rules! impl_integrate {
                 }
 
                 let mut delta = self.delta;
+                let mut covariance = self.covariance;
                 let mut rotation_jacobian = self.rotation_gyro_bias_jacobian;
                 let mut velocity_jacobian = self.velocity_gyro_bias_jacobian.into_rows();
                 let mut position_jacobian = self.position_gyro_bias_jacobian.into_rows();
@@ -291,10 +317,20 @@ macro_rules! impl_integrate {
                         }
                     }
                     rotation_jacobian = Matrix::from_rows(rows);
+                    if let Some(noise) = &self.noise {
+                        covariance = covariance.propagate_interval(
+                            &delta.rotation,
+                            &angle,
+                            &acceleration,
+                            dt,
+                            noise,
+                        )?;
+                    }
                     delta = Self::advance(delta, &increment, &acceleration, dt)?;
                 }
 
                 self.delta = delta;
+                self.covariance = covariance;
                 self.rotation_gyro_bias_jacobian = rotation_jacobian;
                 self.velocity_gyro_bias_jacobian = Matrix::from_rows(velocity_jacobian);
                 self.position_gyro_bias_jacobian = Matrix::from_rows(position_jacobian);
