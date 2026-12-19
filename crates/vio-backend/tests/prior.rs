@@ -19,6 +19,9 @@ fn conditioning_clamps_the_spectrum_and_is_exactly_symmetric() {
     for (i, row) in batch.hessian.iter_mut().enumerate() {
         row[i] = if i < 15 { 1.0 } else { 0.0 };
     }
+    batch.hessian[15][15] = 3.0;
+    batch.hessian[16][16] = 3.0;
+    batch.hessian[17][17] = -1.0;
     batch.hessian[15][16] = 3.0;
     batch.hessian[16][15] = 1.0;
     let prior = window
@@ -36,8 +39,8 @@ fn conditioning_clamps_the_spectrum_and_is_exactly_symmetric() {
     let trace = h[0][0] + h[1][1];
     let spread = (h[0][0] - h[1][1]).hypot(2.0 * h[0][1]);
     assert!(trace >= spread);
-    assert!((trace - spread) < 1e-14);
-    assert!((0.5 * (trace + spread) - 2.0).abs() < 1e-14);
+    assert!((0.5 * (trace - spread) - 1.0).abs() < 1e-14);
+    assert!((0.5 * (trace + spread) - 5.0).abs() < 1e-14);
 }
 #[test]
 fn retained_cost_matches_constrained_batch_after_eviction() {
@@ -193,4 +196,9 @@ fn conditioning_preserves_uncoupled_positive_modes_at_different_scales() {
         .unwrap();
     assert_eq!(prior.quadratic().hessian[0][0], 1e300);
     assert_eq!(prior.quadratic().hessian[1][1], 1e-300);
+    let h = &prior.quadratic().hessian;
+    let trace = h[2][2] + h[3][3];
+    let spread = (h[2][2] - h[3][3]).hypot(2.0 * h[2][3]);
+    assert!((trace - spread).abs() < 1e-14);
+    assert!((0.5 * (trace + spread) - 0.5 * (17.0_f64.sqrt() - 1.0)).abs() < 1e-14);
 }
