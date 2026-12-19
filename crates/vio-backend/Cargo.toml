@@ -4,5 +4,6 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
+vio-camera = { path = "../vio-camera" }
 vio-math = { path = "../vio-math" }
 vio-imu = { path = "../vio-imu" }
