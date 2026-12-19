@@ -8,6 +8,9 @@ pub enum RecordError {
     MissingField,
     InvalidNumber,
     ExtraField,
+    Image(vio_frontend::pyramid::PyramidError),
+    PixelCount,
+    UnknownRecord,
 }
 
 fn number<T: FromStr>(fields: &mut SplitWhitespace<'_>) -> Result<T, RecordError> {
@@ -40,5 +43,47 @@ pub fn parse_imu(payload: &str) -> Result<MotionSample<f64>, RecordError> {
         timestamp_ns,
         angular_velocity,
         acceleration,
+    })
+}
+
+/// A tightly packed grayscale frame read from a replay record.
+#[derive(Debug)]
+pub struct FrameRecord {
+    timestamp_ns: i64,
+    width: usize,
+    height: usize,
+    pixels: Vec<u8>,
+}
+
+impl FrameRecord {
+    pub fn as_frame(&self) -> Result<crate::Frame<'_>, RecordError> {
+        let size = (self.width, self.height);
+        let image = vio_frontend::pyramid::GrayImage::new(&self.pixels, size, self.width)
+            .map_err(RecordError::Image)?;
+        if self.width.checked_mul(self.height) != Some(self.pixels.len()) {
+            return Err(RecordError::PixelCount);
+        }
+        Ok(crate::Frame {
+            timestamp_ns: self.timestamp_ns,
+            image,
+        })
+    }
+}
+
+/// Parses nanoseconds, width, height, then decimal grayscale bytes in row order.
+pub fn parse_frame(payload: &str) -> Result<FrameRecord, RecordError> {
+    let mut fields = payload.split_whitespace();
+    let timestamp_ns = number(&mut fields)?;
+    let width = number(&mut fields)?;
+    let height = number(&mut fields)?;
+    let pixels = fields
+        .map(str::parse)
+        .collect::<Result<_, _>>()
+        .map_err(|_| RecordError::InvalidNumber)?;
+    Ok(FrameRecord {
+        timestamp_ns,
+        width,
+        height,
+        pixels,
     })
 }

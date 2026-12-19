@@ -6,5 +6,5 @@ mod input;
 mod replay;
 
 pub use events::{validate_timeline, Frame, ReplayError};
-pub use input::{parse_imu, RecordError};
+pub use input::{parse_frame, parse_imu, FrameRecord, RecordError};
 pub use replay::{replay, TimedPose};
