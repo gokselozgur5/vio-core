@@ -1,4 +1,4 @@
-use vio_frontend::klt::track;
+use vio_frontend::klt::{track, KltError};
 use vio_frontend::pyramid::{build_pyramid, pyramid_len, GrayImage};
 
 const SIDE: usize = 67;
@@ -33,5 +33,43 @@ fn recovers_an_independently_sampled_subpixel_translation_at_multiple_depths() {
         let (x, y) = track(&reference, &target, feature, feature).unwrap();
         assert!((x - (feature.0 + dx)).abs() < 0.12, "depth {depth}, x={x}");
         assert!((y - (feature.1 + dy)).abs() < 0.12, "depth {depth}, y={y}");
+    }
+}
+
+#[test]
+fn rejects_flat_and_line_only_texture_in_either_image() {
+    let textured = rasterize(texture);
+    let textured = GrayImage::new(&textured, SIZE, SIDE).unwrap();
+    let center = (33.5, 33.5);
+    for pixels in [rasterize(|_, _| 60.0), rasterize(|x, _| 2.0 * x)] {
+        let weak = GrayImage::new(&pixels, SIZE, SIDE).unwrap();
+        for (reference, target) in [(weak, textured), (textured, weak)] {
+            assert_eq!(
+                track(&[reference], &[target], center, center),
+                Err(KltError::IllConditioned)
+            );
+        }
+    }
+}
+
+#[test]
+fn rejects_an_oversized_update_and_a_stationary_photometric_mismatch() {
+    let center = (33.5, 33.5);
+    for x_ramp in [false, true] {
+        let target = rasterize(|x, y| {
+            let x_term = if x_ramp {
+                2.0 * x
+            } else {
+                (x - center.0).powi(2)
+            };
+            (20.0 + x_term + (y - center.1).powi(2)).min(180.0)
+        });
+        let reference = target.map(|pixel| pixel + 64);
+        let reference = GrayImage::new(&reference, SIZE, SIDE).unwrap();
+        let target = GrayImage::new(&target, SIZE, SIDE).unwrap();
+        assert_eq!(
+            track(&[reference], &[target], center, center),
+            Err(KltError::Diverged)
+        );
     }
 }
