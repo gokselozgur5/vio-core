@@ -85,7 +85,7 @@ fn rotation_comparison_rejects_swapped_convention() -> Result<(), VioError> {
     Ok(())
 }
 
-const SEEDS: std::ops::Range<u64> = 0x5649_4F5F_434F_5245..0x5649_4F5F_434F_5265;
+const INITIAL_SEED: u64 = 0x5649_4F5F_434F_5245;
 const ANGLES: [f64; 6] = [
     1e-10,
     1e-6,
@@ -95,11 +95,23 @@ const ANGLES: [f64; 6] = [
     std::f64::consts::PI + 1e-9,
 ];
 
-fn sample(state: &mut u64) -> f64 {
+fn next_state(state: &mut u64) -> u64 {
     *state ^= *state << 13;
     *state ^= *state >> 7;
     *state ^= *state << 17;
-    (*state >> 11) as f64 / (1_u64 << 53) as f64
+    *state
+}
+
+fn seeds() -> impl Iterator<Item = u64> {
+    (0..32).scan(INITIAL_SEED, |state, _| {
+        let seed = *state;
+        next_state(state);
+        Some(seed)
+    })
+}
+
+fn sample(state: &mut u64) -> f64 {
+    (next_state(state) >> 11) as f64 / (1_u64 << 53) as f64
 }
 
 fn rotation_axis(state: &mut u64) -> [f64; 3] {
@@ -110,7 +122,7 @@ fn rotation_axis(state: &mut u64) -> [f64; 3] {
 
 #[test]
 fn seeded_rotation_jacobians() {
-    for seed in SEEDS {
+    for seed in seeds() {
         let mut state = seed;
         let axis = rotation_axis(&mut state);
         for angle in ANGLES {
@@ -173,7 +185,7 @@ fn pose_difference(phi: [f64; 3], t: [f64; 3]) -> [[f64; 6]; 6] {
 
 #[test]
 fn seeded_pose_adjoint() {
-    for seed in SEEDS {
+    for seed in seeds() {
         let mut state = seed;
         let axis = rotation_axis(&mut state);
         let t = std::array::from_fn(|_| 4.0 * sample(&mut state) - 2.0);
@@ -229,7 +241,7 @@ fn camera_points(seed: u64) -> [[f64; 3]; 3] {
 fn seeded_angular_camera_jacobians() {
     let [fx, fy, cx, cy, a, b, c, d] = ANGULAR;
     let model = vio_camera::KannalaBrandt::new([fx, fy, cx, cy], [a, b, c, d], 2.2).unwrap();
-    for seed in SEEDS {
+    for seed in seeds() {
         let [axis, front, [x, y, z]] = camera_points(seed);
         // Keep the rear ray inside the calibrated interval for every seed.
         let rear_depth = -x.hypot(y) * (0.35 + 0.1 * z);
@@ -311,7 +323,7 @@ fn seeded_radtan_camera_jacobians() {
     let [fx, fy, cx, cy, a, b, c, d] = BROWN;
     let model = vio_camera::Pinhole::new(fx, fy, cx, cy).unwrap();
     let lens = vio_camera::RadTan::new([a, b, c, d]).unwrap();
-    for seed in SEEDS {
+    for seed in seeds() {
         for xyz in camera_points(seed) {
             let result = lens
                 .project_with_intrinsics(&model, &point(xyz))
