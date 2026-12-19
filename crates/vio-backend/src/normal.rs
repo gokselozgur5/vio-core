@@ -47,3 +47,34 @@ impl<const N: usize> NormalEquations<N> {
         Ok(())
     }
 }
+impl<const N: usize> NormalEquations<N> {
+    pub(crate) fn validate_finite(&self) -> Result<(), VioError> {
+        if self.cost.is_finite()
+            && self
+                .gradient
+                .iter()
+                .chain(self.hessian.iter().flatten())
+                .all(|x| x.is_finite())
+        {
+            Ok(())
+        } else {
+            Err(VioError::NonFiniteInput)
+        }
+    }
+
+    /// Evaluates the local quadratic with gradient in the convention
+    /// `H delta = -g`.
+    pub fn quadratic_cost(&self, delta: &[f64; N]) -> Result<f64, VioError> {
+        self.validate_finite()?;
+        let mut cost = self.cost;
+        for ((row, &gradient), &increment) in self.hessian.iter().zip(&self.gradient).zip(delta) {
+            let product: f64 = row.iter().zip(delta).map(|(&h, &d)| h * d).sum();
+            cost += increment * (gradient + 0.5 * product);
+        }
+        if cost.is_finite() {
+            Ok(cost)
+        } else {
+            Err(VioError::NonFiniteInput)
+        }
+    }
+}
