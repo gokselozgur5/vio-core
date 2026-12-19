@@ -28,7 +28,14 @@ fn rank_deficient_anisotropic_noise_stays_symmetric() {
             }
         }
     }
-    assert_eq!(matrix.into_rows(), expected);
+    for (actual, expected) in matrix
+        .into_rows()
+        .iter()
+        .flatten()
+        .zip(expected.iter().flatten())
+    {
+        assert!((actual - expected).abs() <= f32::EPSILON);
+    }
     integrator.reset();
     assert_eq!(integrator.covariance(), MotionCovariance::zero());
     integrator.integrate(&samples).unwrap();

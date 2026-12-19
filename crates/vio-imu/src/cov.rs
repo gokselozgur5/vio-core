@@ -116,8 +116,9 @@ impl<T: Scalar + From<u8>> MotionCovariance<T> {
         self.0
     }
 }
+
 macro_rules! impl_covariance {
-    ($scalar:ty) => {
+    ($scalar:ty, $narrow:expr) => {
         impl MotionCovariance<$scalar> {
             pub(crate) fn propagate_interval(
                 &self,
@@ -146,7 +147,11 @@ macro_rules! impl_covariance {
             }
 
             /// Applies a discrete state transition and sampled noise Jacobian.
-            /// Returns `NonFiniteInput` for non-finite inputs or arithmetic.
+            ///
+            /// Symmetrizes the result and clamps negative eigenvalues to zero.
+            /// Returns `NonFiniteInput` if the inputs or arithmetic overflow
+            /// or are otherwise non-finite, and `ConvergenceFailure` if spectral
+            /// conditioning exceeds its iteration limit.
             pub fn propagate(
                 &self,
                 transition: &Matrix<$scalar, 9, 9>,
@@ -167,8 +172,8 @@ macro_rules! impl_covariance {
                             + (0.5 * added[i][j] + 0.5 * added[j][i])
                     })
                 });
-                let rows = clamp_spectrum(rows.map(|row| row.map(f64::from)))?
-                    .map(|row| row.map(|x| x as $scalar));
+                let rows = clamp_spectrum(rows.map(|row| row.map(Into::into)))?
+                    .map(|row| row.map($narrow));
                 if !rows.iter().flatten().all(|x| x.is_finite()) {
                     return Err(VioError::NonFiniteInput);
                 }
@@ -178,8 +183,8 @@ macro_rules! impl_covariance {
     };
 }
 
-impl_covariance!(f32);
-impl_covariance!(f64);
+impl_covariance!(f32, |x| x as f32);
+impl_covariance!(f64, core::convert::identity);
 
 // Jacobi diagonalization of the symmetric covariance in normalized coordinates.
 fn clamp_spectrum(rows: [[f64; 9]; 9]) -> Result<[[f64; 9]; 9], VioError> {
