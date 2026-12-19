@@ -67,3 +67,10 @@ fn validates_operands_for_empty_outputs() {
         Err(VioError::NonFiniteInput)
     );
 }
+
+#[test]
+fn zero_inner_dimension_produces_zeros() {
+    let lhs = Matrix::<f64, 2, 0>::zeros();
+    let rhs = Matrix::<f64, 0, 3>::zeros();
+    assert_eq!(lhs.checked_mul(&rhs), Ok(Matrix::zeros()));
+}
