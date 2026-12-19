@@ -25,3 +25,47 @@ fn identity_and_positive_basis_quarter_turns() {
         }
     }
 }
+
+fn assert_proper_rotation(rows: [[f64; 3]; 3], tolerance: f64) {
+    let matrix = Matrix::from_rows(rows);
+    let gram = matrix.transpose().checked_mul(&matrix).unwrap().into_rows();
+    let identity = Matrix::<f64, 3, 3>::identity().into_rows();
+    for (actual, expected) in gram
+        .into_iter()
+        .flatten()
+        .zip(identity.into_iter().flatten())
+    {
+        assert!((actual - expected).abs() < tolerance);
+    }
+
+    let [[a, b, c], [d, e, f], [g, h, i]] = rows;
+    let determinant = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+    assert!((determinant - 1.0).abs() < tolerance);
+}
+
+#[test]
+fn rotation_is_continuous_across_the_series_threshold() {
+    for step in -16..=16 {
+        let angle = 1e-7 * (1.0 + f64::from(step) / 128.0);
+        let vector = [[0.6 * angle], [0.8 * angle], [0.0]];
+        let double = So3::exp(&Vec3::from_rows(vector))
+            .unwrap()
+            .matrix()
+            .into_rows();
+        let single = So3::exp(&Vec3::from_rows(vector.map(|[x]| [x as f32])))
+            .unwrap()
+            .matrix()
+            .into_rows()
+            .map(|row| row.map(f64::from));
+
+        // The same smooth reference applies on both sides of the cutoff.
+        // The symmetric entry also detects cancellation in the quadratic term.
+        let linear = 0.8 * angle.sin();
+        let quadratic = 0.96 * (angle / 2.0).sin().powi(2);
+        for (rows, tolerance) in [(double, 1e-14), (single, 5e-7)] {
+            assert_proper_rotation(rows, tolerance);
+            assert!((rows[0][2] / linear - 1.0).abs() < tolerance);
+            assert!((rows[0][1] / quadratic - 1.0).abs() < tolerance);
+        }
+    }
+}
