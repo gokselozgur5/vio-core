@@ -12,3 +12,5 @@ pub use linalg::NormalEquations;
 pub use matrix::{Matrix, Vec3};
 mod scalar;
 pub use scalar::{checked_atan2, checked_sin_cos, checked_sqrt, EstimatorScalar, Scalar};
+mod qr;
+pub use qr::solve_least_squares;
