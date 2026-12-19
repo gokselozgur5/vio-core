@@ -122,3 +122,46 @@ fn assert_vector_near(actual: Vec3<f64>, expected: Vec3<f64>, tolerance: f64) {
         );
     }
 }
+
+#[test]
+fn rejects_nearly_constant_acceleration() {
+    let mut trajectory = excited_trajectory();
+    trajectory.positions[0] = vec3([0.0; 3]);
+    for (index, position) in trajectory.positions.iter_mut().enumerate().skip(1) {
+        let t = trajectory.intervals[index - 1].span_ns[1] as f64 * 1e-9;
+        *position = vec3([t * t + 1e-9 * t * t * t, -0.2 * t * t, 0.4 * t * t]);
+    }
+    assert_eq!(trajectory_error(&trajectory), DynamicError::Unobservable);
+}
+
+#[test]
+fn rejects_negative_scale_and_invalid_measurements() {
+    let mut trajectory = excited_trajectory();
+    for position in &mut trajectory.positions {
+        *position = Vec3::from_rows(position.into_rows().map(|[x]| [-x]));
+    }
+    assert_eq!(
+        trajectory_error(&trajectory),
+        DynamicError::NonPositiveScale
+    );
+    trajectory.intervals[0].delta.velocity = vec3([f64::NAN, 0.0, 0.0]);
+    assert_eq!(
+        trajectory_error(&trajectory),
+        DynamicError::NonFiniteMeasurement
+    );
+    trajectory.intervals[1].span_ns[0] += 1;
+    assert_eq!(trajectory_error(&trajectory), DynamicError::InvalidSpan);
+}
+
+fn trajectory_error(trajectory: &Trajectory) -> DynamicError {
+    let mut output = [vec3([42.0; 3]); 5];
+    let error = initialize_dynamic(
+        &trajectory.positions,
+        &trajectory.intervals,
+        trajectory.rotation,
+        &mut output,
+    )
+    .unwrap_err();
+    assert_eq!(output, [vec3([42.0; 3]); 5]);
+    error
+}
