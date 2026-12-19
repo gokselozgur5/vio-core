@@ -13,6 +13,16 @@ const RADIUS: usize = 4;
 const SIDE: usize = 2 * RADIUS + 1;
 const AREA: usize = SIDE * SIDE;
 
+fn conditioned_determinant(xx: f64, xy: f64, yy: f64) -> Result<f64, KltError> {
+    let trace = xx + yy;
+    let det = xx * yy - xy * xy;
+    // det / trace is a lower bound on the weaker eigenvalue.
+    if det <= trace * (0.01 * trace).max(AREA as f64) {
+        return Err(KltError::IllConditioned);
+    }
+    Ok(det)
+}
+
 fn track_level(
     reference: GrayImage<'_>,
     target: GrayImage<'_>,
@@ -33,28 +43,40 @@ fn track_level(
     )
     .map_err(KltError::Sampling)?;
 
+    let (mut xx, mut xy, mut yy) = (0.0, 0.0, 0.0);
+    for sample in &template {
+        xx += sample.dx * sample.dx;
+        xy += sample.dx * sample.dy;
+        yy += sample.dy * sample.dy;
+    }
+    conditioned_determinant(xx, xy, yy)?;
+
     for _ in 0..24 {
         let (mut xx, mut xy, mut yy, mut bx, mut by) = (0.0, 0.0, 0.0, 0.0, 0.0);
+        let mut squared_error = 0.0;
         for (index, a) in template.iter().enumerate() {
             let i = (index % SIDE) as f64 - radius;
             let j = (index / SIDE) as f64 - radius;
             let b = sample_bilinear(target, (u + i, v + j)).map_err(KltError::Sampling)?;
             let residual = a.intensity - b.intensity;
+            squared_error += residual * residual;
             xx += b.dx * b.dx;
             xy += b.dx * b.dy;
             yy += b.dy * b.dy;
             bx += b.dx * residual;
             by += b.dy * residual;
         }
-        let trace = xx + yy;
-        let det = xx * yy - xy * xy;
-        if det <= trace * (0.01 * trace).max(81.0) {
-            return Err(KltError::IllConditioned);
-        }
+        let det = conditioned_determinant(xx, xy, yy)?;
         let du = (yy * bx - xy * by) / det;
         let dv = (xx * by - xy * bx) / det;
         let step = du * du + dv * dv;
-        if step <= 0.000001 {
+        if !step.is_finite() || step > 4.0 * 4.0 {
+            return Err(KltError::Diverged);
+        }
+        if step <= 0.001 * 0.001 {
+            if squared_error > AREA as f64 * 20.0 * 20.0 {
+                return Err(KltError::Diverged);
+            }
             return Ok((u, v));
         }
         u += du;
@@ -68,7 +90,10 @@ fn track_level(
 /// Supply both pyramids finest first, with the dimensions and centered
 /// decimation used by [`crate::pyramid::build_pyramid`]. Positions and the
 /// returned target position are in level-zero pixels, with x right and y down.
-/// Every sample in both windows requires full bilinear support.
+/// Every sample in both windows requires full bilinear support. Each level
+/// allows 24 iterations, caps individual steps at four pixels, and converges
+/// at a step of at most 0.001 pixels if RMS intensity error is at most 20 gray
+/// levels. Both patches must have usable gradients in two directions.
 pub fn track(
     reference: &[GrayImage<'_>],
     target: &[GrayImage<'_>],
@@ -80,8 +105,11 @@ pub fn track(
         return Err(KltError::InvalidPyramid);
     }
     let mut size = reference[0].size();
-    for (reference, target) in reference.iter().zip(target) {
+    for (level, (reference, target)) in reference.iter().zip(target).enumerate() {
         if reference.size() != size || target.size() != size {
+            return Err(KltError::InvalidPyramid);
+        }
+        if size == (1, 1) && level + 1 < levels {
             return Err(KltError::InvalidPyramid);
         }
         size = (size.0.div_ceil(2), size.1.div_ceil(2));
