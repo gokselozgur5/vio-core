@@ -258,8 +258,9 @@ macro_rules! impl_integrate {
             /// angular rate norm above 35 rad/s or acceleration norm above 160 m/s²,
             /// `NonMonotonicTimestamp` for unordered pairs, and `InvalidParameter`
             /// for a mismatched boundary or interval overflow. Non-finite
-            /// measurements or arithmetic return
-            /// `NonFiniteInput`. Errors leave the accumulator unchanged.
+            /// measurements or arithmetic return `NonFiniteInput`. Covariance
+            /// conditioning can return `ConvergenceFailure`. Errors leave the
+            /// accumulator unchanged.
             pub fn integrate(&mut self, samples: &[MotionSample<$scalar>]) -> Result<(), VioError> {
                 if samples.len() < 2 {
                     return Err(VioError::InvalidImuSample);
