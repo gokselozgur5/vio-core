@@ -127,3 +127,23 @@ pub(super) fn characteristic(action: Action) -> [f64; 11] {
     }
     principal[10]
 }
+
+/// Recovers the affine coordinates from the eigenvector with constant entry one.
+pub(super) fn coordinates(mut action: Action, z: f64) -> Option<[f64; 4]> {
+    for (i, row) in action.iter_mut().enumerate() {
+        row[i] -= z;
+        let scale = row.iter().fold(0.0_f64, |max, value| max.max(value.abs()));
+        if scale > 0.0 {
+            for value in row {
+                *value /= scale;
+            }
+        }
+    }
+    let permutation = reduce(&mut action, 9, Some(9), 1e-12).ok()?;
+    let mut basis = [0.0; 9];
+    for (&index, row) in permutation[..9].iter().zip(action) {
+        basis[index] = -row[9];
+    }
+    let [x, y] = [basis[6], basis[7]];
+    (x.abs() <= 1.01 && y.abs() <= 1.01).then_some([x, y, z, 1.0])
+}
