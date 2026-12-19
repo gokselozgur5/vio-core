@@ -1,6 +1,6 @@
 use core::ops::{Add, Div, Mul, Neg, Sub};
 
-use crate::{Pinhole, ProjectionJacobian};
+use crate::{BearingJacobian, Pinhole, ProjectionJacobian};
 use vio_math::{Matrix, Scalar, Vec3, VioError};
 
 /// Angular camera with radial map `theta * (1 + k1*theta^2 + k2*theta^4
@@ -163,6 +163,14 @@ where
         let theta = self.invert_radius(scale * norm)?;
         let (sin, cos) = theta.sin_cos();
         Ok(Vec3::from_rows([[a * sin], [b * sin], [cos]]))
+    }
+
+    /// Returns the unit bearing and its pixel and calibration derivatives.
+    /// On axis the pixel derivative has transverse entries `1/fx` and `1/fy`.
+    /// At the angular limit the derivatives are the interior limits.
+    pub fn unproject_with_jacobians(&self, pixel: &[T; 2]) -> Result<BearingJacobian<T>, VioError> {
+        let bearing = self.unproject(pixel)?;
+        BearingJacobian::from_projection(bearing, self.project_with_intrinsics(&bearing)?)
     }
 
     fn invert_radius(&self, radius: T) -> Result<T, VioError> {
