@@ -20,3 +20,44 @@ fn rotate<const N: usize>(a: &mut [[f64; N]; N], basis: &mut [[f64; N]; N], p: u
     a[p][q] = 0.0;
     a[q][p] = 0.0;
 }
+// The Schur complement provides a finite, exactly symmetric input.
+pub(crate) fn clamp_spectrum<const N: usize>(
+    rows: [[f64; N]; N],
+) -> Result<[[f64; N]; N], VioError> {
+    let scale = rows.iter().flatten().fold(0.0_f64, |m, x| m.max(x.abs()));
+    if scale == 0.0 {
+        return Ok(rows);
+    }
+    let mut a = rows.map(|row| row.map(|x| x / scale));
+    let mut basis = Matrix::<f64, N, N>::identity().into_rows();
+    // Cyclic Jacobi sweeps avoid searching the full matrix for each rotation.
+    for _ in 0..64 {
+        let mut rotated = false;
+        for p in 0..N {
+            for q in p + 1..N {
+                if a[p][q].abs() > f64::EPSILON {
+                    let (p, q) = if a[p][p] >= a[q][q] { (p, q) } else { (q, p) };
+                    rotate(&mut a, &mut basis, p, q);
+                    rotated = true;
+                }
+            }
+        }
+        if !rotated {
+            let conditioned = core::array::from_fn(|i| {
+                core::array::from_fn(|j| {
+                    let (i, j) = (i.min(j), i.max(j));
+                    (0..N)
+                        .map(|k| basis[i][k] * basis[j][k] * a[k][k].max(0.0))
+                        .sum::<f64>()
+                        * scale
+                })
+            });
+            return if conditioned.iter().flatten().all(|x| x.is_finite()) {
+                Ok(conditioned)
+            } else {
+                Err(VioError::NonFiniteInput)
+            };
+        }
+    }
+    Err(VioError::ConvergenceFailure)
+}
