@@ -2,3 +2,8 @@
 
 mod handle;
 pub use handle::VioEstimator;
+
+mod abi;
+mod status;
+pub use abi::vio_estimator_create;
+pub use status::VioStatus;
