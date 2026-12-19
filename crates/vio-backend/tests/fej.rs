@@ -133,3 +133,25 @@ fn frozen_jacobians_match_first_estimate_central_differences() {
         assert!((derivative - (plus[row] - minus[row]) / (2.0 * step)).abs() < 1e-6);
     }
 }
+
+#[test]
+fn invalid_measurements_and_live_projections_return_typed_errors() {
+    use vio_math::VioError;
+
+    let (mut window, frames) = fixture();
+    let landmark = InverseDepthLandmark::new([0.1, -0.2], 0.25).unwrap();
+    let invalid = FrozenReprojection::new(&window, frames, camera(), landmark, [f64::NAN, 0.0]);
+    assert_eq!(
+        invalid.unwrap_err(),
+        WindowError::Numerical(VioError::NonFiniteInput)
+    );
+
+    let factor = FrozenReprojection::new(&window, frames, camera(), landmark, [0.0; 2]).unwrap();
+    let mut delta = [0.0; 15];
+    delta[2] = -10.0;
+    window.apply_increment(frames[0], &delta).unwrap();
+    assert_eq!(
+        factor.linearize(&window),
+        Err(WindowError::Numerical(VioError::InvalidProjection))
+    );
+}
