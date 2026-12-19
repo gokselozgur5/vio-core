@@ -99,3 +99,39 @@ impl<T: Scalar + From<u8>> MotionCovariance<T> {
         self.0
     }
 }
+macro_rules! impl_covariance {
+    ($scalar:ty) => {
+        impl MotionCovariance<$scalar> {
+            /// Applies a discrete state transition and sampled noise Jacobian.
+            /// Returns `NonFiniteInput` for non-finite inputs or arithmetic.
+            pub fn propagate(
+                &self,
+                transition: &Matrix<$scalar, 9, 9>,
+                injection: &Matrix<$scalar, 9, 6>,
+                noise: &ImuNoise<$scalar>,
+            ) -> Result<Self, VioError> {
+                let prior = transition
+                    .checked_mul(&self.0)?
+                    .checked_mul(&transition.transpose())?;
+                let added = injection
+                    .checked_mul(&noise.0)?
+                    .checked_mul(&injection.transpose())?;
+                let (prior, added) = (prior.into_rows(), added.into_rows());
+                let rows = core::array::from_fn(|i| {
+                    core::array::from_fn(|j| {
+                        let (i, j) = (i.min(j), i.max(j));
+                        (0.5 * prior[i][j] + 0.5 * prior[j][i])
+                            + (0.5 * added[i][j] + 0.5 * added[j][i])
+                    })
+                });
+                if !rows.iter().flatten().all(|x| x.is_finite()) {
+                    return Err(VioError::NonFiniteInput);
+                }
+                Ok(Self(Matrix::from_rows(rows)))
+            }
+        }
+    };
+}
+
+impl_covariance!(f32);
+impl_covariance!(f64);
