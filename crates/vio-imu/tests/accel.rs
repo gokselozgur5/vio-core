@@ -33,3 +33,53 @@ fn constant_orientation_matches_closed_form_across_calls() {
     assert_eq!(motion.delta().velocity, vector([1.5, 3.0, 4.5]));
     assert_eq!(motion.delta().position, vector([1.125, 2.25, 3.375]));
 }
+
+macro_rules! check_changing_orientation {
+    ($name:ident, $scalar:ty, $step:expr, $tolerance:expr) => {
+        #[test]
+        fn $name() {
+            let sample = |timestamp_ns, rate, acceleration| MotionSample {
+                timestamp_ns,
+                angular_velocity: vector(rate),
+                acceleration: vector(acceleration),
+            };
+            let samples = [
+                sample(0, [1.2, 0.0, 0.0], [1.0, 2.0, 3.0]),
+                sample(140_000_000, [0.0, -1.8, 0.0], [-2.0, 3.0, 1.0]),
+                sample(510_000_000, [0.0, 0.0, 1.5], [4.0, -1.0, 2.0]),
+                sample(740_000_000, [<$scalar>::NAN; 3], [<$scalar>::NAN; 3]),
+            ];
+            let integrate = |bias| {
+                let zero = vector([0.0 as $scalar; 3]);
+                let mut motion = MotionIntegrator::<$scalar>::new(zero, vector(bias)).unwrap();
+                motion.integrate(&samples).unwrap();
+                motion
+            };
+            let bias = [0.2, -0.3, 0.4];
+            let nominal = integrate(bias);
+            let velocity = nominal.velocity_accel_bias_jacobian();
+            let position = nominal.position_accel_bias_jacobian();
+            for column in 0..3 {
+                let [plus, minus] = [$step, -$step].map(|offset| {
+                    let mut perturbed = bias;
+                    perturbed[column] += offset;
+                    integrate(perturbed).delta()
+                });
+                let rotation = nominal.delta().rotation;
+                assert_eq!([plus.rotation, minus.rotation], [rotation; 2]);
+                let velocity_case = (velocity, plus.velocity, minus.velocity);
+                let position_case = (position, plus.position, minus.position);
+                for (jacobian, plus, minus) in [velocity_case, position_case] {
+                    for (axis, row) in jacobian.into_rows().iter().enumerate() {
+                        let expected = (plus.into_rows()[axis][0] - minus.into_rows()[axis][0])
+                            / (2.0 * $step);
+                        assert!((row[column] - expected).abs() < $tolerance);
+                    }
+                }
+            }
+        }
+    };
+}
+
+check_changing_orientation!(changing_orientation_f32, f32, 0.002, 0.0002);
+check_changing_orientation!(changing_orientation_f64, f64, 1e-6, 1e-8);
