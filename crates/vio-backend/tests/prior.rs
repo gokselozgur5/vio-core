@@ -174,3 +174,23 @@ fn prior_survives_reordered_batches_and_consecutive_evictions() {
     assert!((reduced.quadratic().hessian[21][21] - 3.75).abs() < 1e-12);
     assert!((reduced.cost(&window).unwrap() - 7.5).abs() < 1e-12);
 }
+#[test]
+fn conditioning_preserves_uncoupled_positive_modes_at_different_scales() {
+    let mut window = KeyframeWindow::<2>::new();
+    let evicted = window.insert(state()).unwrap();
+    let retained = window.insert(state()).unwrap();
+    let mut batch = NormalEquations::<30>::default();
+    for (i, row) in batch.hessian[..15].iter_mut().enumerate() {
+        row[i] = 1.0;
+    }
+    batch.hessian[15][15] = 1e300;
+    batch.hessian[16][16] = 1e-300;
+    batch.hessian[17][17] = -1.0;
+    batch.hessian[17][18] = 2.0;
+    batch.hessian[18][17] = 2.0;
+    let prior = window
+        .marginalize_frame::<30, 15, 1>(&[evicted, retained], evicted, &batch)
+        .unwrap();
+    assert_eq!(prior.quadratic().hessian[15 - 15][0], 1e300);
+    assert_eq!(prior.quadratic().hessian[1][1], 1e-300);
+}
