@@ -132,3 +132,37 @@ fn rejects_invalid_windows_without_committing_partial_motion() {
     motion.integrate(&[start, middle, end]).unwrap();
     assert_eq!(motion.delta(), expected.delta());
 }
+
+#[test]
+fn checks_integer_timestamps_before_converting_to_seconds() {
+    use vio_math::VioError;
+
+    let zero = vector([0.0; 3]);
+    let mut motion = MotionIntegrator::new(zero, zero).unwrap();
+    let first = sample(i64::MIN, [0.0; 3], [1.0; 3]);
+    let last = sample(i64::MAX, [0.0; 3], [1.0; 3]);
+    assert_eq!(motion.integrate(&[last]), Err(VioError::InvalidImuSample));
+    assert_eq!(
+        motion.integrate(&[first, last]),
+        Err(VioError::InvalidParameter)
+    );
+
+    let penultimate = sample(i64::MAX - 1, [0.0; 3], [1.0; 3]);
+    motion.integrate(&[penultimate, last]).unwrap();
+    assert_eq!(motion.delta().velocity.into_rows(), [[1e-9]; 3]);
+    for [position] in motion.delta().position.into_rows() {
+        assert!((position - 5e-19).abs() < 1e-33);
+    }
+}
+
+#[test]
+fn rejects_nonfinite_bias_estimates() {
+    let zero = vector([0.0; 3]);
+    let invalid = vector([0.0, f64::INFINITY, 0.0]);
+    for (gyro, accel) in [(invalid, zero), (zero, invalid)] {
+        assert_eq!(
+            MotionIntegrator::new(gyro, accel).unwrap_err(),
+            vio_math::VioError::NonFiniteInput
+        );
+    }
+}
