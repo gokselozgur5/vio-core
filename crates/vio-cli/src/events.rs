@@ -44,3 +44,23 @@ pub fn validate_timeline(
     }
     Ok(())
 }
+
+impl From<VioError> for ReplayError {
+    fn from(error: VioError) -> Self {
+        Self::Imu(error)
+    }
+}
+
+impl std::fmt::Display for ReplayError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Imu(error) => write!(f, "IMU replay failed: {error:?}"),
+            Self::NoFrames => f.write_str("at least one frame is required"),
+            Self::InconsistentImageSize => f.write_str("frame dimensions differ"),
+            Self::FrameOrder => f.write_str("frame timestamps must be nondecreasing"),
+            Self::FrameOutsideImuSpan => f.write_str("frame timestamp is outside the IMU span"),
+        }
+    }
+}
+
+impl std::error::Error for ReplayError {}
