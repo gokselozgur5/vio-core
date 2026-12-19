@@ -109,7 +109,8 @@ impl EssentialCandidates {
 ///
 /// Zero rays return `InvalidParameter`. Nonfinite rays return `NonFiniteInput`.
 /// Rank-deficient constraints return `SingularMatrix`. If no numerical root
-/// satisfies the geometric checks, returns `ConvergenceFailure`.
+/// satisfies the geometric checks, returns `ConvergenceFailure`. Roots near
+/// multiplicity or with ill-conditioned eigenvectors may be omitted.
 pub fn essential_candidates(
     matches: &[BearingMatch<f64>; 5],
 ) -> Result<EssentialCandidates, VioError> {
