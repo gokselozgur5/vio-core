@@ -11,6 +11,7 @@ pub enum WindowError {
 }
 
 /// An allocation-free window with explicit insertion and removal.
+#[derive(Clone)]
 pub struct KeyframeWindow<const N: usize, T: Scalar = EstimatorScalar> {
     states: [Option<NavigationState<T>>; N],
     generations: [Option<u64>; N],
@@ -82,6 +83,37 @@ impl<const N: usize, T: Scalar> KeyframeWindow<N, T> {
 impl<const N: usize, T: Scalar> Default for KeyframeWindow<N, T> {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+impl<const N: usize> KeyframeWindow<N, f64> {
+    pub(crate) fn validate_selection(
+        &self,
+        frames: &[FrameHandle],
+        dimension: usize,
+    ) -> Result<(), WindowError> {
+        if frames.is_empty() || frames.len().checked_mul(15) != Some(dimension) {
+            return Err(WindowError::Numerical(VioError::InvalidParameter));
+        }
+        for (index, &frame) in frames.iter().enumerate() {
+            self.get(frame)?;
+            if frames[..index].contains(&frame) {
+                return Err(WindowError::Numerical(VioError::InvalidParameter));
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn candidate(
+        &self,
+        frames: &[FrameHandle],
+        delta: &[f64],
+    ) -> Result<Self, WindowError> {
+        let mut candidate = self.clone();
+        for (&frame, increment) in frames.iter().zip(delta.as_chunks::<15>().0) {
+            candidate.apply_increment(frame, increment)?;
+        }
+        Ok(candidate)
     }
 }
 
