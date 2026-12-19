@@ -3,4 +3,4 @@
 
 mod interval;
 
-pub use interval::AngularSample;
+pub use interval::{integrate_angular_interval, AngularSample};
