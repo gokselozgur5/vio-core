@@ -138,3 +138,34 @@ fn distorted_pinhole_projection_and_bearing_derivatives() {
         });
     }
 }
+
+#[test]
+fn camera_derivatives_reject_invalid_inputs_and_singular_distortion() {
+    use vio_camera::{Pinhole, RadTan};
+    use vio_math::VioError;
+
+    let angular = KannalaBrandt::new([1.0; 4], [0.0; 4], 1.0).unwrap();
+    assert_eq!(
+        angular.project_with_intrinsics(&point([0.0; 3])),
+        Err(VioError::InvalidProjection)
+    );
+    assert_eq!(
+        angular.unproject_with_jacobians(&[3.0, 1.0]),
+        Err(VioError::InvalidProjection)
+    );
+
+    let pinhole = Pinhole::new(1.0, 1.0, 0.0, 0.0).unwrap();
+    let lens = RadTan::new([-1.0 / 3.0, 0.0, 0.0, 0.0]).unwrap();
+    assert_eq!(
+        lens.project_with_intrinsics(&pinhole, &point([0.0, 0.0, -1.0])),
+        Err(VioError::InvalidProjection)
+    );
+    assert_eq!(
+        lens.project_with_intrinsics(&pinhole, &point([f64::NAN, 0.0, 1.0])),
+        Err(VioError::NonFiniteInput)
+    );
+    assert_eq!(
+        lens.unproject_with_jacobians(&pinhole, &[1.0, 0.0]),
+        Err(VioError::SingularMatrix)
+    );
+}
