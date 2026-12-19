@@ -48,3 +48,43 @@ fn removed_and_reused_slots_cannot_redirect_frozen_factors() {
         assert_eq!(factor.anchors(), anchors);
     }
 }
+
+#[test]
+fn either_live_endpoint_changes_only_the_residual() {
+    let (mut window, frames) = fixture();
+    let camera = camera();
+    let landmark = InverseDepthLandmark::new([0.1, -0.2], 0.25).unwrap();
+    let observed = [350.0, 180.0];
+    let [host, target] = frames.map(|frame| *window.get(frame).unwrap());
+    let initial = landmark
+        .linearize(&camera, &host.pose, &target.pose, observed)
+        .unwrap();
+    let factor = FrozenReprojection::new(&window, frames, camera, landmark, observed).unwrap();
+    assert_eq!(factor.linearize(&window).unwrap(), initial);
+
+    let mut previous = initial.residual;
+    for frame in frames {
+        let mut delta = [0.0; 15];
+        delta[0] = 0.2;
+        delta[5] = 0.1;
+        window.apply_increment(frame, &delta).unwrap();
+        let [host, target] = frames.map(|frame| window.get(frame).unwrap().pose);
+        let actual = factor.linearize(&window).unwrap();
+        assert_eq!(
+            actual.residual,
+            landmark
+                .residual(&camera, &host, &target, observed)
+                .unwrap()
+        );
+        assert_ne!(actual.residual, previous);
+        assert_eq!(actual.host, initial.host);
+        assert_eq!(actual.target, initial.target);
+        assert_eq!(actual.inverse_depth, initial.inverse_depth);
+        previous = actual.residual;
+    }
+    assert_eq!(window.first_estimate(frames[0]), Ok(&host));
+    assert_eq!(window.first_estimate(frames[1]), Ok(&target));
+    let late_factor = FrozenReprojection::new(&window, frames, camera, landmark, observed).unwrap();
+    assert_eq!(late_factor.initial_linearization(), initial);
+    assert_eq!(late_factor.linearize(&window), factor.linearize(&window));
+}
