@@ -13,7 +13,8 @@ where
     ///
     /// Returns `InvalidParameter` for asymmetry or negative damping,
     /// `NonFiniteInput` for non-finite inputs or arithmetic, and
-    /// `SingularMatrix` for a nonpositive pivot.
+    /// `SingularMatrix` for a pivot at or below twice machine epsilon
+    /// times the magnitude of its shifted diagonal entry.
     pub fn factor(matrix: &Matrix<T, N, N>, damping: T) -> Result<Self, VioError> {
         let rows = matrix.into_rows();
         if !damping.is_finite() || !rows.iter().flatten().all(|entry| entry.is_finite()) {
@@ -34,11 +35,15 @@ where
                 }
                 current[j] = finite(value / prior[j])?;
             }
-            let mut pivot = finite(row[i] + damping)?;
+            let shifted_diagonal = finite(row[i] + damping)?;
+            let mut pivot = shifted_diagonal;
             for &entry in &current[..i] {
                 pivot = pivot - entry * entry;
             }
-            if finite(pivot)? <= T::ZERO {
+            // Rounding in the factor entries and their squares can leave a
+            // small positive residual after cancellation at a singular pivot.
+            let roundoff = (T::EPSILON + T::EPSILON) * shifted_diagonal.abs();
+            if finite(pivot)? <= roundoff {
                 return Err(VioError::SingularMatrix);
             }
             current[i] = checked_sqrt(pivot)?;
