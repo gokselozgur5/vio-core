@@ -70,6 +70,21 @@ fn inverse_rejects_singular_and_ill_conditioned_jacobians() {
 }
 
 #[test]
+fn inverse_rejects_a_singular_jacobian_at_an_exact_root() {
+    let model = RadTan::new([0.5_f64, -0.5, 0.0, 0.0]).unwrap();
+    let target = [1.0, 0.0];
+    assert_eq!(model.distort(target), Ok(target));
+    assert_eq!(
+        model.distortion_jacobian(target).unwrap().into_rows(),
+        [[0.0, 0.0], [0.0, 1.0]]
+    );
+    assert_eq!(
+        model.undistort(target),
+        Err(vio_math::VioError::SingularMatrix)
+    );
+}
+
+#[test]
 fn inverse_reports_exhaustion_when_newton_cycles() {
     let model = RadTan::new([-0.5_f64, 0.0, 0.0, 0.0]).unwrap();
     // Newton alternates between x = 1 and x = 0 with y = 0.
