@@ -1,0 +1,47 @@
+use crate::{robustify, RobustLoss};
+use vio_math::VioError;
+
+/// Fixed-size robust Gauss-Newton equations with gradient `g` in `H delta = -g`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NormalEquations<const N: usize> {
+    pub cost: f64,
+    pub gradient: [f64; N],
+    pub hessian: [[f64; N]; N],
+}
+impl<const N: usize> Default for NormalEquations<N> {
+    fn default() -> Self {
+        Self {
+            cost: 0.0,
+            gradient: [0.0; N],
+            hessian: [[0.0; N]; N],
+        }
+    }
+}
+impl<const N: usize> NormalEquations<N> {
+    /// Adds one whitened block with right-tangent Jacobians.
+    /// Any numerical error leaves the equations intact.
+    pub fn add_block<const M: usize>(
+        &mut self,
+        loss: RobustLoss,
+        residual: &[f64; M],
+        jacobian: &[[f64; N]; M],
+    ) -> Result<(), VioError> {
+        let (cost, residual, jacobian) = robustify(loss, residual, jacobian)?;
+        let mut next = self.clone();
+        next.cost += cost;
+        for (r, row) in residual.into_iter().zip(jacobian) {
+            for ((g, h), a) in next.gradient.iter_mut().zip(&mut next.hessian).zip(row) {
+                *g += a * r;
+                for (entry, b) in h.iter_mut().zip(row) {
+                    *entry += a * b;
+                }
+            }
+        }
+        let entries = next.gradient.iter().chain(next.hessian.iter().flatten());
+        if !next.cost.is_finite() || !entries.into_iter().all(|x| x.is_finite()) {
+            return Err(VioError::NonFiniteInput);
+        }
+        *self = next;
+        Ok(())
+    }
+}
