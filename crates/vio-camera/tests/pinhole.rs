@@ -95,3 +95,49 @@ fn rejects_nonfinite_results_from_finite_inputs() {
         assert_eq!(camera.unproject(&pixel), Err(VioError::NonFiniteInput));
     }
 }
+
+#[test]
+fn analytic_jacobian_matches_f64_central_differences() {
+    let camera = Pinhole::<f64>::new(120.0, 95.0, 32.0, 24.0).unwrap();
+    let coordinates = [[0.7], [-0.4], [2.3]];
+    let point = Vec3::from_rows(coordinates);
+    let (pixel, jacobian) = camera.project_with_jacobian(&point).unwrap();
+    assert_eq!(Ok(pixel), camera.project(&point));
+    let rows = jacobian.into_rows();
+    let step = 1e-7;
+    for column in 0..3 {
+        let mut plus = coordinates;
+        let mut minus = coordinates;
+        plus[column][0] += step;
+        minus[column][0] -= step;
+        let plus = camera.project(&Vec3::from_rows(plus)).unwrap();
+        let minus = camera.project(&Vec3::from_rows(minus)).unwrap();
+        for row in 0..2 {
+            let difference = (plus[row] - minus[row]) / (2.0 * step);
+            assert!((rows[row][column] - difference).abs() < 1e-6);
+        }
+    }
+}
+
+#[test]
+fn analytic_jacobian_matches_f32_central_differences() {
+    let camera = Pinhole::<f32>::new(128.0, 96.0, 32.0, 24.0).unwrap();
+    let coordinates = [[1.0], [-2.0], [4.0]];
+    let point = Vec3::from_rows(coordinates);
+    let (pixel, jacobian) = camera.project_with_jacobian(&point).unwrap();
+    assert_eq!(Ok(pixel), camera.project(&point));
+    let rows = jacobian.into_rows();
+    let step = 1e-2;
+    for column in 0..3 {
+        let mut plus = coordinates;
+        let mut minus = coordinates;
+        plus[column][0] += step;
+        minus[column][0] -= step;
+        let plus = camera.project(&Vec3::from_rows(plus)).unwrap();
+        let minus = camera.project(&Vec3::from_rows(minus)).unwrap();
+        for row in 0..2 {
+            let difference = (plus[row] - minus[row]) / (2.0 * step);
+            assert!((rows[row][column] - difference).abs() < 1e-3);
+        }
+    }
+}
