@@ -1,3 +1,4 @@
+use crate::NormalEquations;
 use vio_math::{Matrix, Scalar, VioError};
 
 fn rotate<const N: usize>(a: &mut [[f64; N]; N], basis: &mut [[f64; N]; N], p: usize, q: usize) {
@@ -25,9 +26,9 @@ fn rotate<const N: usize>(a: &mut [[f64; N]; N], basis: &mut [[f64; N]; N], p: u
 
 // The Schur complement provides a finite, exactly symmetric input.
 pub(crate) fn clamp_spectrum<const N: usize>(
-    rows: [[f64; N]; N],
-) -> Result<[[f64; N]; N], VioError> {
-    let mut a = rows;
+    quadratic: &mut NormalEquations<N>,
+) -> Result<(), VioError> {
+    let mut a = quadratic.hessian;
     let mut basis = Matrix::<f64, N, N>::identity().into_rows();
     // Cyclic Jacobi sweeps avoid searching the full matrix for each rotation.
     for _ in 0..64 {
@@ -54,11 +55,23 @@ pub(crate) fn clamp_spectrum<const N: usize>(
                         .sum::<f64>()
                 })
             });
-            return if conditioned.iter().flatten().all(|x| x.is_finite()) {
-                Ok(conditioned)
-            } else {
-                Err(VioError::NonFiniteInput)
-            };
+            // Use the same positive eigenspace for curvature and gradient.
+            if (0..N).any(|k| a[k][k] <= 0.0) {
+                let projected: [f64; N] = core::array::from_fn(|k| {
+                    if a[k][k] <= 0.0 {
+                        return 0.0;
+                    }
+                    basis
+                        .iter()
+                        .zip(quadratic.gradient)
+                        .map(|(row, g)| row[k] * g)
+                        .sum()
+                });
+                quadratic.gradient =
+                    basis.map(|row| row.into_iter().zip(projected).map(|(v, g)| v * g).sum());
+            }
+            quadratic.hessian = conditioned;
+            return quadratic.validate_finite();
         }
     }
     Err(VioError::ConvergenceFailure)
