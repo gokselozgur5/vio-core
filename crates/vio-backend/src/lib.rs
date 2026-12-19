@@ -21,6 +21,7 @@ pub use robust::robustify;
 mod depth;
 pub use depth::DepthNormalBlock;
 mod normal;
+mod schur;
 pub use normal::NormalEquations;
 
 mod landmark;
