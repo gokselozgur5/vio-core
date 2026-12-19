@@ -4,3 +4,8 @@
 mod state;
 
 pub use state::NavigationState;
+
+mod keyframe;
+mod window;
+pub use keyframe::FrameHandle;
+pub use window::{KeyframeWindow, WindowError};
