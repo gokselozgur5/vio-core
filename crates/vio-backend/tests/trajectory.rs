@@ -333,8 +333,11 @@ fn update_interval(
     initial: NavigationState,
     imu: &[MotionSample<f64>; 3],
     gravity: Vec3<f64>,
+    reference: &NavigationState,
+    visible: [bool; POINTS.len()],
 ) -> Result<NavigationState, LmError> {
     let factor = inertial(imu).map_err(LmError::Numerical)?;
+    let camera = Pinhole::<f64>::new(80.0, 90.0, 64.0, 48.0).map_err(LmError::Numerical)?;
     let mut window = KeyframeWindow::<2>::new();
     window.insert(host).map_err(LmError::Window)?;
     let moving = window.insert(initial).map_err(LmError::Window)?;
@@ -352,6 +355,23 @@ fn update_interval(
                     &inertial_columns(target, residual).map_err(LmError::Numerical)?,
                 )
                 .map_err(LmError::Numerical)?;
+            for (point, keep) in POINTS.into_iter().zip(visible) {
+                if !keep {
+                    continue;
+                }
+                let (landmark, pixel) = track(point, reference).map_err(LmError::Numerical)?;
+                let block = landmark
+                    .linearize(&camera, &Se3::identity(), &target.pose, pixel)
+                    .map_err(LmError::Numerical)?;
+                let jacobian = block.target.into_rows().map(|pose| {
+                    let mut row = [0.0; 15];
+                    row[..6].copy_from_slice(&pose);
+                    row
+                });
+                equations
+                    .add_block(LOSS, &block.residual, &jacobian)
+                    .map_err(LmError::Numerical)?;
+            }
             Ok(equations)
         },
         |_| {},
@@ -360,10 +380,17 @@ fn update_interval(
 }
 
 #[test]
-fn inertial_window_updates_from_rest() -> Result<(), LmError> {
+fn visual_inertial_window_updates_from_rest() -> Result<(), LmError> {
     let states = truth();
     let imu = samples(0, ACCELERATION[0]);
-    let result = update_interval(states[0], states[0], &imu, vector([0.0, 0.0, -GRAVITY]))?;
+    let result = update_interval(
+        states[0],
+        states[0],
+        &imu,
+        vector([0.0, 0.0, -GRAVITY]),
+        &states[1],
+        [true; POINTS.len()],
+    )?;
     let [[x], [y], [z]] = result.pose.trans.into_rows();
     assert!(
         (x - 0.5).abs().max(y.abs()).max(z.abs()) < 1e-8,
