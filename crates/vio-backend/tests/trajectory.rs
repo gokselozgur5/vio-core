@@ -323,3 +323,51 @@ fn dynamic_initialization_recovers_metric_scale_and_gravity(
     );
     Ok(())
 }
+
+use vio_backend::{KeyframeWindow, LmError, LmOptions, NormalEquations, RobustLoss};
+
+const LOSS: RobustLoss = RobustLoss::Huber { scale: 100.0 };
+
+fn update_interval(
+    host: NavigationState,
+    initial: NavigationState,
+    imu: &[MotionSample<f64>; 3],
+    gravity: Vec3<f64>,
+) -> Result<NavigationState, LmError> {
+    let factor = inertial(imu).map_err(LmError::Numerical)?;
+    let mut window = KeyframeWindow::<2>::new();
+    window.insert(host).map_err(LmError::Window)?;
+    let moving = window.insert(initial).map_err(LmError::Window)?;
+    window.optimize_lm(
+        &[moving],
+        LmOptions::default(),
+        |window| {
+            let target = window.get(moving).map_err(LmError::Window)?;
+            let residual = |end: &NavigationState| factor.residual(&host, end, span(imu), gravity);
+            let mut equations = NormalEquations::default();
+            equations
+                .add_block(
+                    LOSS,
+                    &residual(target).map_err(LmError::Numerical)?,
+                    &inertial_columns(target, residual).map_err(LmError::Numerical)?,
+                )
+                .map_err(LmError::Numerical)?;
+            Ok(equations)
+        },
+        |_| {},
+    )?;
+    window.get(moving).copied().map_err(LmError::Window)
+}
+
+#[test]
+fn inertial_window_updates_from_rest() -> Result<(), LmError> {
+    let states = truth();
+    let imu = samples(0, ACCELERATION[0]);
+    let result = update_interval(states[0], states[0], &imu, vector([0.0, 0.0, -GRAVITY]))?;
+    let [[x], [y], [z]] = result.pose.trans.into_rows();
+    assert!(
+        (x - 0.5).abs().max(y.abs()).max(z.abs()) < 1e-8,
+        "{result:?}"
+    );
+    Ok(())
+}
