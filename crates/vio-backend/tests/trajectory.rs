@@ -241,3 +241,40 @@ fn reprojection_observations_match_the_reference_trajectory() -> Result<(), VioE
     println!("maximum reprojection derivative error {maximum:e}");
     Ok(())
 }
+
+fn stationary_seed() -> Result<([NavigationState; 5], Vec3<f64>), vio_backend::StationaryError> {
+    let estimate = vio_backend::initialize_stationary(
+        &samples(-1, [0.0; 3]),
+        &vio_backend::StationaryThresholds {
+            min_samples: 3,
+            min_duration_ns: SECOND_NS,
+            max_gap_ns: SECOND_NS / 2,
+            gravity_magnitude: GRAVITY,
+            gravity_tolerance: 0.01,
+            max_accel_deviation: 0.01,
+            max_gyro_deviation: 0.01,
+            max_angular_speed: 0.02,
+        },
+    )?;
+    let gravity = vector(
+        estimate
+            .gravity_direction
+            .into_rows()
+            .map(|[x]| x * GRAVITY),
+    );
+    let initial = NavigationState {
+        pose: Se3::identity(),
+        velocity: Vec3::zeros(),
+        gyro_bias: estimate.gyro_bias,
+        accel_bias: Vec3::zeros(),
+    };
+    Ok(([initial; 5], gravity))
+}
+
+#[test]
+fn stationary_initialization_anchors_the_trajectory() -> Result<(), vio_backend::StationaryError> {
+    let (initial, gravity) = stationary_seed()?;
+    assert_eq!(initial[0], truth()[0]);
+    assert_eq!(gravity, vector([0.0, 0.0, -GRAVITY]));
+    Ok(())
+}
