@@ -88,3 +88,17 @@ fn visit_candidates(
         Err(VioError::SingularMatrix)
     }
 }
+
+/// Fixed-capacity collection of real, distinct essential matrix candidates.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EssentialCandidates {
+    matrices: [vio_math::Matrix<f64, 3, 3>; 10],
+    count: usize,
+}
+
+impl EssentialCandidates {
+    /// Returns the candidates in deterministic discovery order.
+    pub fn as_slice(&self) -> &[vio_math::Matrix<f64, 3, 3>] {
+        &self.matrices[..self.count]
+    }
+}
