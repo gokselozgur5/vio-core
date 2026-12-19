@@ -107,3 +107,44 @@ fn unequal_steps_match_dense_reference() {
         }
     }
 }
+
+#[test]
+fn zero_noise_stays_zero_through_motion() {
+    let noise = ImuNoise::<f64>::diagonal([0.0; 6]).unwrap();
+    let samples = [0, 250_000_000, 750_000_000].map(|timestamp_ns| MotionSample {
+        timestamp_ns,
+        angular_velocity: Vec3::from_rows([[0.3], [-0.4], [0.1]]),
+        acceleration: Vec3::from_rows([[1.0], [2.0], [3.0]]),
+    });
+    let mut integrator = MotionIntegrator::with_noise(Vec3::zeros(), Vec3::zeros(), noise).unwrap();
+    integrator.integrate(&samples).unwrap();
+    assert_eq!(integrator.covariance(), MotionCovariance::zero());
+}
+
+#[test]
+fn invalid_later_intervals_roll_back_motion_and_uncertainty() {
+    let noise = ImuNoise::<f64>::diagonal([1.0; 6]).unwrap();
+    let mut samples = [0, 250_000_000, 750_000_000].map(|timestamp_ns| MotionSample {
+        timestamp_ns,
+        angular_velocity: Vec3::zeros(),
+        acceleration: Vec3::from_rows([[1.0], [0.0], [0.0]]),
+    });
+    let mut integrator = MotionIntegrator::with_noise(Vec3::zeros(), Vec3::zeros(), noise).unwrap();
+    let original = integrator.delta();
+    samples[1].acceleration = Vec3::from_rows([[f64::NAN], [0.0], [0.0]]);
+    assert_eq!(
+        integrator.integrate(&samples),
+        Err(VioError::NonFiniteInput)
+    );
+    samples[1].acceleration = samples[0].acceleration;
+    let end = samples[2];
+    samples[2].timestamp_ns = samples[1].timestamp_ns;
+    assert_eq!(
+        integrator.integrate(&samples),
+        Err(VioError::NonMonotonicTimestamp)
+    );
+    assert_eq!(integrator.delta(), original);
+    assert_eq!(integrator.covariance(), MotionCovariance::zero());
+    samples[2] = end;
+    integrator.integrate(&samples).unwrap();
+}
