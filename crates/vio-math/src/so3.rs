@@ -34,6 +34,43 @@ where
         + Div<Output = T>
         + Neg<Output = T>,
 {
+    /// Constructs a rotation from a matrix with orthonormal rows and determinant +1.
+    ///
+    /// The row dot products and determinant must agree with their ideal values
+    /// within 32 machine epsilons. Returns `NonFiniteInput` for non-finite entries
+    /// and `InvalidParameter` for finite matrices outside this tolerance.
+    pub fn from_matrix(mat: Matrix<T, 3, 3>) -> Result<Self, crate::VioError> {
+        use crate::VioError;
+        let rows = mat.into_rows();
+        if !rows.iter().flatten().all(|entry| entry.is_finite()) {
+            return Err(VioError::NonFiniteInput);
+        }
+        let tolerance = <T as From<u8>>::from(32) * T::EPSILON;
+        let dot = |a: [T; 3], b: [T; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        for (i, &row) in rows.iter().enumerate() {
+            for (j, &other) in rows[..=i].iter().enumerate() {
+                let expected = if i == j { T::ONE } else { T::ZERO };
+                let residual = (dot(row, other) - expected).abs();
+                if !residual.is_finite() || residual > tolerance {
+                    return Err(VioError::InvalidParameter);
+                }
+            }
+        }
+        let [a, b, c] = rows;
+        let determinant = dot(
+            a,
+            [
+                b[1] * c[2] - b[2] * c[1],
+                b[2] * c[0] - b[0] * c[2],
+                b[0] * c[1] - b[1] * c[0],
+            ],
+        );
+        if (determinant - T::ONE).abs() > tolerance {
+            return Err(VioError::InvalidParameter);
+        }
+        Ok(Self { mat })
+    }
+
     /// Maps a rotation vector in radians to a rotation.
     /// Apply a right perturbation by multiplying the current rotation by this matrix on the right.
     /// Returns [`crate::VioError::NonFiniteInput`] for non-finite components or norm overflow.
