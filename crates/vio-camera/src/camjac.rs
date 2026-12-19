@@ -60,3 +60,31 @@ where
     }
     Ok(Matrix::from_rows(pixel))
 }
+
+impl<T> BearingJacobian<T>
+where
+    T: Scalar
+        + core::ops::Add<Output = T>
+        + core::ops::Sub<Output = T>
+        + core::ops::Mul<Output = T>
+        + core::ops::Div<Output = T>,
+{
+    pub(crate) fn from_projection(
+        bearing: Vec3<T>,
+        projection: ProjectionJacobian<T>,
+    ) -> Result<Self, vio_math::VioError> {
+        let pixel = bearing_pixel_jacobian(bearing, projection.point)?;
+        let [pu, pv] = projection.intrinsics.into_rows();
+        let intrinsics = pixel
+            .into_rows()
+            .map(|[du, dv]| core::array::from_fn(|j| T::ZERO - (du * pu[j] + dv * pv[j])));
+        if !intrinsics.into_iter().flatten().all(Scalar::is_finite) {
+            return Err(vio_math::VioError::NonFiniteInput);
+        }
+        Ok(Self {
+            bearing,
+            pixel,
+            intrinsics: Matrix::from_rows(intrinsics),
+        })
+    }
+}
