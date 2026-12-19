@@ -86,13 +86,6 @@ where
         for updates in 0..=MAX_UPDATES {
             let [x, y] = self.distort(estimate)?;
             let residual = [x - target[0], y - target[1]];
-            if residual
-                .into_iter()
-                .zip(target)
-                .all(|(error, value)| error.abs() <= tolerance * (T::ONE + value.abs()))
-            {
-                return Ok(estimate);
-            }
             let rows = self.distortion_jacobian(estimate)?.into_rows();
             // Scale before taking the determinant to avoid overflow.
             let scale =
@@ -107,6 +100,13 @@ where
             let determinant = a * d - b * c;
             if determinant.abs() <= tolerance {
                 return Err(VioError::SingularMatrix);
+            }
+            if residual
+                .into_iter()
+                .zip(target)
+                .all(|(error, value)| error.abs() <= tolerance * (T::ONE + value.abs()))
+            {
+                return Ok(estimate);
             }
             if updates == MAX_UPDATES {
                 break;
