@@ -87,3 +87,24 @@ fn right_updates_match_independent_whitening_on_the_spin_axis() {
         }
     }
 }
+
+#[test]
+fn starting_bias_changes_correct_the_measured_motion() {
+    let [mut start, mut end] = states();
+    let h = 0.001;
+    start.gyro_bias = vector(0.0, 0.0, h);
+    end.gyro_bias = start.gyro_bias;
+    start.accel_bias = vector(0.0, 0.0, h);
+    end.accel_bias = start.accel_bias;
+    let residual = factor()
+        .residual(&start, &end, SPAN, vector(0.0, 0.0, -10.0))
+        .unwrap();
+    for (i, value) in residual.into_iter().enumerate() {
+        let expected = if i == 2 || i == 5 {
+            h * 2.0_f64.sqrt()
+        } else {
+            0.0
+        };
+        assert!((value - expected).abs() < 1e-10, "row {i}: {value}");
+    }
+}
