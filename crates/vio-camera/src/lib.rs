@@ -12,3 +12,6 @@ pub use radtan::RadTan;
 
 mod kb;
 pub use kb::KannalaBrandt;
+
+mod camjac;
+pub use camjac::{BearingJacobian, ProjectionJacobian};
