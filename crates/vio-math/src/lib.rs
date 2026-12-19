@@ -1,6 +1,8 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+mod chol;
+pub use chol::Cholesky;
 mod elementary;
 mod error;
 mod linalg;
