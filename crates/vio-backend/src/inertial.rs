@@ -32,6 +32,14 @@ macro_rules! impl_factor {
                 let [first, .., last] = samples else {
                     return Err(VioError::InvalidImuSample);
                 };
+                // The last sample closes the interval without advancing it.
+                if ![last.angular_velocity, last.acceleration]
+                    .into_iter()
+                    .flat_map(|v| v.into_rows())
+                    .all(|[x]| x.is_finite())
+                {
+                    return Err(VioError::NonFiniteInput);
+                }
                 let mut motion = MotionIntegrator::with_noise(gyro_bias, accel_bias, noise)?;
                 motion.integrate(samples)?;
                 Ok(Self {
