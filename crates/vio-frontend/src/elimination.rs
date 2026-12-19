@@ -74,3 +74,35 @@ pub(super) fn action(mut equations: [[f64; 20]; 10]) -> Result<Action, VioError>
     }
     Ok(action)
 }
+
+/// Reduces by similarity to upper Hessenberg form, preserving the eigenvalues.
+fn hessenberg(mut matrix: Action) -> Action {
+    for col in 0..8 {
+        let next = col + 1;
+        let mut pivot = next;
+        for row in next + 1..10 {
+            if matrix[row][col].abs() > matrix[pivot][col].abs() {
+                pivot = row;
+            }
+        }
+        if matrix[pivot][col] == 0.0 {
+            continue;
+        }
+        matrix.swap(next, pivot);
+        for row in &mut matrix {
+            row.swap(next, pivot);
+        }
+        for index in next + 1..10 {
+            let factor = matrix[index][col] / matrix[next][col];
+            matrix[index][col] = 0.0;
+            let source = matrix[next];
+            for (value, coefficient) in matrix[index][next..].iter_mut().zip(&source[next..]) {
+                *value -= factor * coefficient;
+            }
+            for row in &mut matrix {
+                row[next] += factor * row[index];
+            }
+        }
+    }
+    matrix
+}
