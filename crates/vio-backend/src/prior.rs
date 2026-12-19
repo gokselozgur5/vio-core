@@ -104,3 +104,46 @@ impl<const N: usize, const K: usize> DensePrior<N, K> {
         Ok(local)
     }
 }
+impl<const N: usize, const K: usize> DensePrior<N, K> {
+    /// Adds this prior to a batch assembled at the frames' first estimates.
+    /// Each retained handle must appear in `frames`. Errors leave the batch intact.
+    pub fn add_at_first_estimates<const W: usize, const B: usize>(
+        &self,
+        window: &Window<W, f64>,
+        frames: &[FrameHandle],
+        batch: &mut NormalEquations<B>,
+    ) -> Result<(), WindowError> {
+        self.accumulate(window, frames, batch, &self.quadratic)
+    }
+
+    fn accumulate<const W: usize, const B: usize>(
+        &self,
+        window: &Window<W, f64>,
+        frames: &[FrameHandle],
+        batch: &mut NormalEquations<B>,
+        local: &NormalEquations<N>,
+    ) -> Result<(), WindowError> {
+        window.validate_selection(frames, B)?;
+        let mut offsets = [0; K];
+        for (offset, frame) in offsets.iter_mut().zip(self.frames) {
+            window.get(frame)?;
+            let index = frames
+                .iter()
+                .position(|&handle| handle == frame)
+                .ok_or(WindowError::Numerical(vio_math::VioError::InvalidParameter))?;
+            *offset = index * 15;
+        }
+        let column = |i: usize| offsets[i / 15] + i % 15;
+        let mut next = batch.clone();
+        next.cost += local.cost;
+        for (i, row) in local.hessian.iter().enumerate() {
+            next.gradient[column(i)] += local.gradient[i];
+            for (j, &entry) in row.iter().enumerate() {
+                next.hessian[column(i)][column(j)] += entry;
+            }
+        }
+        next.validate_finite().map_err(WindowError::Numerical)?;
+        *batch = next;
+        Ok(())
+    }
+}
