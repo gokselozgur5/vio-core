@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-use vio_backend::{NavigationState, NormalEquations, RobustLoss};
+use vio_backend::{DensePrior, KeyframeWindow, NavigationState, NormalEquations, RobustLoss};
 use vio_math::{Se3, Vec3, VioError};
 
 const LOSS: RobustLoss = RobustLoss::Huber { scale: 1.0 };
@@ -46,4 +46,48 @@ fn state(index: usize) -> NavigationState {
         gyro_bias: Vec3::zeros(),
         accel_bias: Vec3::zeros(),
     }
+}
+
+fn evictions(
+    observe_gauge: bool,
+    mut check: impl FnMut(usize, &DensePrior<15, 1>, &mut KeyframeWindow<2>),
+) {
+    let mut window = KeyframeWindow::<2>::new();
+    let mut oldest = window.insert(state(0)).unwrap();
+    let mut previous: Option<DensePrior<15, 1>> = None;
+    for cycle in 1..=6 {
+        let newest = window.insert(state(cycle)).unwrap();
+        let mut frames = [oldest, newest];
+        if cycle % 2 == 0 {
+            frames.reverse();
+        }
+        let points = frames.map(|frame| *window.first_estimate(frame).unwrap());
+        let mut batch = relative_batch(points).unwrap();
+        if let Some(prior) = previous {
+            prior
+                .add_at_first_estimates(&window, &frames, &mut batch)
+                .unwrap_or_else(|error| panic!("cycle {cycle}: assembling prior: {error:?}"));
+        }
+        if observe_gauge {
+            let offset = if frames[0] == newest { 0 } else { 15 };
+            for axis in [0, 1, 2, 5] {
+                batch.hessian[offset + axis][offset + axis] += 1.0;
+            }
+        }
+        let prior = window
+            .marginalize_frame::<30, 15, 1>(&frames, oldest, &batch)
+            .unwrap_or_else(|error| panic!("cycle {cycle}: marginalization: {error:?}"));
+        assert_eq!(prior.frames(), &[newest], "cycle {cycle}");
+        check(cycle, &prior, &mut window);
+        previous = Some(prior);
+        oldest = newest;
+    }
+}
+
+#[test]
+fn repeated_eviction_retains_observable_information() {
+    evictions(false, |cycle, prior, _| {
+        let hessian = &prior.quadratic().hessian;
+        assert!(hessian[3][3] > 0.0, "cycle {cycle}: missing roll curvature");
+    });
 }
