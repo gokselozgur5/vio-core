@@ -6,6 +6,7 @@ pub use chol::Cholesky;
 mod elementary;
 mod error;
 mod linalg;
+mod logr;
 mod matrix;
 pub use error::VioError;
 pub use linalg::NormalEquations;
