@@ -106,3 +106,24 @@ fn hessenberg(mut matrix: Action) -> Action {
     }
     matrix
 }
+
+/// Returns det(z I - action) in ascending coefficient order.
+pub(super) fn characteristic(action: Action) -> [f64; 11] {
+    let matrix = hessenberg(action);
+    let mut principal = [[0.0; 11]; 11];
+    principal[0][0] = 1.0;
+    for (i, row) in matrix.iter().enumerate() {
+        for degree in 0..=i {
+            principal[i + 1][degree + 1] += principal[i][degree];
+            principal[i + 1][degree] -= row[i] * principal[i][degree];
+        }
+        let mut subdiagonal = 1.0;
+        for j in (0..i).rev() {
+            subdiagonal *= matrix[j + 1][j];
+            for degree in 0..=j {
+                principal[i + 1][degree] -= matrix[j][i] * subdiagonal * principal[j][degree];
+            }
+        }
+    }
+    principal[10]
+}
