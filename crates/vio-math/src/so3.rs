@@ -93,16 +93,21 @@ where
             let half_sin = (angle * scalar(0.5)).sin_cos().0;
             (axis, angle.sin_cos().0, scalar(2.0) * half_sin * half_sin)
         };
+        Ok(Self {
+            mat: Self::skew_polynomial(axis, a, b),
+        })
+    }
+
+    pub(crate) fn skew_polynomial(axis: [T; 3], a: T, b: T) -> Matrix<T, 3, 3> {
         let [x, y, z] = axis;
         let skew = [[T::ZERO, -z, y], [z, T::ZERO, -x], [-y, x, T::ZERO]];
         let squared = x * x + y * y + z * z;
-        let mat = Matrix::from_rows(core::array::from_fn(|i| {
+        Matrix::from_rows(core::array::from_fn(|i| {
             core::array::from_fn(|j| {
                 let identity = if i == j { T::ONE } else { T::ZERO };
                 identity + a * skew[i][j] + b * (axis[i] * axis[j] - identity * squared)
             })
-        }));
-        Ok(Self { mat })
+        }))
     }
     pub(crate) fn angle_axis(rotation: &crate::Vec3<T>) -> Result<(T, [T; 3]), crate::VioError> {
         use crate::VioError;
