@@ -51,3 +51,33 @@ mod tests {
         assert_eq!(offset_of!(VioInitOptions, accel_bias), 18 * scalar);
     }
 }
+
+/// Borrowed row-major 8-bit grayscale image.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct VioGrayImageView {
+    pub data: *const u8,
+    pub len_bytes: usize,
+    pub width: usize,
+    pub height: usize,
+    pub row_stride_bytes: usize,
+}
+
+/// One body-frame inertial measurement.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct VioImuSample {
+    pub timestamp_seconds: f64,
+    pub gyro_rad_per_sec: [f64; 3],
+    pub accel_m_per_sec2: [f64; 3],
+}
+
+/// Borrowed inertial samples with a byte stride between sample starts.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct VioImuView {
+    pub data: *const VioImuSample,
+    pub len_bytes: usize,
+    pub count: usize,
+    pub sample_stride_bytes: usize,
+}
