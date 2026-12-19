@@ -1,0 +1,29 @@
+use crate::{LmOptions, LmTrial};
+use vio_math::VioError;
+
+impl LmOptions {
+    pub(crate) fn validate(self) -> Result<(), VioError> {
+        if !self.initial_damping.is_finite() || !self.min_gain_ratio.is_finite() {
+            return Err(VioError::NonFiniteInput);
+        }
+        if self.initial_damping <= 0.0 || !(0.0..1.0).contains(&self.min_gain_ratio) {
+            return Err(VioError::InvalidParameter);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn trial(self, damping: f64, gain_ratio: Option<f64>) -> LmTrial {
+        let accepted = gain_ratio.is_some_and(|ratio| ratio > self.min_gain_ratio);
+        let next_damping = if accepted {
+            (damping / 3.0).max(f64::MIN_POSITIVE)
+        } else {
+            (damping * 10.0).min(f64::MAX)
+        };
+        LmTrial {
+            gain_ratio,
+            accepted,
+            damping,
+            next_damping,
+        }
+    }
+}
