@@ -1,4 +1,7 @@
-use vio_math::{EstimatorScalar, Scalar, So3, Vec3};
+use core::ops::{Add, Div, Mul, Neg, Sub};
+use vio_math::{EstimatorScalar, Scalar, So3, Vec3, VioError};
+
+use crate::interval::check_angular_rate;
 
 /// An IMU measurement at an integer nanosecond timestamp.
 #[derive(Debug, Clone, Copy)]
@@ -79,5 +82,48 @@ fn checked_vector<T: Scalar>(rows: [[T; 1]; 3]) -> Result<Vec3<T>, vio_math::Vio
         Ok(Vec3::from_rows(rows))
     } else {
         Err(vio_math::VioError::NonFiniteInput)
+    }
+}
+
+impl<T> MotionIntegrator<T>
+where
+    T: Scalar
+        + From<u8>
+        + From<f32>
+        + Into<f64>
+        + Add<Output = T>
+        + Sub<Output = T>
+        + Mul<Output = T>
+        + Div<Output = T>
+        + Neg<Output = T>,
+{
+    fn advance(
+        &self,
+        delta: MotionDelta<T>,
+        sample: &MotionSample<T>,
+        dt: T,
+    ) -> Result<MotionDelta<T>, VioError> {
+        let subtract_bias = |measurement: Vec3<T>, bias: Vec3<T>| {
+            let measurement = measurement.into_rows();
+            let bias = bias.into_rows();
+            core::array::from_fn(|i| [measurement[i][0] - bias[i][0]])
+        };
+        let rate = subtract_bias(sample.angular_velocity, self.gyro_bias);
+        check_angular_rate(rate.map(|[value]| [value.into()]))?;
+        let angle = Vec3::from_rows(rate.map(|[value]| [value * dt]));
+        let acceleration = checked_vector(subtract_bias(sample.acceleration, self.accel_bias))?;
+        let acceleration = delta.rotation.act(&acceleration)?.into_rows();
+
+        let velocity = delta.velocity.into_rows();
+        let position = delta.position.into_rows();
+        let dv = acceleration.map(|[value]| [value * dt]);
+        let half_dt = dt * <T as From<f32>>::from(0.5);
+        Ok(MotionDelta {
+            rotation: delta.rotation.compose(&So3::exp(&angle)?)?,
+            velocity: checked_vector(core::array::from_fn(|i| [velocity[i][0] + dv[i][0]]))?,
+            position: checked_vector(core::array::from_fn(|i| {
+                [position[i][0] + (velocity[i][0] * dt + dv[i][0] * half_dt)]
+            }))?,
+        })
     }
 }
