@@ -58,3 +58,49 @@ fn centered_differences_cover_small_angles_and_near_pi() {
         assert_centered_difference(core::f64::consts::PI + offset);
     }
 }
+
+macro_rules! inverse_products {
+    ($name:ident, $scalar:ty, $tolerance:expr) => {
+        #[test]
+        fn $name() {
+            for angle in [
+                0.0,
+                1e-10,
+                1e-7,
+                0.124,
+                0.126,
+                0.9,
+                core::f64::consts::PI - 1e-5,
+            ] {
+                let phi = Vec3::from_rows(
+                    [2.0, -3.0, 6.0].map(|component| [(angle * component / 7.0) as $scalar]),
+                );
+                let pairs = [
+                    (So3::left_jacobian(&phi), So3::left_jacobian_inverse(&phi)),
+                    (So3::right_jacobian(&phi), So3::right_jacobian_inverse(&phi)),
+                ];
+                for (jacobian, inverse) in pairs {
+                    let (jacobian, inverse) = (jacobian.unwrap(), inverse.unwrap());
+                    for product in [
+                        jacobian.checked_mul(&inverse),
+                        inverse.checked_mul(&jacobian),
+                    ] {
+                        for (i, row) in product.unwrap().into_rows().into_iter().enumerate() {
+                            for (j, value) in row.into_iter().enumerate() {
+                                let expected = if i == j { 1.0 } else { 0.0 };
+                                if angle == 0.0 {
+                                    assert_eq!(value, expected);
+                                } else {
+                                    assert!((value - expected).abs() < $tolerance);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    };
+}
+
+inverse_products!(inverse_products_f32, f32, 1e-6);
+inverse_products!(inverse_products_f64, f64, 1e-10);
