@@ -1,5 +1,5 @@
 use vio_imu::{integrate_angular_interval, AngularSample};
-use vio_math::{So3, Vec3};
+use vio_math::{So3, Vec3, VioError};
 
 fn sample(timestamp_ns: i64, rate: [f64; 3]) -> AngularSample {
     AngularSample {
@@ -70,4 +70,42 @@ fn preserves_nanosecond_differences_at_large_timestamps() {
     ];
     let rotation = integrate_angular_interval(&samples).unwrap();
     assert!((rotation.matrix().into_rows()[1][0] - 1e-9).abs() < 1e-18);
+}
+
+#[test]
+fn rejects_short_and_nonmonotonic_intervals() {
+    let first = sample(0, [1.0, 0.0, 0.0]);
+    for samples in [&[][..], &[first][..]] {
+        assert_eq!(
+            integrate_angular_interval(samples).unwrap_err(),
+            VioError::InvalidImuSample
+        );
+    }
+
+    let second = sample(10, [0.0; 3]);
+    for last in [sample(9, [0.0; 3]), second] {
+        assert_eq!(
+            integrate_angular_interval(&[first, second, last]).unwrap_err(),
+            VioError::NonMonotonicTimestamp
+        );
+    }
+}
+
+#[test]
+fn rejects_overflow_and_invalid_rates() {
+    let samples = [sample(i64::MIN, [0.0; 3]), sample(i64::MAX, [0.0; 3])];
+    assert_eq!(
+        integrate_angular_interval(&samples).unwrap_err(),
+        VioError::InvalidParameter
+    );
+
+    for (rate, error) in [
+        ([f64::NAN, 0.0, 0.0], VioError::NonFiniteInput),
+        ([0.0, f64::INFINITY, 0.0], VioError::NonFiniteInput),
+        ([25.0, 25.0, 0.0], VioError::InvalidImuSample),
+        ([f64::MAX, 0.0, 0.0], VioError::InvalidImuSample),
+    ] {
+        let samples = [sample(0, rate), sample(1, [0.0; 3])];
+        assert_eq!(integrate_angular_interval(&samples).unwrap_err(), error);
+    }
 }
