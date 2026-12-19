@@ -104,3 +104,46 @@ macro_rules! inverse_products {
 
 inverse_products!(inverse_products_f32, f32, 1e-6);
 inverse_products!(inverse_products_f64, f64, 1e-10);
+
+macro_rules! checked_inputs {
+    ($name:ident, $scalar:ty, $tau:expr) => {
+        #[test]
+        fn $name() {
+            use vio_math::VioError;
+
+            for phi in [
+                [<$scalar>::NAN, 0.0, 0.0],
+                [0.0, <$scalar>::INFINITY, 0.0],
+                [<$scalar>::MAX; 3],
+            ] {
+                let rotation = Vec3::from_rows(phi.map(|component| [component]));
+                for result in [
+                    So3::left_jacobian(&rotation),
+                    So3::right_jacobian(&rotation),
+                    So3::left_jacobian_inverse(&rotation),
+                    So3::right_jacobian_inverse(&rotation),
+                ] {
+                    assert_eq!(result, Err(VioError::NonFiniteInput));
+                }
+            }
+
+            let full_turn = Vec3::from_rows([[$tau], [0.0], [0.0]]);
+            assert!(So3::left_jacobian(&full_turn).is_ok());
+            assert!(So3::right_jacobian(&full_turn).is_ok());
+            assert_eq!(
+                So3::left_jacobian_inverse(&full_turn),
+                Err(VioError::SingularMatrix)
+            );
+            assert_eq!(
+                So3::right_jacobian_inverse(&full_turn),
+                Err(VioError::SingularMatrix)
+            );
+            let nearby = Vec3::from_rows([[$tau - 1e-3], [0.0], [0.0]]);
+            assert!(So3::left_jacobian_inverse(&nearby).is_ok());
+            assert!(So3::right_jacobian_inverse(&nearby).is_ok());
+        }
+    };
+}
+
+checked_inputs!(checked_inputs_f32, f32, core::f32::consts::TAU);
+checked_inputs!(checked_inputs_f64, f64, core::f64::consts::TAU);
