@@ -3,7 +3,9 @@ use vio_math::VioError;
 /// A robust loss on the Euclidean norm of a whitened residual block.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum RobustLoss {
+    /// Quadratic up to the positive scale, then linear with slope equal to the scale.
     Huber { scale: f64 },
+    /// Cost of `0.5 * scale² * ln(1 + (norm / scale)²)` for a positive scale.
     Cauchy { scale: f64 },
 }
 

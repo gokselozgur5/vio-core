@@ -8,6 +8,7 @@ pub struct NormalEquations<const N: usize> {
     pub gradient: [f64; N],
     pub hessian: [[f64; N]; N],
 }
+
 impl<const N: usize> Default for NormalEquations<N> {
     fn default() -> Self {
         Self {
@@ -17,6 +18,7 @@ impl<const N: usize> Default for NormalEquations<N> {
         }
     }
 }
+
 impl<const N: usize> NormalEquations<N> {
     /// Adds one whitened block with right-tangent Jacobians.
     /// Any numerical error leaves the equations intact.
@@ -37,8 +39,8 @@ impl<const N: usize> NormalEquations<N> {
                 }
             }
         }
-        let entries = next.gradient.iter().chain(next.hessian.iter().flatten());
-        if !next.cost.is_finite() || !entries.into_iter().all(|x| x.is_finite()) {
+        let mut entries = next.gradient.iter().chain(next.hessian.iter().flatten());
+        if !next.cost.is_finite() || !entries.all(|x| x.is_finite()) {
             return Err(VioError::NonFiniteInput);
         }
         *self = next;
