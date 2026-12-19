@@ -305,7 +305,7 @@ fn brown_project([x, y, z]: [f64; 3], [fx, fy, cx, cy, a, b, c, d]: [f64; 8]) ->
 }
 
 #[test]
-fn seeded_radtan_projection_jacobians() {
+fn seeded_radtan_camera_jacobians() {
     let [fx, fy, cx, cy, a, b, c, d] = BROWN;
     let model = vio_camera::Pinhole::new(fx, fy, cx, cy).unwrap();
     let lens = vio_camera::RadTan::new([a, b, c, d]).unwrap();
@@ -328,6 +328,35 @@ fn seeded_radtan_projection_jacobians() {
                 spatial < TOLERANCE && intrinsics < TOLERANCE,
                 "seed {seed:#018x}, radial-tangential point {xyz:?}: point max row error {spatial:e}, intrinsics max row error {intrinsics:e}"
             );
+            let pixel = brown_project(xyz, BROWN);
+            let bearing = lens.unproject_with_jacobians(&model, &pixel).unwrap_or_else(|error| {
+                panic!("seed {seed:#018x}, radial-tangential point {xyz:?}, pixel {pixel:?}: {error:?}")
+            });
+            let pixel_error = row_error(
+                bearing.pixel.into_rows(),
+                difference(pixel, 1e-5, |uv| brown_bearing(uv, BROWN)),
+            );
+            let calibration_error = row_error(
+                bearing.intrinsics.into_rows(),
+                difference(BROWN, 1e-7, |k| brown_bearing(pixel, k)),
+            );
+            assert!(
+                pixel_error < TOLERANCE && calibration_error < TOLERANCE,
+                "seed {seed:#018x}, radial-tangential point {xyz:?}, pixel {pixel:?}: bearing pixel max row error {pixel_error:e}, intrinsics max row error {calibration_error:e}"
+            );
         }
     }
+}
+
+fn brown_bearing([u, v]: [f64; 2], [fx, fy, cx, cy, a, b, c, d]: [f64; 8]) -> [f64; 3] {
+    let target = [(u - cx) / fx, (v - cy) / fy];
+    let mut estimate = target;
+    // Residual iteration converges for the mild distortion in this corpus.
+    for _ in 0..32 {
+        let distorted = brown_distort(estimate, [a, b, c, d]);
+        estimate = std::array::from_fn(|i| estimate[i] + (target[i] - distorted[i]));
+    }
+    let [x, y] = estimate;
+    let norm = x.hypot(y).hypot(1.0);
+    [x / norm, y / norm, 1.0 / norm]
 }
