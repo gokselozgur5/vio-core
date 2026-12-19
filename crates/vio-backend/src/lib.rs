@@ -18,6 +18,8 @@ pub use loss::RobustLoss;
 mod robust;
 pub use robust::robustify;
 
+mod depth;
+pub use depth::DepthNormalBlock;
 mod normal;
 pub use normal::NormalEquations;
 
