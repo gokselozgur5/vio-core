@@ -109,3 +109,48 @@ fn small_positive_pivot_retains_information_and_supports_repeated_recovery() {
         assert!((increment * 1e-150 - expected).abs() < 1e-12);
     }
 }
+
+#[test]
+fn invalid_depth_rows_return_typed_errors() {
+    use vio_math::VioError::{InvalidParameter, NonFiniteInput, SingularMatrix};
+
+    let pose = NormalEquations::<1>::default();
+    let cases = [
+        (0.0, 1.0, 0.0, SingularMatrix),
+        (0.0, 0.0, 1.0, SingularMatrix),
+        (-1.0, 0.0, 0.0, InvalidParameter),
+        (f64::NAN, 0.0, 0.0, NonFiniteInput),
+        (1.0, f64::INFINITY, 0.0, NonFiniteInput),
+        (1.0, 0.0, f64::NAN, NonFiniteInput),
+    ];
+    for (diagonal, gradient, coupling, error) in cases {
+        let depth = DepthNormalBlock {
+            diagonal,
+            gradient,
+            coupling: [coupling],
+        };
+        assert_eq!(pose.eliminate_depths(&[depth]), Err(error));
+        assert_eq!(depth.recover(&[0.0]), Err(error));
+    }
+}
+
+#[test]
+fn rejects_nonfinite_pose_values_and_overflow() {
+    use vio_math::VioError::NonFiniteInput;
+
+    let mut pose = NormalEquations::<1>::default();
+    pose.hessian[0][0] = f64::INFINITY;
+    assert_eq!(pose.eliminate_depths(&[]), Err(NonFiniteInput));
+
+    let depth = DepthNormalBlock {
+        diagonal: 1.0,
+        gradient: 0.0,
+        coupling: [f64::MAX],
+    };
+    assert_eq!(
+        NormalEquations::default().eliminate_depths(&[depth]),
+        Err(NonFiniteInput)
+    );
+    assert_eq!(depth.recover(&[f64::NAN]), Err(NonFiniteInput));
+    assert_eq!(depth.recover(&[2.0]), Err(NonFiniteInput));
+}
