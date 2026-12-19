@@ -1,4 +1,4 @@
-use vio_math::{Matrix, Se3, So3, Vec3};
+use vio_math::{Matrix, Se3, So3, Vec3, VioError};
 
 macro_rules! conjugation {
     ($name:ident, $scalar:ty, $tolerance:expr) => {
@@ -73,3 +73,27 @@ fn inverse_pose_adjoint_reverses_transport() {
         }
     }
 }
+
+macro_rules! invalid_adjoint {
+    ($name:ident, $scalar:ty, $angle:expr) => {
+        #[test]
+        fn $name() {
+            let rot = So3::exp(&Vec3::from_rows([[0.0], [0.0], [$angle]])).unwrap();
+            for translation in [
+                [<$scalar>::NAN, 0.0, 0.0],
+                [0.0, <$scalar>::INFINITY, 0.0],
+                // The third row of [t]x times the second column of R overflows.
+                [<$scalar>::MAX, <$scalar>::MAX, 0.0],
+            ] {
+                let pose = Se3::<$scalar> {
+                    rot,
+                    trans: Vec3::from_rows(translation.map(|value| [value])),
+                };
+                assert_eq!(pose.adjoint(), Err(VioError::NonFiniteInput));
+            }
+        }
+    };
+}
+
+invalid_adjoint!(invalid_adjoint_f32, f32, core::f32::consts::FRAC_PI_4);
+invalid_adjoint!(invalid_adjoint_f64, f64, core::f64::consts::FRAC_PI_4);
