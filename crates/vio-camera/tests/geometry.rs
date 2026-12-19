@@ -116,14 +116,26 @@ fn seeded_rotation_jacobians() {
         for angle in ANGLES {
             let phi = axis.map(|x| x * angle);
             let vector = point(phi);
-            for (name, analytic, right) in [
-                ("left", So3::left_jacobian(&vector), false),
-                ("right", So3::right_jacobian(&vector), true),
+            let left = rotation_difference(phi, false);
+            let right = rotation_difference(phi, true);
+            for (name, analytic, reference) in [
+                ("left", So3::left_jacobian(&vector), left),
+                ("right", So3::right_jacobian(&vector), right),
+                (
+                    "left inverse",
+                    So3::left_jacobian_inverse(&vector),
+                    inverse(left),
+                ),
+                (
+                    "right inverse",
+                    So3::right_jacobian_inverse(&vector),
+                    inverse(right),
+                ),
             ] {
                 let analytic = analytic.unwrap_or_else(|error| {
                     panic!("seed {seed:#018x}, rotation {phi:?}, {name}: {error:?}")
                 });
-                let error = row_error(analytic.into_rows(), rotation_difference(phi, right));
+                let error = row_error(analytic.into_rows(), reference);
                 assert!(
                     error < TOLERANCE,
                     "seed {seed:#018x}, rotation {phi:?}, {name}: max row error {error:e}"
@@ -131,4 +143,10 @@ fn seeded_rotation_jacobians() {
             }
         }
     }
+}
+
+fn inverse([a, b, c]: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
+    let columns = [cross(b, c), cross(c, a), cross(a, b)];
+    let det: f64 = a.into_iter().zip(columns[0]).map(|(a, b)| a * b).sum();
+    std::array::from_fn(|i| columns.map(|column| column[i] / det))
 }
