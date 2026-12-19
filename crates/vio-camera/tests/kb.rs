@@ -30,3 +30,24 @@ fn equidistant_limit_at_wide_angles() {
         1e-14,
     );
 }
+
+#[test]
+fn calibrated_asymmetric_rays_round_trip() {
+    let model = KannalaBrandt::new(
+        [350.0, 280.0, 300.0, 210.0],
+        [0.02, -0.003, 0.0004, -0.00002],
+        2.4,
+    )
+    .unwrap();
+    for [x, y, z] in [[0.2, -0.7, 1.3], [-0.8, 0.4, -0.5], [1e-9, 2e-9, 1.0]] {
+        let pixel = model.project(&ray(x, y, z)).unwrap();
+        let recovered = model.unproject(&pixel).unwrap();
+        let norm = x.hypot(y).hypot(z);
+        assert_close(
+            recovered.into_rows().map(|[v]| v),
+            [x / norm, y / norm, z / norm],
+            1e-14,
+        );
+        assert_close(model.project(&recovered).unwrap(), pixel, 1e-10);
+    }
+}
