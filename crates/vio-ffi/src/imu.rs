@@ -2,6 +2,7 @@ use crate::abi::{check_pointer, guard};
 use crate::buffers::fits_span;
 use crate::{VioImuSample, VioImuView, VioStatus};
 use std::mem::{align_of, size_of};
+
 /// Reads one inertial sample and checks that its measurements are finite.
 ///
 /// # Safety
@@ -67,15 +68,16 @@ mod tests {
             last: VioImuSample,
         }
 
-        let pair = Pair {
+        let mut pair = Pair {
             first: SAMPLE,
             gap: MaybeUninit::uninit(),
             last: VioImuSample {
-                accel_m_per_sec2: [0., f64::NAN, 0.],
-                ..SAMPLE
+                timestamp_seconds: 4.5,
+                gyro_rad_per_sec: [7., 8., 9.],
+                accel_m_per_sec2: [10., 11., 12.],
             },
         };
-        let view = VioImuView {
+        let mut view = VioImuView {
             data: (&raw const pair).cast(),
             len_bytes: size_of::<Pair>(),
             count: 2,
@@ -86,16 +88,29 @@ mod tests {
         unsafe {
             assert_eq!(vio_imu_read(&view, 0, &mut out), VioStatus::Ok);
             assert_eq!(out, SAMPLE);
-            assert_eq!(vio_imu_read(&view, 1, &mut out), VioStatus::NonFiniteInput);
-            assert_eq!(out, SAMPLE);
+            assert_eq!(vio_imu_read(&view, 1, &mut out), VioStatus::Ok);
+            assert_eq!(out, pair.last);
         }
+
+        let previous = out;
+        pair.last.accel_m_per_sec2[1] = f64::NAN;
+        view.data = (&raw const pair).cast();
+        // SAFETY: The updated pair is live and initialized at the selected sample.
+        unsafe {
+            assert_eq!(vio_imu_read(&view, 1, &mut out), VioStatus::NonFiniteInput);
+        }
+        assert_eq!(out, previous);
     }
 
     #[test]
     fn rejects_misaligned_and_invalid_sample_spans() {
         let storage = MaybeUninit::<VioImuSample>::uninit();
+        let sample_bytes = SAMPLE;
         let size = size_of::<VioImuSample>();
-        let unaligned = storage.as_ptr().cast::<u8>().wrapping_add(1).cast();
+        let unaligned = (&raw const sample_bytes)
+            .cast::<u8>()
+            .wrapping_add(1)
+            .cast();
         let mut view = VioImuView {
             data: unaligned,
             len_bytes: size,
