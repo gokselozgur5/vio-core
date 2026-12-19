@@ -6,15 +6,8 @@ pub(crate) fn eliminate<const N: usize, const R: usize>(
     batch: &NormalEquations<N>,
     start: usize,
 ) -> Result<NormalEquations<R>, VioError> {
-    batch.validate_finite()?;
+    batch.validate_lm()?;
     let mut work = batch.clone();
-    for (i, row) in work.hessian.iter_mut().enumerate() {
-        for (j, entry) in row.iter_mut().enumerate().skip(i + 1) {
-            let a = batch.hessian[i][j];
-            let b = batch.hessian[j][i];
-            *entry = if a == b { a } else { 0.5 * a + 0.5 * b };
-        }
-    }
     for pivot in start..start + 15 {
         let diagonal = work.hessian[pivot][pivot];
         if diagonal <= 2.0 * f64::EPSILON * batch.hessian[pivot][pivot].abs() {
