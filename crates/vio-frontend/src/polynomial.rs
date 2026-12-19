@@ -72,3 +72,40 @@ fn append(roots: &mut [f64; 10], count: &mut usize, root: f64) {
         *count += 1;
     }
 }
+
+/// Isolates real roots between derivative roots, where the polynomial is monotone.
+/// The interval covers any projective solution whose largest coordinate is fixed to one.
+pub(super) fn real_roots(coefficients: &[f64]) -> ([f64; 10], usize) {
+    const LIMIT: f64 = 1.01;
+    let mut roots = [0.0; 10];
+    let degree = coefficients.len() - 1;
+    if degree == 0 || !coefficients.iter().all(|c| c.is_finite()) {
+        return (roots, 0);
+    }
+    let mut derivative = [0.0; 10];
+    for (i, (&c, out)) in coefficients[1..].iter().zip(&mut derivative).enumerate() {
+        *out = (i + 1) as f64 * c;
+    }
+    let (critical, size) = real_roots(&derivative[..degree]);
+    let mut count = 0;
+    let mut left = -LIMIT;
+    let mut value = evaluate(coefficients, left);
+    for right in critical[..size]
+        .iter()
+        .copied()
+        .chain(core::iter::once(LIMIT))
+    {
+        let next = evaluate(coefficients, right);
+        if value == 0.0 {
+            append(&mut roots, &mut count, left);
+        } else if next != 0.0 && value.is_sign_negative() != next.is_sign_negative() {
+            append(&mut roots, &mut count, bisect(coefficients, left, right));
+        }
+        left = right;
+        value = next;
+    }
+    if value == 0.0 {
+        append(&mut roots, &mut count, left);
+    }
+    (roots, count)
+}
