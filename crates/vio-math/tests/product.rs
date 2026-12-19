@@ -1,4 +1,4 @@
-use vio_math::Matrix;
+use vio_math::{Matrix, VioError};
 
 macro_rules! exact_products {
     ($test:ident, $scalar:ty) => {
@@ -26,3 +26,27 @@ macro_rules! exact_products {
 
 exact_products!(exact_f32_products, f32);
 exact_products!(exact_f64_products, f64);
+
+macro_rules! invalid_products {
+    ($test:ident, $scalar:ty) => {
+        #[test]
+        fn $test() {
+            let identity = Matrix::<$scalar, 1, 1>::identity();
+            let nan = Matrix::from_rows([[<$scalar>::NAN]]);
+            let infinite = Matrix::from_rows([[<$scalar>::INFINITY]]);
+            let max = Matrix::from_rows([[<$scalar>::MAX]]);
+            let two = Matrix::from_rows([[2.]]);
+            let error = Err(VioError::NonFiniteInput);
+            assert_eq!(identity.checked_mul(&nan), error);
+            assert_eq!(infinite.checked_mul(&identity), error);
+            assert_eq!(max.checked_mul(&two), error);
+
+            let lhs = Matrix::from_rows([[<$scalar>::MAX, <$scalar>::MAX]]);
+            let rhs = Matrix::from_rows([[1.], [1.]]);
+            assert_eq!(lhs.checked_mul(&rhs), error);
+        }
+    };
+}
+
+invalid_products!(invalid_f32_products, f32);
+invalid_products!(invalid_f64_products, f64);
