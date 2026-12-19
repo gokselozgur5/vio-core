@@ -18,3 +18,12 @@ impl<T, const R: usize, const C: usize> Matrix<T, R, C> {
         self.rows
     }
 }
+
+impl<T: Copy, const R: usize, const C: usize> Matrix<T, R, C> {
+    /// Exchanges the row and column dimensions.
+    pub fn transpose(&self) -> Matrix<T, C, R> {
+        Matrix::from_rows(core::array::from_fn(|col| {
+            core::array::from_fn(|row| self.rows[row][col])
+        }))
+    }
+}
