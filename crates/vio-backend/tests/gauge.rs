@@ -92,7 +92,7 @@ fn repeated_eviction_preserves_four_small_eigenvalues() {
         evictions(observe_gauge, |cycle, prior, _| {
             let eigenvalues = spectrum(prior.quadratic().hessian);
             let gap = eigenvalues[4];
-            let largest = eigenvalues[14];
+            let largest = *eigenvalues.last().unwrap();
             eprintln!("cycle {cycle}, gauge observed {observe_gauge}: {eigenvalues:?}");
             assert!(
                 eigenvalues.iter().all(|value| value.is_finite())
@@ -119,10 +119,10 @@ fn repeated_eviction_preserves_four_small_eigenvalues() {
 }
 
 // Householder tridiagonalization followed by Sturm bisection.
-fn spectrum(mut matrix: [[f64; 15]; 15]) -> [f64; 15] {
-    let mut off_diagonal = [0.0; 14];
-    for (k, off) in off_diagonal.iter_mut().enumerate() {
-        let mut v: [f64; 15] = std::array::from_fn(|i| if i > k { matrix[i][k] } else { 0.0 });
+fn spectrum<const N: usize>(mut matrix: [[f64; N]; N]) -> [f64; N] {
+    let mut off_diagonal = [0.0; N];
+    for (k, off) in off_diagonal.iter_mut().take(N - 1).enumerate() {
+        let mut v: [f64; N] = std::array::from_fn(|i| if i > k { matrix[i][k] } else { 0.0 });
         let norm = v.iter().map(|x| x * x).sum::<f64>().sqrt();
         if norm == 0.0 {
             continue;
@@ -139,7 +139,7 @@ fn spectrum(mut matrix: [[f64; 15]; 15]) -> [f64; 15] {
             }
         }
     }
-    let diagonal: [f64; 15] = std::array::from_fn(|i| matrix[i][i]);
+    let diagonal: [f64; N] = std::array::from_fn(|i| matrix[i][i]);
     let bound = diagonal.iter().map(|x| x.abs()).fold(0.0, f64::max)
         + 2.0 * off_diagonal.iter().map(|x| x.abs()).fold(0.0, f64::max)
         + 1.0;
@@ -217,4 +217,17 @@ fn world_increment(origin: &NavigationState, transform: &Se3<f64>) -> Result<[f6
         increment[6 + i] = value - reference;
     }
     Ok(increment)
+}
+
+#[test]
+fn spectrum_resolves_negative_repeated_and_zero_modes() {
+    let eigenvalues = spectrum([
+        [1.0, 2.0, 0.0, 0.0],
+        [2.0, 1.0, 0.0, 0.0],
+        [0.0, 0.0, 3.0, 0.0],
+        [0.0, 0.0, 0.0, 0.0],
+    ]);
+    for (value, expected) in eigenvalues.into_iter().zip([-1.0, 0.0, 3.0, 3.0]) {
+        assert!((value - expected).abs() < 1e-13, "{eigenvalues:?}");
+    }
 }
