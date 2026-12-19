@@ -1,4 +1,4 @@
-use core::ops::{Add, Mul};
+use core::ops::{Add, Div, Mul, Sub};
 
 use vio_math::{Matrix, Scalar, VioError};
 
@@ -68,5 +68,53 @@ impl<T: Scalar + Add<Output = T> + Mul<Output = T>> RadTan<T> {
             return Err(VioError::NonFiniteInput);
         }
         Ok(Matrix::from_rows(rows))
+    }
+}
+
+impl<T> RadTan<T>
+where
+    T: Scalar + Add<Output = T> + Sub<Output = T> + Mul<Output = T> + Div<Output = T>,
+{
+    /// Recovers normalized coordinates using at most 20 Newton updates.
+    /// The solve starts at the distorted coordinates and finds a local root.
+    /// Returns `SingularMatrix` for an ill-conditioned Jacobian and
+    /// `ConvergenceFailure` when the forward residual remains too large.
+    pub fn undistort(&self, target: [T; 2]) -> Result<[T; 2], VioError> {
+        const MAX_UPDATES: usize = 20;
+        let tolerance = (T::EPSILON + T::EPSILON) + (T::EPSILON + T::EPSILON);
+        let mut estimate = target;
+        for updates in 0..=MAX_UPDATES {
+            let [x, y] = self.distort(estimate)?;
+            let residual = [x - target[0], y - target[1]];
+            if residual
+                .into_iter()
+                .zip(target)
+                .all(|(error, value)| error.abs() <= tolerance * (T::ONE + value.abs()))
+            {
+                return Ok(estimate);
+            }
+            let rows = self.distortion_jacobian(estimate)?.into_rows();
+            // Scale before taking the determinant to avoid overflow.
+            let scale =
+                rows.into_iter()
+                    .flatten()
+                    .map(Scalar::abs)
+                    .fold(
+                        T::ONE,
+                        |largest, value| if value > largest { value } else { largest },
+                    );
+            let [[a, b], [c, d]] = rows.map(|row| row.map(|value| value / scale));
+            let determinant = a * d - b * c;
+            if determinant.abs() <= tolerance {
+                return Err(VioError::SingularMatrix);
+            }
+            if updates == MAX_UPDATES {
+                break;
+            }
+            let [rx, ry] = residual.map(|value| value / scale);
+            estimate[0] = estimate[0] - (d * rx - b * ry) / determinant;
+            estimate[1] = estimate[1] - (a * ry - c * rx) / determinant;
+        }
+        Err(VioError::ConvergenceFailure)
     }
 }
