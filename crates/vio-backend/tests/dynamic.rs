@@ -88,3 +88,37 @@ fn excited_trajectory() -> Trajectory {
         rotation,
     }
 }
+
+#[test]
+fn recovers_metric_alignment_with_irregular_spans() {
+    let mut trajectory = excited_trajectory();
+    for perturbation in [0.0, 1e-5] {
+        let p = &mut trajectory.intervals[1].delta.position;
+        let mut rows = p.into_rows();
+        rows[2][0] += perturbation;
+        *p = Vec3::from_rows(rows);
+        let mut velocities = [vec3([0.0; 3]); 5];
+        let estimate = initialize_dynamic(
+            &trajectory.positions,
+            &trajectory.intervals,
+            trajectory.rotation,
+            &mut velocities,
+        )
+        .unwrap();
+        let tolerance = 1e-10 + 10.0 * perturbation;
+        assert!((estimate.scale - SCALE).abs() < tolerance);
+        assert_vector_near(estimate.gravity, vec3(GRAVITY), tolerance);
+        for (actual, expected) in velocities.into_iter().zip(trajectory.velocities) {
+            assert_vector_near(actual, expected, tolerance);
+        }
+    }
+}
+
+fn assert_vector_near(actual: Vec3<f64>, expected: Vec3<f64>, tolerance: f64) {
+    for ([actual], [expected]) in actual.into_rows().into_iter().zip(expected.into_rows()) {
+        assert!(
+            (actual - expected).abs() < tolerance,
+            "{actual} vs {expected}"
+        );
+    }
+}
