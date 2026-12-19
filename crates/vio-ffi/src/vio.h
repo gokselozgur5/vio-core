@@ -1,6 +1,7 @@
 #ifndef VIO_H
 #define VIO_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -40,6 +41,39 @@ VioStatus vio_estimator_reset(VioEstimator *handle);
 
 /* Consume the handle, including when destruction returns VIO_PANIC. */
 VioStatus vio_estimator_destroy(VioEstimator *handle);
+
+typedef struct {
+    const uint8_t *data;
+    size_t len_bytes;
+    size_t width;
+    size_t height;
+    size_t row_stride_bytes;
+} VioGrayImageView;
+
+typedef struct {
+    double timestamp_seconds;
+    double gyro_rad_per_sec[3];
+    double accel_m_per_sec2[3];
+} VioImuSample;
+
+typedef struct {
+    const VioImuSample *data;
+    size_t len_bytes;
+    size_t count;
+    size_t sample_stride_bytes;
+} VioImuView;
+
+/* Descriptors and inputs must remain readable and immutable for the call.
+ * For valid metadata, the required extent must lie in one live allocation,
+ * with the requested pixel or sample fields initialized. The extent ends at
+ * the last row's pixels or the last sample. Trailing padding is optional.
+ * Output must be writable, exclusive, and disjoint from input storage.
+ * The functions preserve output on failure. Indices are zero-based. */
+VioStatus vio_gray_image_read(const VioGrayImageView *view, size_t x, size_t y, uint8_t *out);
+
+/* The sample stride must be at least sizeof(VioImuSample) and a multiple of
+ * its alignment. The returned sample's timestamp and measurements must be finite. */
+VioStatus vio_imu_read(const VioImuView *view, size_t index, VioImuSample *out);
 
 #ifdef __cplusplus
 }
