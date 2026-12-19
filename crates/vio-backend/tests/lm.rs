@@ -100,8 +100,6 @@ fn add_visual_equations(
     target: &NavigationState,
     truth: &NavigationState,
 ) {
-    use vio_camera::CameraModel;
-
     let camera = vio_camera::Pinhole::<f64>::new(200.0, 220.0, 160.0, 120.0).unwrap();
     for (x, y, depth) in [
         (0.1, 0.2, 2.0),
@@ -222,4 +220,37 @@ fn nonfinite_normal_equations_return_a_typed_error() {
         |_| panic!("An invalid initial model cannot produce a trial"),
     );
     assert_eq!(result, Err(LmError::Numerical(VioError::NonFiniteInput)));
+}
+
+#[test]
+fn singular_system_stops_after_five_damping_retries() {
+    let mut window = KeyframeWindow::<1>::new();
+    let frame = window.insert(state()).unwrap();
+    let options = LmOptions {
+        initial_damping: 1.0,
+        ..LmOptions::default()
+    };
+    let mut trials = Vec::new();
+    let stop = window
+        .optimize_lm(
+            &[frame],
+            options,
+            |_| {
+                let mut equations = NormalEquations::<15>::default();
+                equations.hessian[0][0] = -1e6;
+                Ok(equations)
+            },
+            |trial| trials.push(trial),
+        )
+        .unwrap();
+
+    assert_eq!(stop, LmStop::SingularSystem);
+    assert_eq!(trials.len(), 6);
+    for (trial, damping) in trials.iter().zip([1.0, 10.0, 100.0, 1e3, 1e4, 1e5]) {
+        assert_eq!(trial.damping, damping);
+        assert_eq!(trial.next_damping, 10.0 * damping);
+        assert_eq!(trial.gain_ratio, None);
+        assert!(!trial.accepted);
+    }
+    assert_eq!(window.get(frame), Ok(&state()));
 }
