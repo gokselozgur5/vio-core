@@ -50,37 +50,53 @@ fn state(index: usize) -> NavigationState {
 
 fn evictions(
     observe_gauge: bool,
-    mut check: impl FnMut(usize, &DensePrior<15, 1>, &mut KeyframeWindow<2>),
+    mut check: impl FnMut(usize, &DensePrior<30, 2>, &KeyframeWindow<3>),
 ) {
-    let mut window = KeyframeWindow::<2>::new();
+    let mut window = KeyframeWindow::<3>::new();
     let mut oldest = window.insert(state(0)).unwrap();
-    let mut previous: Option<DensePrior<15, 1>> = None;
+    let mut middle = window.insert(state(1)).unwrap();
+    let mut previous: Option<DensePrior<30, 2>> = None;
     for cycle in 1..=6 {
-        let newest = window.insert(state(cycle)).unwrap();
-        let mut frames = [oldest, newest];
+        let newest = window.insert(state(cycle + 1)).unwrap();
+        let mut frames = [oldest, middle, newest];
         if cycle % 2 == 0 {
             frames.reverse();
         }
         let points = frames.map(|frame| *window.first_estimate(frame).unwrap());
-        let mut batch = relative_batch(points).unwrap();
+        let mut batch = NormalEquations::<45>::default();
+        for start in [0, 1] {
+            let pair = relative_batch([points[start], points[start + 1]])
+                .unwrap_or_else(|error| panic!("cycle {cycle}, pair {start}: {error:?}"));
+            for (row, entries) in pair.hessian.iter().enumerate() {
+                for (column, entry) in entries.iter().enumerate() {
+                    batch.hessian[15 * start + row][15 * start + column] += entry;
+                }
+            }
+        }
         if let Some(prior) = previous {
             prior
                 .add_at_first_estimates(&window, &frames, &mut batch)
                 .unwrap_or_else(|error| panic!("cycle {cycle}: assembling prior: {error:?}"));
         }
         if observe_gauge {
-            let offset = if frames[0] == newest { 0 } else { 15 };
+            let offset = 15 * frames.iter().position(|&frame| frame == newest).unwrap();
             for axis in [0, 1, 2, 5] {
                 batch.hessian[offset + axis][offset + axis] += 1.0;
             }
         }
         let prior = window
-            .marginalize_frame::<30, 15, 1>(&frames, oldest, &batch)
+            .marginalize_frame::<45, 30, 2>(&frames, oldest, &batch)
             .unwrap_or_else(|error| panic!("cycle {cycle}: marginalization: {error:?}"));
-        assert_eq!(prior.frames(), &[newest], "cycle {cycle}");
-        check(cycle, &prior, &mut window);
+        let retained = if cycle % 2 == 0 {
+            [newest, middle]
+        } else {
+            [middle, newest]
+        };
+        assert_eq!(prior.frames(), &retained, "cycle {cycle}");
+        check(cycle, &prior, &window);
         previous = Some(prior);
-        oldest = newest;
+        oldest = middle;
+        middle = newest;
     }
 }
 
