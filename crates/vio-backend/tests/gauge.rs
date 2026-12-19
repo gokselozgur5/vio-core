@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
 use vio_backend::{DensePrior, KeyframeWindow, NavigationState, NormalEquations, RobustLoss};
-use vio_math::{Se3, Vec3, VioError};
+use vio_math::{Se3, So3, Vec3, VioError};
 
 const LOSS: RobustLoss = RobustLoss::Huber { scale: 1.0 };
 
@@ -168,13 +168,9 @@ fn spectrum(mut matrix: [[f64; 15]; 15]) -> [f64; 15] {
 
 #[test]
 fn world_translation_and_yaw_preserve_prior_cost() {
-    use vio_math::So3;
-
     const STEP: f64 = 1e-5;
     for observe_gauge in [false, true] {
         evictions(observe_gauge, |cycle, prior, window| {
-            let frame = prior.frames()[0];
-            let origin = *window.first_estimate(frame).unwrap();
             let baseline = prior.cost(window).unwrap();
             let roll_cost_per_step_squared = 0.5 * prior.quadratic().hessian[3][3];
             assert!(roll_cost_per_step_squared > 0.0, "cycle {cycle}");
@@ -189,17 +185,12 @@ fn world_translation_and_yaw_preserve_prior_cost() {
                         rot: rotation,
                         trans: translation,
                     };
-                    let pose = world_transform.compose(&origin.pose).unwrap();
-                    let velocity = rotation.act(&origin.velocity).unwrap().into_rows();
-                    let relative = origin.pose.inverse().unwrap().compose(&pose).unwrap();
-                    let mut increment = [0.0; 15];
-                    increment[..6]
-                        .copy_from_slice(&relative.log().unwrap().into_rows().map(|[x]| x));
-                    for (i, [value]) in velocity.into_iter().enumerate() {
-                        increment[6 + i] = value - origin.velocity.into_rows()[i][0];
-                    }
                     let mut perturbed = window.clone();
-                    perturbed.apply_increment(frame, &increment).unwrap();
+                    for &frame in prior.frames() {
+                        let origin = window.first_estimate(frame).unwrap();
+                        let increment = world_increment(origin, &world_transform).unwrap();
+                        perturbed.apply_increment(frame, &increment).unwrap();
+                    }
                     let change = prior.cost(&perturbed).unwrap() - baseline;
                     let ratio = change / (step * step * roll_cost_per_step_squared);
                     assert!(
@@ -210,4 +201,20 @@ fn world_translation_and_yaw_preserve_prior_cost() {
             }
         });
     }
+}
+
+fn world_increment(origin: &NavigationState, transform: &Se3<f64>) -> Result<[f64; 15], VioError> {
+    let pose = transform.compose(&origin.pose)?;
+    let relative = origin.pose.inverse()?.compose(&pose)?;
+    let velocity = transform.rot.act(&origin.velocity)?.into_rows();
+    let mut increment = [0.0; 15];
+    increment[..6].copy_from_slice(&relative.log()?.into_rows().map(|[x]| x));
+    for (i, ([value], [reference])) in velocity
+        .into_iter()
+        .zip(origin.velocity.into_rows())
+        .enumerate()
+    {
+        increment[6 + i] = value - reference;
+    }
+    Ok(increment)
 }
