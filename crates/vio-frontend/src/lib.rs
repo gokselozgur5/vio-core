@@ -10,5 +10,7 @@ pub mod patch;
 pub mod pyramid;
 pub mod twopoint;
 
-#[allow(dead_code)]
 mod polynomial;
+
+#[allow(dead_code)]
+mod essential;
