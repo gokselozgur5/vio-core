@@ -165,3 +165,49 @@ fn spectrum(mut matrix: [[f64; 15]; 15]) -> [f64; 15] {
         (low + high) * 0.5
     })
 }
+
+#[test]
+fn world_translation_and_yaw_preserve_prior_cost() {
+    use vio_math::So3;
+
+    const STEP: f64 = 1e-5;
+    for observe_gauge in [false, true] {
+        evictions(observe_gauge, |cycle, prior, window| {
+            let frame = prior.frames()[0];
+            let origin = *window.first_estimate(frame).unwrap();
+            let baseline = prior.cost(window).unwrap();
+            let roll_cost_per_step_squared = 0.5 * prior.quadratic().hessian[3][3];
+            assert!(roll_cost_per_step_squared > 0.0, "cycle {cycle}");
+            for direction in 0..4 {
+                for step in [-STEP, STEP] {
+                    let translation = Vec3::from_rows(std::array::from_fn(|i| {
+                        [if i == direction { step } else { 0.0 }]
+                    }));
+                    let yaw = if direction == 3 { step } else { 0.0 };
+                    let rotation = So3::exp(&Vec3::from_rows([[0.0], [0.0], [yaw]])).unwrap();
+                    let world_transform = Se3 {
+                        rot: rotation,
+                        trans: translation,
+                    };
+                    let pose = world_transform.compose(&origin.pose).unwrap();
+                    let velocity = rotation.act(&origin.velocity).unwrap().into_rows();
+                    let relative = origin.pose.inverse().unwrap().compose(&pose).unwrap();
+                    let mut increment = [0.0; 15];
+                    increment[..6]
+                        .copy_from_slice(&relative.log().unwrap().into_rows().map(|[x]| x));
+                    for (i, [value]) in velocity.into_iter().enumerate() {
+                        increment[6 + i] = value - origin.velocity.into_rows()[i][0];
+                    }
+                    let mut perturbed = window.clone();
+                    perturbed.apply_increment(frame, &increment).unwrap();
+                    let change = prior.cost(&perturbed).unwrap() - baseline;
+                    let ratio = change / (step * step * roll_cost_per_step_squared);
+                    assert!(
+                        if observe_gauge { ratio > 1e-8 } else { ratio.abs() < 1e-8 },
+                        "cycle {cycle}, direction {direction}, step {step}, gauge observed {observe_gauge}: cost change {change:e}, ratio {ratio:e}"
+                    );
+                }
+            }
+        });
+    }
+}
