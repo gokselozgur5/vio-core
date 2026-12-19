@@ -43,4 +43,36 @@ where
     pub fn right_jacobian(rotation: &Vec3<T>) -> Result<Matrix<T, 3, 3>, VioError> {
         Ok(Self::left_jacobian(rotation)?.transpose())
     }
+
+    /// Maps a left tangent back to an additive change in the rotation vector.
+    ///
+    /// Returns `NonFiniteInput` for non-finite vectors or norm overflow.
+    /// Returns `SingularMatrix` when the transverse gain is at most one
+    /// machine epsilon, including at nonzero multiples of a full turn.
+    pub fn left_jacobian_inverse(rotation: &Vec3<T>) -> Result<Matrix<T, 3, 3>, VioError> {
+        let (angle, axis) = Self::angle_axis(rotation)?;
+        let scalar = <T as From<f32>>::from;
+        let half = angle * scalar(0.5);
+        if angle < scalar(0.125) {
+            let q = angle * angle;
+            let b = T::ONE / scalar(12.0) + q * (T::ONE / scalar(720.0) + q / scalar(30240.0));
+            let vector = rotation.into_rows().map(|[component]| component);
+            return Ok(Self::skew_polynomial(vector, -scalar(0.5), b));
+        }
+
+        // The half-angle cotangent stays finite across odd multiples of pi.
+        let (sin_half, cos_half) = half.sin_cos();
+        if sin_half.abs() <= T::EPSILON * half {
+            return Err(VioError::SingularMatrix);
+        }
+        let b = T::ONE - cos_half * (half / sin_half);
+        Ok(Self::skew_polynomial(axis, -half, b))
+    }
+
+    /// Maps a right tangent back to an additive change in the rotation vector.
+    ///
+    /// Returns the same errors as [`Self::left_jacobian_inverse`].
+    pub fn right_jacobian_inverse(rotation: &Vec3<T>) -> Result<Matrix<T, 3, 3>, VioError> {
+        Ok(Self::left_jacobian_inverse(rotation)?.transpose())
+    }
 }
