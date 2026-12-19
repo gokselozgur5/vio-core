@@ -10,5 +10,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "vio-imu"
+version = "0.1.0"
+dependencies = [
+ "vio-math",
+]
+
+[[package]]
 name = "vio-math"
 version = "0.1.0"
