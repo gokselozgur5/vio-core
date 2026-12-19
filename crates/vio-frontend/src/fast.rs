@@ -45,3 +45,53 @@ pub fn corner_score(image: GrayImage<'_>, x: usize, y: usize) -> u8 {
     }
     score
 }
+
+/// A retained FAST corner in visible-image coordinates.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FastCorner {
+    pub x: usize,
+    pub y: usize,
+    pub score: u8,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FastError {
+    OutputTooShort,
+}
+
+/// Writes FAST-9 corners in ascending (y, x) order and returns their count.
+///
+/// A score must strictly exceed the threshold. Any of the eight neighboring
+/// centers suppresses a corner if it has a higher score, or an equal score and
+/// an earlier (y, x) coordinate. Only centers with a complete ring are eligible.
+///
+/// When capacity runs out, returns an error and leaves the written prefix in
+/// place. On success, unused output entries are untouched.
+pub fn detect_corners(
+    image: GrayImage<'_>,
+    threshold: u8,
+    output: &mut [FastCorner],
+) -> Result<usize, FastError> {
+    let (width, height) = image.size();
+    let mut count = 0;
+    for y in 3..height.saturating_sub(3) {
+        for x in 3..width.saturating_sub(3) {
+            let score = corner_score(image, x, y);
+            if score <= threshold {
+                continue;
+            }
+            let suppressed = (y - 1..=y + 1).any(|ny| {
+                (x - 1..=x + 1).any(|nx| {
+                    let neighbor = corner_score(image, nx, ny);
+                    neighbor > score || (neighbor == score && (ny, nx) < (y, x))
+                })
+            });
+            if !suppressed {
+                *output.get_mut(count).ok_or(FastError::OutputTooShort)? =
+                    FastCorner { x, y, score };
+                count += 1;
+            }
+        }
+    }
+    Ok(count)
+}
