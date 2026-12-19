@@ -42,3 +42,4 @@ pub use initialization::{StationaryError, StationaryThresholds};
 mod gravity;
 
 mod stationary;
+pub use stationary::{initialize_stationary, StationaryEstimate};
