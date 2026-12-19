@@ -1,3 +1,6 @@
+use crate::{DynamicError, DynamicEstimate};
+use vio_math::Vec3;
+
 /// Fits inertial acceleration = scale * visual acceleration - gravity.
 #[derive(Default)]
 pub(crate) struct ScaleFit {
@@ -19,5 +22,35 @@ impl ScaleFit {
             self.variance += dx * (visual - self.visual_mean[axis]);
             self.covariance += dx * (inertial - self.inertial_mean[axis]);
         }
+    }
+
+    pub(crate) fn solve(self) -> Result<DynamicEstimate, DynamicError> {
+        let mean_energy: f64 = self.visual_mean.iter().map(|x| x * x).sum();
+        let variance = self.variance / self.count;
+        if ![variance, mean_energy, self.covariance]
+            .into_iter()
+            .chain(self.inertial_mean)
+            .all(f64::is_finite)
+        {
+            return Err(DynamicError::NonFiniteMeasurement);
+        }
+        // Centering removes the three gravity columns. The remaining scale
+        // column must retain at least one millionth of its RMS magnitude.
+        if variance <= 1e-12 * mean_energy {
+            return Err(DynamicError::Unobservable);
+        }
+        let scale = self.covariance / self.variance;
+        let gravity =
+            core::array::from_fn(|i| [scale * self.visual_mean[i] - self.inertial_mean[i]]);
+        if !scale.is_finite() || !gravity.iter().all(|[x]| x.is_finite()) {
+            return Err(DynamicError::NonFiniteMeasurement);
+        }
+        if scale <= 0.0 {
+            return Err(DynamicError::NonPositiveScale);
+        }
+        Ok(DynamicEstimate {
+            scale,
+            gravity: Vec3::from_rows(gravity),
+        })
     }
 }
