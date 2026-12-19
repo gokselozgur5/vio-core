@@ -88,3 +88,48 @@ fn either_live_endpoint_changes_only_the_residual() {
     assert_eq!(late_factor.initial_linearization(), initial);
     assert_eq!(late_factor.linearize(&window), factor.linearize(&window));
 }
+
+#[test]
+fn frozen_jacobians_match_first_estimate_central_differences() {
+    let (window, frames) = fixture();
+    let camera = camera();
+    let ray = [0.1, -0.2];
+    let depth = 0.25;
+    let observed = [350.0, 180.0];
+    let landmark = InverseDepthLandmark::new(ray, depth).unwrap();
+    let factor = FrozenReprojection::new(&window, frames, camera, landmark, observed).unwrap();
+    let sample = factor.initial_linearization();
+    let states = frames.map(|frame| *window.get(frame).unwrap());
+    let step = 1e-7;
+    for (endpoint, jacobian) in [sample.host, sample.target].into_iter().enumerate() {
+        for column in 0..6 {
+            let residual = |signed_step| {
+                let mut states = states;
+                let mut delta = [0.0; 15];
+                delta[column] = signed_step;
+                states[endpoint].apply_increment(&delta).unwrap();
+                landmark
+                    .residual(&camera, &states[0].pose, &states[1].pose, observed)
+                    .unwrap()
+            };
+            let plus = residual(step);
+            let minus = residual(-step);
+            for (row, derivatives) in jacobian.into_rows().into_iter().enumerate() {
+                let finite_difference = (plus[row] - minus[row]) / (2.0 * step);
+                assert!((derivatives[column] - finite_difference).abs() < 1e-6);
+            }
+        }
+    }
+
+    let residual_at_depth = |depth| {
+        InverseDepthLandmark::new(ray, depth)
+            .unwrap()
+            .residual(&camera, &states[0].pose, &states[1].pose, observed)
+            .unwrap()
+    };
+    let plus = residual_at_depth(depth + step);
+    let minus = residual_at_depth(depth - step);
+    for (row, [derivative]) in sample.inverse_depth.into_rows().into_iter().enumerate() {
+        assert!((derivative - (plus[row] - minus[row]) / (2.0 * step)).abs() < 1e-6);
+    }
+}
