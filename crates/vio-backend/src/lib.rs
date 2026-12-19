@@ -17,3 +17,6 @@ pub use loss::RobustLoss;
 
 mod robust;
 pub use robust::robustify;
+
+mod normal;
+pub use normal::NormalEquations;
