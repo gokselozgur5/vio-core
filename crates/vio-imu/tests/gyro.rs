@@ -87,3 +87,45 @@ fn gyro_bias_columns_match_noncommuting_reintegrations() {
         }
     }
 }
+
+#[test]
+fn split_windows_and_rejected_updates_preserve_bias_derivatives() {
+    let samples = [
+        sample(0, [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+        sample(100_000_000, [0.0, 2.0, 0.0], [0.0, 0.0, 4.0]),
+        sample(300_000_000, [0.0, 0.0, 1.0], [2.0, 3.0, 4.0]),
+    ];
+    let derivatives = |motion: &MotionIntegrator<f64>| {
+        [
+            motion.rotation_gyro_bias_jacobian(),
+            motion.velocity_gyro_bias_jacobian(),
+            motion.position_gyro_bias_jacobian(),
+        ]
+    };
+    let mut whole = MotionIntegrator::new(vector([0.0; 3]), vector([0.0; 3])).unwrap();
+    let mut split = whole.clone();
+    whole.integrate(&samples).unwrap();
+    split.integrate(&samples[..2]).unwrap();
+    split.integrate(&samples[1..]).unwrap();
+    let expected = derivatives(&whole);
+    assert_eq!(derivatives(&split), expected);
+
+    let start = samples[2];
+    let invalid = sample(400_000_000, [0.0; 3], [f64::NAN; 3]);
+    let end = sample(600_000_000, [0.0; 3], [0.0; 3]);
+    assert_eq!(
+        split.integrate(&[start, invalid, end]),
+        Err(vio_math::VioError::NonFiniteInput)
+    );
+    assert_eq!(derivatives(&split), expected);
+    assert_eq!(split.delta(), whole.delta());
+
+    split.integrate(&[start, end]).unwrap();
+    whole.integrate(&[start, end]).unwrap();
+    assert_eq!(derivatives(&split), derivatives(&whole));
+    split.reset();
+    assert_eq!(
+        derivatives(&split).map(|matrix| matrix.into_rows()),
+        [[[0.0; 3]; 3]; 3]
+    );
+}
