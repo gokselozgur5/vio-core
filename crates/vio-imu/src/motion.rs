@@ -111,8 +111,25 @@ where
         let rate = subtract_bias(sample.angular_velocity, self.gyro_bias);
         check_angular_rate(rate.map(|[value]| [value.into()]))?;
         let angle = Vec3::from_rows(rate.map(|[value]| [value * dt]));
-        let acceleration = checked_vector(subtract_bias(sample.acceleration, self.accel_bias))?;
-        let acceleration = delta.rotation.act(&acceleration)?.into_rows();
+        let acceleration = subtract_bias(sample.acceleration, self.accel_bias);
+        let norm_squared: f64 = acceleration
+            .iter()
+            .map(|&[value]| {
+                let value: f64 = value.into();
+                value * value
+            })
+            .sum();
+        if !norm_squared.is_finite() {
+            return Err(VioError::NonFiniteInput);
+        }
+        const MAX_ACCELERATION: f64 = 160.0;
+        if norm_squared > MAX_ACCELERATION * MAX_ACCELERATION {
+            return Err(VioError::InvalidImuSample);
+        }
+        let acceleration = delta
+            .rotation
+            .act(&Vec3::from_rows(acceleration))?
+            .into_rows();
 
         let velocity = delta.velocity.into_rows();
         let position = delta.position.into_rows();
@@ -143,9 +160,10 @@ macro_rules! impl_integrate {
             /// Initial velocity and gravity are applied separately by the caller.
             ///
             /// Returns `InvalidImuSample` for fewer than two samples or a corrected
-            /// angular rate above 35 rad/s, `NonMonotonicTimestamp` for unordered
-            /// pairs, and `InvalidParameter` for a mismatched boundary or interval
-            /// overflow. Non-finite measurements or arithmetic return
+            /// angular rate norm above 35 rad/s or acceleration norm above 160 m/s²,
+            /// `NonMonotonicTimestamp` for unordered pairs, and `InvalidParameter`
+            /// for a mismatched boundary or interval overflow. Non-finite
+            /// measurements or arithmetic return
             /// `NonFiniteInput`. Errors leave the accumulator unchanged.
             pub fn integrate(&mut self, samples: &[MotionSample<$scalar>]) -> Result<(), VioError> {
                 if samples.len() < 2 {
