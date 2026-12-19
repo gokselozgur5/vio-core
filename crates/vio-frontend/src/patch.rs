@@ -5,6 +5,9 @@ use crate::pyramid::GrayImage;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PatchError {
     NonFiniteOrigin,
+    InvalidDimensions,
+    SizeOverflow,
+    OutputTooShort,
     IncompleteSupport,
 }
 
@@ -45,4 +48,42 @@ fn interpolate(image: GrayImage<'_>, (x, y): (usize, usize), (u, v): (f64, f64))
         dx: (1.0 - v) * (b - a) + v * (d - c),
         dy: (1.0 - u) * (c - a) + u * (d - b),
     }
+}
+
+/// Samples a rectangular patch into row-major caller-provided storage.
+///
+/// The origin is the first sample's pixel-center coordinate. Adjacent samples
+/// are one pixel apart and share the origin's fractional offsets. The same
+/// cell and derivative convention as [`sample_bilinear`] applies throughout.
+/// Errors leave the entire output untouched. Extra output entries are untouched.
+pub fn sample_patch(
+    image: GrayImage<'_>,
+    (x, y): (f64, f64),
+    (width, height): (usize, usize),
+    output: &mut [PatchSample],
+) -> Result<(), PatchError> {
+    if !x.is_finite() || !y.is_finite() {
+        return Err(PatchError::NonFiniteOrigin);
+    }
+    if width == 0 || height == 0 {
+        return Err(PatchError::InvalidDimensions);
+    }
+    let len = width.checked_mul(height).ok_or(PatchError::SizeOverflow)?;
+    let (ix, iy) = (x as usize, y as usize);
+    let (image_width, image_height) = image.size();
+    if x < 0.0
+        || y < 0.0
+        || width >= image_width.saturating_sub(ix)
+        || height >= image_height.saturating_sub(iy)
+    {
+        return Err(PatchError::IncompleteSupport);
+    }
+    let output = output.get_mut(..len).ok_or(PatchError::OutputTooShort)?;
+    let fraction = (x - ix as f64, y - iy as f64);
+    for (dy, row) in output.chunks_exact_mut(width).enumerate() {
+        for (dx, sample) in row.iter_mut().enumerate() {
+            *sample = interpolate(image, (ix + dx, iy + dy), fraction);
+        }
+    }
+    Ok(())
 }
