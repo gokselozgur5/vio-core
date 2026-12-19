@@ -4,8 +4,10 @@ use crate::{VioEstimator, VioStatus};
 
 fn guard(call: impl FnOnce() -> VioStatus) -> VioStatus {
     catch_unwind(AssertUnwindSafe(call)).unwrap_or_else(|payload| {
-        // Dropping a custom panic payload could itself panic.
-        std::mem::forget(payload);
+        if let Err(drop_panic) = catch_unwind(AssertUnwindSafe(|| drop(payload))) {
+            // A second payload may also panic on drop. Keep it from unwinding across C.
+            std::mem::forget(drop_panic);
+        }
         VioStatus::Panic
     })
 }
