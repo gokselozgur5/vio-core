@@ -47,3 +47,40 @@ fn rotation_jacobian_at_identity() -> Result<(), VioError> {
     );
     Ok(())
 }
+
+fn cross([a, b, c]: [f64; 3], [x, y, z]: [f64; 3]) -> [f64; 3] {
+    [b * z - c * y, c * x - a * z, a * y - b * x]
+}
+
+fn quaternion(vector: [f64; 3]) -> (f64, [f64; 3]) {
+    let half = vector.iter().map(|x| x * x).sum::<f64>().sqrt() / 2.0;
+    let (sin, cos) = half.sin_cos();
+    let scale = if half == 0.0 { 0.5 } else { sin / (2.0 * half) };
+    (cos, vector.map(|x| x * scale))
+}
+
+fn rotation_difference(phi: [f64; 3], right: bool) -> [[f64; 3]; 3] {
+    let (w, v) = quaternion(phi);
+    difference(phi, 1e-7, |perturbed| {
+        let (s, u) = quaternion(perturbed);
+        let cross = cross(v, u);
+        let sign = if right { -1.0 } else { 1.0 };
+        // Twice the vector part of the relative quaternion is a local tangent
+        // coordinate to first order, including when the base angle is pi.
+        std::array::from_fn(|i| 2.0 * (w * u[i] - s * v[i] + sign * cross[i]))
+    })
+}
+
+#[test]
+fn rotation_comparison_rejects_swapped_convention() -> Result<(), VioError> {
+    let angle = std::f64::consts::PI - 1e-9;
+    let phi = [angle / 3.0, 2.0 * angle / 3.0, 2.0 * angle / 3.0];
+    let analytic = So3::right_jacobian(&point(phi))?.into_rows();
+    let correct = row_error(analytic, rotation_difference(phi, true));
+    let swapped = row_error(analytic, rotation_difference(phi, false));
+    assert!(
+        correct < TOLERANCE && swapped.is_finite() && swapped >= TOLERANCE,
+        "rotation {phi:?}: right max row error {correct:e}, swapped max row error {swapped:e}"
+    );
+    Ok(())
+}
