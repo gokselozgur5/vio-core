@@ -10,4 +10,5 @@ pub mod klt;
 pub mod patch;
 mod polynomial;
 pub mod pyramid;
+pub mod sampling;
 pub mod twopoint;
