@@ -2,7 +2,7 @@ use core::ops::{Add, Div, Mul, Sub};
 
 use vio_math::{Matrix, Scalar, Vec3, VioError};
 
-use crate::{Pinhole, ProjectionJacobian};
+use crate::{BearingJacobian, Pinhole, ProjectionJacobian};
 
 /// Brown-Conrady distortion of normalized camera coordinates.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -146,6 +146,18 @@ where
         let [x, y, z] = [x / scale, y / scale, T::ONE / scale];
         let norm = (x * x + y * y + z * z).sqrt();
         Ok(Vec3::from_rows([[x / norm], [y / norm], [z / norm]]))
+    }
+
+    /// Returns the unit bearing and its pixel and calibration derivatives.
+    /// On axis the pixel derivative has transverse entries `1/fx` and `1/fy`.
+    /// The derivative describes the local inverse branch selected by Newton iteration.
+    pub fn unproject_with_jacobians(
+        &self,
+        camera: &Pinhole<T>,
+        pixel: &[T; 2],
+    ) -> Result<BearingJacobian<T>, VioError> {
+        let bearing = self.unproject(camera, pixel)?;
+        BearingJacobian::from_projection(bearing, self.project_with_intrinsics(camera, &bearing)?)
     }
 
     /// Recovers normalized coordinates using at most 20 Newton updates.
