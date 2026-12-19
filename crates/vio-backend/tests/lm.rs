@@ -1,0 +1,49 @@
+use vio_backend::{KeyframeWindow, LmOptions, LmStop, NavigationState, NormalEquations};
+use vio_math::{Se3, Vec3};
+
+fn state() -> NavigationState {
+    NavigationState {
+        pose: Se3::identity(),
+        velocity: Vec3::zeros(),
+        gyro_bias: Vec3::zeros(),
+        accel_bias: Vec3::zeros(),
+    }
+}
+
+#[test]
+fn uphill_trials_preserve_both_frames_and_stop_at_the_bound() {
+    let mut window = KeyframeWindow::<2>::new();
+    let frames = [(); 2].map(|()| window.insert(state()).unwrap());
+    let before = frames.map(|frame| *window.get(frame).unwrap());
+    let mut trials = Vec::new();
+    let stop = window
+        .optimize_lm(
+            &frames,
+            LmOptions {
+                max_trials: 3,
+                ..LmOptions::default()
+            },
+            |window| {
+                let mut equations = NormalEquations::<30>::default();
+                for (i, frame) in frames.into_iter().enumerate() {
+                    let velocity = window.get(frame).unwrap().velocity.into_rows()[0][0];
+                    // Reverse the derivative to propose uphill steps.
+                    equations.cost += 0.5 * (1.0 + velocity) * (1.0 + velocity);
+                    let column = 15 * i + 6;
+                    equations.gradient[column] = -(1.0 + velocity);
+                    equations.hessian[column][column] = 1.0;
+                }
+                Ok(equations)
+            },
+            |trial| trials.push(trial),
+        )
+        .unwrap();
+
+    assert_eq!(stop, LmStop::TrialLimit);
+    assert_eq!(trials.len(), 3);
+    for trial in trials {
+        assert!(trial.gain_ratio.unwrap() < 0.0 && !trial.accepted);
+        assert_eq!(trial.next_damping, 10.0 * trial.damping);
+    }
+    assert_eq!(frames.map(|frame| *window.get(frame).unwrap()), before);
+}
