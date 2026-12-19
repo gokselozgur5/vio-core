@@ -1,6 +1,8 @@
 use core::ops::{Add, Div, Mul, Sub};
 
-use vio_math::{Matrix, Scalar, VioError};
+use vio_math::{Matrix, Scalar, Vec3, VioError};
+
+use crate::Pinhole;
 
 /// Brown-Conrady distortion of normalized camera coordinates.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -75,6 +77,35 @@ impl<T> RadTan<T>
 where
     T: Scalar + Add<Output = T> + Sub<Output = T> + Mul<Output = T> + Div<Output = T>,
 {
+    /// Projects through this distortion and the supplied pinhole calibration.
+    pub fn project(&self, camera: &Pinhole<T>, point: &Vec3<T>) -> Result<[T; 2], VioError> {
+        let [x, y] = Self::normalized_point(point)?;
+        let [xd, yd] = self.distort([x, y])?;
+        camera.project(&Vec3::from_rows([[xd], [yd], [T::ONE]]))
+    }
+
+    fn normalized_point(point: &Vec3<T>) -> Result<[T; 2], VioError> {
+        let [[x], [y], [z]] = point.into_rows();
+        if ![x, y, z].into_iter().all(Scalar::is_finite) {
+            return Err(VioError::NonFiniteInput);
+        }
+        if z <= T::ZERO {
+            return Err(VioError::InvalidProjection);
+        }
+        Ok([x / z, y / z])
+    }
+
+    /// Recovers a unit camera-frame bearing on the local inverse branch.
+    pub fn unproject(&self, camera: &Pinhole<T>, pixel: &[T; 2]) -> Result<Vec3<T>, VioError> {
+        let [[xd], [yd], [_]] = camera.unproject(pixel)?.into_rows();
+        let [x, y] = self.undistort([xd, yd])?;
+        let scale = if x.abs() > y.abs() { x.abs() } else { y.abs() };
+        let scale = if scale > T::ONE { scale } else { T::ONE };
+        let [x, y, z] = [x / scale, y / scale, T::ONE / scale];
+        let norm = (x * x + y * y + z * z).sqrt();
+        Ok(Vec3::from_rows([[x / norm], [y / norm], [z / norm]]))
+    }
+
     /// Recovers normalized coordinates using at most 20 Newton updates.
     /// The solve starts at the distorted coordinates and finds a local root.
     /// Returns `SingularMatrix` for an ill-conditioned Jacobian and
