@@ -33,3 +33,5 @@ mod whitening;
 
 mod inertial;
 pub use inertial::InertialFactor;
+
+mod imu;
