@@ -198,3 +198,53 @@ fn seeded_pose_adjoint() {
         }
     }
 }
+
+const ANGULAR: [f64; 8] = [320.0, 290.0, 280.0, 240.0, 0.02, -0.003, 0.0004, -0.00002];
+
+fn angular_radius(theta: f64, [a, b, c, d]: [f64; 4]) -> f64 {
+    theta + a * theta.powi(3) + b * theta.powi(5) + c * theta.powi(7) + d * theta.powi(9)
+}
+
+fn angular_project([x, y, z]: [f64; 3], [fx, fy, cx, cy, a, b, c, d]: [f64; 8]) -> [f64; 2] {
+    let radius = x.hypot(y);
+    if radius == 0.0 {
+        return [cx, cy];
+    }
+    let distorted = angular_radius(radius.atan2(z), [a, b, c, d]);
+    [
+        cx + fx * x / radius * distorted,
+        cy + fy * y / radius * distorted,
+    ]
+}
+
+fn camera_points(seed: u64) -> [[f64; 3]; 3] {
+    let mut state = seed;
+    let x = 0.3 + 0.4 * sample(&mut state);
+    let y = -0.2 - 0.4 * sample(&mut state);
+    let z = 1.0 + sample(&mut state);
+    [[0.0, 0.0, z], [x, y, z], [x, y, z / 2.0]]
+}
+
+#[test]
+fn seeded_angular_projection_jacobians() {
+    let [fx, fy, cx, cy, a, b, c, d] = ANGULAR;
+    let model = vio_camera::KannalaBrandt::new([fx, fy, cx, cy], [a, b, c, d], 2.2).unwrap();
+    for seed in SEEDS {
+        let [axis, front, [x, y, z]] = camera_points(seed);
+        for xyz in [axis, front, [x, y, -0.2 * z]] {
+            let result = model
+                .project_with_intrinsics(&point(xyz))
+                .unwrap_or_else(|error| {
+                    panic!("seed {seed:#018x}, angular point {xyz:?}: {error:?}")
+                });
+            let spatial = difference(xyz, 1e-5, |p| angular_project(p, ANGULAR));
+            let intrinsics = difference(ANGULAR, 1e-5, |k| angular_project(xyz, k));
+            let spatial = row_error(result.point.into_rows(), spatial);
+            let intrinsics = row_error(result.intrinsics.into_rows(), intrinsics);
+            assert!(
+                spatial < TOLERANCE && intrinsics < TOLERANCE,
+                "seed {seed:#018x}, angular point {xyz:?}: point max row error {spatial:e}, intrinsics max row error {intrinsics:e}"
+            );
+        }
+    }
+}
