@@ -1,0 +1,49 @@
+#![forbid(unsafe_code)]
+#![cfg(all(not(miri), any(target_os = "linux", target_os = "macos")))]
+
+use std::{env, fs, path::PathBuf, process::Command};
+
+struct Scratch(PathBuf);
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
+fn c11_sensor_views() {
+    let directory = env::temp_dir().join(format!("vio-ffi-buffers-{}", std::process::id()));
+    fs::create_dir(&directory).unwrap();
+    let scratch = Scratch(directory);
+    let source = scratch.0.join("caller.c");
+    let executable = scratch.0.join("caller");
+    fs::write(&source, CALLER).unwrap();
+
+    let test_binary = env::current_exe().unwrap();
+    let library_dir = test_binary.parent().unwrap();
+    let library = library_dir.join(format!("libvio_ffi{}", env::consts::DLL_SUFFIX));
+    let status = Command::new("cc")
+        .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/src"))
+        .args(["-std=c11", "-I", "."])
+        .arg(source)
+        .arg(library)
+        .args(["-Xlinker", "-rpath", "-Xlinker"])
+        .arg(library_dir)
+        .arg("-o")
+        .arg(&executable)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    assert!(Command::new(executable).status().unwrap().success());
+}
+
+const CALLER: &str = r#"
+#include "vio.h"
+int main(void) {
+    const uint8_t pixels[] = {10, 20, 0, 30, 40};
+    const VioGrayImageView view = {pixels, sizeof pixels, 2, 2, 3};
+    uint8_t pixel = 0;
+    return vio_gray_image_read(&view, 1, 1, &pixel) == VIO_OK && pixel == 40 ? 0 : 1;
+}
+"#;
