@@ -14,3 +14,6 @@ mod update;
 
 mod loss;
 pub use loss::RobustLoss;
+
+mod robust;
+pub use robust::robustify;
