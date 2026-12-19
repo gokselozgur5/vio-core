@@ -1,4 +1,4 @@
-use vio_math::{Cholesky, Matrix};
+use vio_math::{Cholesky, Matrix, VioError};
 
 macro_rules! acceptance {
     ($name:ident, $scalar:ty, $tolerance:expr) => {
@@ -33,6 +33,20 @@ macro_rules! acceptance {
                         assert!((actual - want).abs() < $tolerance);
                     }
                 }
+            }
+
+            #[test]
+            fn positive_damping_resolves_a_zero_pivot() {
+                let matrix = Matrix::<$scalar, 2, 2>::from_rows([[1.0, 1.0], [1.0, 1.0]]);
+                assert_eq!(
+                    Cholesky::factor(&matrix, 0.0),
+                    Err(VioError::SingularMatrix)
+                );
+                let factor = Cholesky::factor(&matrix, 1.0).unwrap();
+                let solution = factor.solve(&Matrix::from_rows([[3.0], [0.0]])).unwrap();
+                let [[x], [y]] = solution.into_rows();
+                assert!((x - 2.0).abs() < $tolerance);
+                assert!((y + 1.0).abs() < $tolerance);
             }
         }
     };
