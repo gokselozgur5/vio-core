@@ -2,9 +2,11 @@
 
 mod events;
 mod input;
+mod output;
 
 mod replay;
 
 pub use events::{validate_timeline, Frame, ReplayError};
 pub use input::{parse_frame, parse_imu, FrameRecord, RecordError};
+pub use output::write_poses;
 pub use replay::{replay, TimedPose};
