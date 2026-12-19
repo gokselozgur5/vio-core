@@ -1,6 +1,6 @@
 use vio_backend::InverseDepthLandmark;
 use vio_camera::Pinhole;
-use vio_math::{Matrix, Se3, Vec3};
+use vio_math::{Matrix, Se3, Vec3, VioError};
 
 const RAY: [f64; 2] = [0.18, -0.12];
 
@@ -74,5 +74,40 @@ fn right_tangent_and_depth_jacobians_match_central_differences() {
             let depth_fd = (depth_plus[row] - depth_minus[row]) / (2.0 * step);
             assert!((derivative - depth_fd).abs() < 1e-6);
         }
+    }
+}
+
+#[test]
+fn rejects_nonpositive_depth_and_nonfinite_landmark_inputs() {
+    for depth in [0.0, -1.0] {
+        assert_eq!(
+            InverseDepthLandmark::new(RAY, depth),
+            Err(VioError::InvalidParameter)
+        );
+    }
+    assert_eq!(
+        InverseDepthLandmark::new(RAY, f64::INFINITY),
+        Err(VioError::NonFiniteInput)
+    );
+    assert_eq!(
+        InverseDepthLandmark::new([f64::NAN, 0.0], 1.0),
+        Err(VioError::NonFiniteInput)
+    );
+}
+
+#[test]
+fn rejects_points_on_or_behind_the_target_camera_plane() {
+    let landmark = InverseDepthLandmark::new(RAY, 1.0).unwrap();
+    let host = Se3::identity();
+    for target_z in [1.0, 2.0] {
+        let target = pose([0.0, 0.0, target_z, 0.0, 0.0, 0.0]);
+        assert_eq!(
+            landmark.residual(&camera(), &host, &target, [0.0; 2]),
+            Err(VioError::InvalidProjection)
+        );
+        assert_eq!(
+            landmark.linearize(&camera(), &host, &target, [0.0; 2]),
+            Err(VioError::InvalidProjection)
+        );
     }
 }
