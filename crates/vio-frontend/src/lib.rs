@@ -6,3 +6,4 @@ pub mod grid;
 pub mod klt;
 pub mod patch;
 pub mod pyramid;
+pub mod twopoint;
