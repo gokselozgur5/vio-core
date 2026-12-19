@@ -1,0 +1,9 @@
+[package]
+name = "vio-cli"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+vio-frontend = { path = "../vio-frontend" }
+vio-imu = { path = "../vio-imu" }
+vio-math = { path = "../vio-math" }
