@@ -151,3 +151,20 @@ fn rejects_singular_motion_and_bias_covariances() {
         VioError::SingularMatrix
     );
 }
+
+#[test]
+fn rejects_nonfinite_terminal_measurement() {
+    let mut samples = samples();
+    samples[2].acceleration = vector(f64::NAN, 0.0, 0.0);
+    assert_eq!(
+        InertialFactor::<f64>::from_samples(
+            &samples,
+            Vec3::zeros(),
+            Vec3::zeros(),
+            ImuNoise::<f64>::diagonal([1.0; 6]).unwrap(),
+            Matrix::identity(),
+        )
+        .unwrap_err(),
+        VioError::NonFiniteInput
+    );
+}
