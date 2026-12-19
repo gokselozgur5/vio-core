@@ -48,3 +48,42 @@ fn exact_two_keyframe_motion() {
         .unwrap();
     assert!(residual.iter().all(|x| x.abs() < 1e-10), "{residual:?}");
 }
+
+#[test]
+fn right_updates_match_independent_whitening_on_the_spin_axis() {
+    let [start, end] = states();
+    let factor = factor();
+    let evaluate = |start: &NavigationState, end: &NavigationState| {
+        factor
+            .residual(start, end, SPAN, vector(0.0, 0.0, -10.0))
+            .unwrap()
+    };
+    let h = 0.001;
+    // Axial velocity and position have covariance [[1/2, 1/4], [1/4, 5/32]].
+    let cases = [
+        (2, [(8, h / 0.03125_f64.sqrt()), (0, 0.0)]),
+        (5, [(2, h * 2.0_f64.sqrt()), (0, 0.0)]),
+        (
+            8,
+            [(5, h * 2.0_f64.sqrt()), (8, -0.5 * h / 0.03125_f64.sqrt())],
+        ),
+        (11, [(11, h), (0, 0.0)]),
+        (14, [(14, h), (0, 0.0)]),
+    ];
+    for (axis, entries) in cases {
+        let mut update = [0.0; 15];
+        update[axis] = h;
+        let mut changed = end;
+        changed.apply_increment(&update).unwrap();
+        let mut expected = [0.0; 15];
+        for (i, value) in entries {
+            expected[i] = value;
+        }
+        for (actual, expected) in evaluate(&start, &changed).into_iter().zip(expected) {
+            assert!(
+                (actual - expected).abs() < 1e-10,
+                "axis {axis}: {actual} vs {expected}"
+            );
+        }
+    }
+}
