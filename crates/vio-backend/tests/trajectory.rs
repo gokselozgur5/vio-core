@@ -396,12 +396,13 @@ fn visual_inertial_window_updates_from_rest() -> Result<(), LmError> {
 }
 
 fn position_error(state: NavigationState, reference: NavigationState) -> f64 {
-    state
-        .pose
-        .trans
-        .into_rows()
+    distance(state.pose.trans, reference.pose.trans)
+}
+
+fn distance(a: Vec3<f64>, b: Vec3<f64>) -> f64 {
+    a.into_rows()
         .into_iter()
-        .zip(reference.pose.trans.into_rows())
+        .zip(b.into_rows())
         .map(|([a], [b])| (a - b).powi(2))
         .sum::<f64>()
         .sqrt()
@@ -436,6 +437,22 @@ fn replay(
         assert!(
             after < 1e-7 && after < before * 1e-5,
             "{mode}, frame {frame}, position error {before:e} -> {after:e}"
+        );
+        let velocity_before = distance(initial.velocity, reference[frame].velocity);
+        let velocity_after = distance(final_state.velocity, reference[frame].velocity);
+        let attitude_before = distance(initial.pose.rot.log(), Vec3::zeros());
+        let attitude_after = distance(final_state.pose.rot.log(), Vec3::zeros());
+        println!(
+            "{mode}, frame {frame}, velocity error {velocity_before:e} -> {velocity_after:e} m/s, \
+             attitude error {attitude_before:e} -> {attitude_after:e} rad"
+        );
+        assert!(
+            velocity_after < 1e-7,
+            "{mode}, frame {frame}, velocity error {velocity_after:e}"
+        );
+        assert!(
+            attitude_after < 1e-7 && attitude_after < attitude_before * 1e-5,
+            "{mode}, frame {frame}, attitude error {attitude_before:e} -> {attitude_after:e}"
         );
         states[frame] = final_state;
     }
