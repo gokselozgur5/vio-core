@@ -1,4 +1,5 @@
 use vio_frontend::klt::{track, KltError};
+use vio_frontend::patch::PatchError;
 use vio_frontend::pyramid::{build_pyramid, pyramid_len, GrayImage};
 
 const SIDE: usize = 67;
@@ -70,6 +71,44 @@ fn rejects_an_oversized_update_and_a_stationary_photometric_mismatch() {
         assert_eq!(
             track(&[reference], &[target], center, center),
             Err(KltError::Diverged)
+        );
+    }
+}
+
+#[test]
+fn rejects_windows_without_complete_bilinear_support() {
+    let pixels = rasterize(texture);
+    let pyramid = [GrayImage::new(&pixels, SIZE, SIDE).unwrap()];
+    let center = (33.5, 33.5);
+    for border in [(3.99, center.1), (center.0, (SIDE - 5) as f64)] {
+        for (reference, target) in [(border, center), (center, border)] {
+            assert_eq!(
+                track(&pyramid, &pyramid, reference, target),
+                Err(KltError::Sampling(PatchError::IncompleteSupport))
+            );
+        }
+    }
+}
+
+#[test]
+fn rejects_non_finite_positions_and_invalid_octave_geometry() {
+    let pixels = rasterize(texture);
+    let image = GrayImage::new(&pixels, SIZE, SIDE).unwrap();
+    let center = (33.5, 33.5);
+    for (reference, target) in [((f64::NAN, 0.0), center), (center, (0.0, f64::INFINITY))] {
+        assert_eq!(
+            track(&[image], &[image], reference, target),
+            Err(KltError::Sampling(PatchError::NonFiniteOrigin))
+        );
+    }
+    for (reference, target) in [
+        (&[][..], &[][..]),
+        (&[image][..], &[][..]),
+        (&[image, image][..], &[image, image][..]),
+    ] {
+        assert_eq!(
+            track(reference, target, center, center),
+            Err(KltError::InvalidPyramid)
         );
     }
 }
