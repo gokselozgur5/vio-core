@@ -1,3 +1,4 @@
+use vio_math::checked_sqrt;
 use vio_math::VioError::{self, NonFiniteInput};
 
 /// One independent inverse-depth block of the normal equations (H delta = -g).
@@ -35,11 +36,12 @@ impl<const N: usize> DepthNormalBlock<N> {
         if self.diagonal == 0.0 {
             return Ok(0.0);
         }
-        let mut numerator = self.gradient;
+        let scale = checked_sqrt(self.diagonal)?;
+        let mut numerator = self.gradient / scale;
         for (coupling, delta) in self.coupling.iter().zip(pose_delta) {
-            numerator += coupling * delta;
+            numerator += (coupling / scale) * delta;
         }
-        let increment = -numerator / self.diagonal;
+        let increment = -numerator / scale;
         increment
             .is_finite()
             .then_some(increment)
