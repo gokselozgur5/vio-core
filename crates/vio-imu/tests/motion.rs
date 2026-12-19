@@ -59,3 +59,37 @@ fn matches_noncommuting_rotations_across_split_windows() {
     }
     assert_eq!(split.delta(), delta);
 }
+
+#[test]
+fn keyframe_reset_preserves_both_biases_in_single_precision() {
+    let gyro_bias = Vec3::from_rows([[0.0_f32], [0.0], [1.0]]);
+    let accel_bias = Vec3::from_rows([[1.0_f32], [0.0], [0.0]]);
+    let mut motion = MotionIntegrator::new(gyro_bias, accel_bias).unwrap();
+    let origin = i64::MAX - 1_000_000_000;
+    let sample = MotionSample {
+        timestamp_ns: origin,
+        angular_velocity: gyro_bias,
+        acceleration: Vec3::from_rows([[3.0], [0.0], [0.0]]),
+    };
+
+    for end in [origin + 500_000_000, i64::MAX] {
+        let dt = (end - origin) as f32 / 1_000_000_000.0;
+        motion
+            .integrate(&[
+                sample,
+                MotionSample {
+                    timestamp_ns: end,
+                    ..sample
+                },
+            ])
+            .unwrap();
+        let delta = motion.delta();
+        assert_eq!(delta.rotation, vio_math::So3::identity());
+        assert_eq!(delta.velocity.into_rows(), [[2.0 * dt], [0.0], [0.0]]);
+        assert_eq!(delta.position.into_rows(), [[dt * dt], [0.0], [0.0]]);
+
+        motion.reset();
+        assert_eq!(motion.delta(), vio_imu::MotionDelta::identity());
+        assert_eq!(motion.biases(), (gyro_bias, accel_bias));
+    }
+}
