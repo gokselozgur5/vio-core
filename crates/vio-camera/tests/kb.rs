@@ -1,5 +1,5 @@
 use vio_camera::{CameraModel, KannalaBrandt};
-use vio_math::Vec3;
+use vio_math::{Vec3, VioError};
 
 fn ray(x: f64, y: f64, z: f64) -> Vec3<f64> {
     Vec3::from_rows([[x], [y], [z]])
@@ -50,4 +50,46 @@ fn calibrated_asymmetric_rays_round_trip() {
         );
         assert_close(model.project(&recovered).unwrap(), pixel, 1e-10);
     }
+}
+
+#[test]
+fn optical_axis_and_closed_boundary() {
+    let limit = core::f64::consts::FRAC_PI_2;
+    let model = KannalaBrandt::new([1.0, 2.0, 0.0, 0.0], [0.0; 4], limit).unwrap();
+    let (pixel, jacobian) = model.project_with_jacobian(&ray(0.0, 0.0, 2.0)).unwrap();
+    assert_eq!(pixel, [0.0, 0.0]);
+    assert_eq!(jacobian.into_rows(), [[0.5, 0.0, 0.0], [0.0, 1.0, 0.0]]);
+    assert_eq!(model.unproject(&pixel), Ok(ray(0.0, 0.0, 1.0)));
+    assert_eq!(model.project(&ray(1.0, 0.0, 0.0)), Ok([limit, 0.0]));
+    assert_close(
+        model
+            .unproject(&[limit, 0.0])
+            .unwrap()
+            .into_rows()
+            .map(|[v]| v),
+        [1.0, 0.0, 0.0],
+        1e-15,
+    );
+    assert_eq!(
+        model.project(&ray(1.0, 0.0, -1e-10)),
+        Err(VioError::InvalidProjection)
+    );
+    assert_eq!(
+        model.unproject(&[limit + 1e-10, 0.0]),
+        Err(VioError::InvalidProjection)
+    );
+    assert_eq!(
+        model.project(&ray(0.0, 0.0, -1.0)),
+        Err(VioError::InvalidProjection)
+    );
+}
+
+#[test]
+fn derivative_must_stay_positive_between_endpoints() {
+    let intrinsics = [1.0_f64, 1.0, 0.0, 0.0];
+    assert_eq!(
+        KannalaBrandt::new(intrinsics, [-2.0, 1.0, 0.0, 0.0], 1.25),
+        Err(VioError::InvalidParameter)
+    );
+    assert!(KannalaBrandt::new(intrinsics, [-1.0, 1.0, 0.0, 0.0], 1.25).is_ok());
 }
