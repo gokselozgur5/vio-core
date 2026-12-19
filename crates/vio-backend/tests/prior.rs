@@ -132,3 +132,45 @@ fn invalid_batches_preserve_frames_and_recycled_handles_stay_stale() {
     window.insert(state()).unwrap();
     assert_eq!(prior.cost(&window), Err(WindowError::StaleHandle));
 }
+#[test]
+fn prior_survives_reordered_batches_and_consecutive_evictions() {
+    let mut window = KeyframeWindow::<3>::new();
+    let a = window.insert(state()).unwrap();
+    let b = window.insert(state()).unwrap();
+    let c = window.insert(state()).unwrap();
+    let mut batch = NormalEquations::<45>::default();
+    for (i, row) in batch.hessian.iter_mut().enumerate() {
+        row[i] = 4.0;
+    }
+    batch.hessian[6][36] = 1.0;
+    batch.hessian[36][6] = 1.0;
+    let mut delta = [0.0; 15];
+    delta[6] = 2.0;
+    window.apply_increment(c, &delta).unwrap();
+    let prior = window
+        .marginalize_frame::<45, 30, 2>(&[b, a, c], a, &batch)
+        .unwrap();
+    let replacement = window.insert(state()).unwrap();
+    let frames = [replacement, c, b];
+    let mut next = NormalEquations::<45>::default();
+    for (i, row) in next.hessian[..15].iter_mut().enumerate() {
+        row[i] = 2.0;
+    }
+
+    let mut live = next.clone();
+    prior.add_to(&window, &frames, &mut live).unwrap();
+    assert!((live.cost - 8.0).abs() < 1e-12);
+    assert!((live.gradient[21] - 8.0).abs() < 1e-12);
+    assert!((live.gradient[36] - 2.0).abs() < 1e-12);
+
+    prior
+        .add_at_first_estimates(&window, &frames, &mut next)
+        .unwrap();
+    assert_eq!(next.gradient, [0.0; 45]);
+    let reduced = window
+        .marginalize_frame::<45, 30, 2>(&frames, b, &next)
+        .unwrap();
+    assert_eq!(reduced.frames(), &[replacement, c]);
+    assert!((reduced.quadratic().hessian[21][21] - 3.75).abs() < 1e-12);
+    assert!((reduced.cost(&window).unwrap() - 7.5).abs() < 1e-12);
+}
