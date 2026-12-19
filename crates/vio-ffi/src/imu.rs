@@ -46,3 +46,48 @@ pub unsafe extern "C" fn vio_imu_read(
         VioStatus::Ok
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::mem::MaybeUninit;
+
+    const SAMPLE: VioImuSample = VioImuSample {
+        timestamp_seconds: 1.25,
+        gyro_rad_per_sec: [1., 2., 3.],
+        accel_m_per_sec2: [4., 5., 6.],
+    };
+
+    #[test]
+    fn reads_strided_samples_and_preserves_output_on_nonfinite_input() {
+        #[repr(C)]
+        struct Pair {
+            first: VioImuSample,
+            gap: MaybeUninit<VioImuSample>,
+            last: VioImuSample,
+        }
+
+        let pair = Pair {
+            first: SAMPLE,
+            gap: MaybeUninit::uninit(),
+            last: VioImuSample {
+                accel_m_per_sec2: [0., f64::NAN, 0.],
+                ..SAMPLE
+            },
+        };
+        let view = VioImuView {
+            data: (&raw const pair).cast(),
+            len_bytes: size_of::<Pair>(),
+            count: 2,
+            sample_stride_bytes: 2 * size_of::<VioImuSample>(),
+        };
+        let mut out = pair.last;
+        // SAFETY: Both sample fields are initialized and output is disjoint.
+        unsafe {
+            assert_eq!(vio_imu_read(&view, 0, &mut out), VioStatus::Ok);
+            assert_eq!(out, SAMPLE);
+            assert_eq!(vio_imu_read(&view, 1, &mut out), VioStatus::NonFiniteInput);
+            assert_eq!(out, SAMPLE);
+        }
+    }
+}
