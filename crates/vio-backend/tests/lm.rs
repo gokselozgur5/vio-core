@@ -47,3 +47,49 @@ fn uphill_trials_preserve_both_frames_and_stop_at_the_bound() {
     }
     assert_eq!(frames.map(|frame| *window.get(frame).unwrap()), before);
 }
+
+const SPAN: [i64; 2] = [0, 1_000_000_000];
+const LOSS: vio_backend::RobustLoss = vio_backend::RobustLoss::Huber { scale: 100.0 };
+
+fn inertial_factor() -> vio_backend::InertialFactor {
+    let samples = [SPAN[0], 500_000_000, SPAN[1]].map(|timestamp_ns| vio_imu::MotionSample {
+        timestamp_ns,
+        angular_velocity: Vec3::zeros(),
+        acceleration: Vec3::zeros(),
+    });
+    vio_backend::InertialFactor::<f64>::from_samples(
+        &samples,
+        Vec3::zeros(),
+        Vec3::zeros(),
+        vio_imu::ImuNoise::<f64>::diagonal([1.0; 6]).unwrap(),
+        vio_math::Matrix::identity(),
+    )
+    .unwrap()
+}
+
+fn inertial_equations(
+    factor: &vio_backend::InertialFactor,
+    host: &NavigationState,
+    target: &NavigationState,
+) -> NormalEquations<15> {
+    let residual = |end| factor.residual(host, end, SPAN, Vec3::zeros()).unwrap();
+    let mut jacobian = [[0.0; 15]; 15];
+    let step = 1e-5;
+    for column in 0..15 {
+        let [plus, minus] = [step, -step].map(|shift| {
+            let mut changed = *target;
+            let mut delta = [0.0; 15];
+            delta[column] = shift;
+            changed.apply_increment(&delta).unwrap();
+            residual(&changed)
+        });
+        for (row, (a, b)) in jacobian.iter_mut().zip(plus.into_iter().zip(minus)) {
+            row[column] = (a - b) / (2.0 * step);
+        }
+    }
+    let mut equations = NormalEquations::default();
+    equations
+        .add_block(LOSS, &residual(target), &jacobian)
+        .unwrap();
+    equations
+}
