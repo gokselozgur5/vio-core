@@ -91,9 +91,9 @@ where
         camera: &Pinhole<T>,
         point: &Vec3<T>,
     ) -> Result<ProjectionJacobian<T>, VioError> {
-        let pixel = self.project(camera, point)?;
         let [x, y] = Self::normalized_point(point)?;
         let [xd, yd] = self.distort([x, y])?;
+        let pixel = camera.project(&Vec3::from_rows([[xd], [yd], [T::ONE]]))?;
         let [fx, fy, _, _] = camera.intrinsics();
         let [[_], [_], [z]] = point.into_rows();
         let distortion = self.distortion_jacobian([x, y])?.into_rows();
@@ -104,12 +104,15 @@ where
         let two = T::ONE + T::ONE;
         let r2 = x * x + y * y;
         let xy2 = two * x * y;
-        let [a, b, c, d] = [x * r2, x * r2 * r2, xy2, r2 + two * x * x].map(|v| fx * v);
-        let [e, f, g, h] = [y * r2, y * r2 * r2, r2 + two * y * y, xy2].map(|v| fy * v);
-        let intrinsics = [
-            [xd, T::ZERO, T::ONE, T::ZERO, a, b, c, d],
-            [T::ZERO, yd, T::ZERO, T::ONE, e, f, g, h],
-        ];
+        let mut intrinsics = [[T::ZERO; 8]; 2];
+        intrinsics[0][0] = xd;
+        intrinsics[1][1] = yd;
+        intrinsics[0][2] = T::ONE;
+        intrinsics[1][3] = T::ONE;
+        intrinsics[0][4..]
+            .copy_from_slice(&[x * r2, x * r2 * r2, xy2, r2 + two * x * x].map(|v| fx * v));
+        intrinsics[1][4..]
+            .copy_from_slice(&[y * r2, y * r2 * r2, r2 + two * y * y, xy2].map(|v| fy * v));
         if !point
             .iter()
             .flatten()
