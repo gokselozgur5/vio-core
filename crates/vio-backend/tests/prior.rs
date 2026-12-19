@@ -191,6 +191,6 @@ fn conditioning_preserves_uncoupled_positive_modes_at_different_scales() {
     let prior = window
         .marginalize_frame::<30, 15, 1>(&[evicted, retained], evicted, &batch)
         .unwrap();
-    assert_eq!(prior.quadratic().hessian[15 - 15][0], 1e300);
+    assert_eq!(prior.quadratic().hessian[0][0], 1e300);
     assert_eq!(prior.quadratic().hessian[1][1], 1e-300);
 }
