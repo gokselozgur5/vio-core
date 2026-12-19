@@ -1,6 +1,7 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+mod consensus;
 mod elimination;
 mod essential;
 pub mod fast;
@@ -10,7 +11,7 @@ pub mod klt;
 pub mod patch;
 mod polynomial;
 pub mod pyramid;
-pub mod sampling;
-pub mod twopoint;
-
 pub mod ransac;
+pub mod sampling;
+mod scoring;
+pub mod twopoint;
