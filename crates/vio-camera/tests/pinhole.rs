@@ -36,3 +36,43 @@ fn off_axis_ray_round_trips_in_f32() {
     assert_eq!(ray.into_rows(), [[0.25], [-0.5], [1.0]]);
     assert_eq!(camera.project(&ray), Ok(pixel));
 }
+
+#[test]
+fn rejects_invalid_intrinsics() {
+    for [fx, fy] in [[0.0, 95.0], [120.0, -1.0]] {
+        assert_eq!(
+            Pinhole::<f64>::new(fx, fy, 32.0, 24.0),
+            Err(VioError::InvalidParameter)
+        );
+    }
+    for [fx, fy, cx, cy] in [
+        [f64::INFINITY, 95.0, 32.0, 24.0],
+        [120.0, f64::NAN, 32.0, 24.0],
+        [120.0, 95.0, f64::NAN, 24.0],
+        [120.0, 95.0, 32.0, f64::NEG_INFINITY],
+    ] {
+        assert_eq!(Pinhole::new(fx, fy, cx, cy), Err(VioError::NonFiniteInput));
+    }
+}
+
+#[test]
+fn rejects_invalid_points_and_pixels() {
+    let camera = Pinhole::<f64>::new(120.0, 95.0, 32.0, 24.0).unwrap();
+    for depth in [0.0, -0.0, -1.0] {
+        let point = Vec3::from_rows([[0.0], [0.0], [depth]]);
+        assert_eq!(camera.project(&point), Err(VioError::InvalidProjection));
+        assert_eq!(
+            camera.project_with_jacobian(&point),
+            Err(VioError::InvalidProjection)
+        );
+    }
+    for point in [
+        Vec3::from_rows([[f64::NAN], [0.0], [1.0]]),
+        Vec3::from_rows([[0.0], [0.0], [f64::INFINITY]]),
+    ] {
+        assert_eq!(camera.project(&point), Err(VioError::NonFiniteInput));
+    }
+    for pixel in [[f64::NAN, 24.0], [32.0, f64::NEG_INFINITY]] {
+        assert_eq!(camera.unproject(&pixel), Err(VioError::NonFiniteInput));
+    }
+}
