@@ -19,6 +19,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "vio-cli"
+version = "0.1.0"
+dependencies = [
+ "vio-frontend",
+ "vio-imu",
+ "vio-math",
+]
+
+[[package]]
 name = "vio-ffi"
 version = "0.1.0"
 dependencies = [

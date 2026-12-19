@@ -1,3 +1,3 @@
 [workspace]
-members = ["crates/vio-math", "crates/vio-camera", "crates/vio-imu", "crates/vio-frontend", "crates/vio-backend", "crates/vio-ffi"]
+members = ["crates/vio-math", "crates/vio-camera", "crates/vio-imu", "crates/vio-frontend", "crates/vio-backend", "crates/vio-ffi", "crates/vio-cli"]
 resolver = "2"
