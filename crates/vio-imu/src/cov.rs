@@ -1,4 +1,4 @@
-use vio_math::{EstimatorScalar, Matrix, Scalar, So3, Vec3, VioError};
+use vio_math::{EstimatorScalar, Matrix, Scalar, VioError};
 
 /// Covariance of independent samples of body-frame angular rate and specific force.
 ///
@@ -119,28 +119,15 @@ impl<T: Scalar + From<u8>> MotionCovariance<T> {
 macro_rules! impl_covariance {
     ($scalar:ty) => {
         impl MotionCovariance<$scalar> {
-            /// Propagates one interval using the nominal starting rotation,
-            /// corrected angular displacement and corrected body-frame force.
-            /// The duration is in seconds and must be finite and positive.
-            pub fn propagate_interval(
+            pub(crate) fn propagate_interval(
                 &self,
-                rotation: &So3<$scalar>,
-                angle: &Vec3<$scalar>,
-                force: &Vec3<$scalar>,
+                body_to_start: [[$scalar; 3]; 3],
+                force_skew: [[$scalar; 3]; 3],
+                transport: [[$scalar; 3]; 3],
+                right: [[$scalar; 3]; 3],
                 dt: $scalar,
                 noise: &ImuNoise<$scalar>,
             ) -> Result<Self, VioError> {
-                if !dt.is_finite() {
-                    return Err(VioError::NonFiniteInput);
-                }
-                if dt <= 0.0 {
-                    return Err(VioError::InvalidParameter);
-                }
-                let rotation = rotation.matrix();
-                let force_skew = rotation.checked_mul(&force.skew()?)?.into_rows();
-                let body_to_start = rotation.into_rows();
-                let transport = So3::<$scalar>::exp(angle)?.inverse().matrix().into_rows();
-                let right = So3::<$scalar>::right_jacobian(angle)?.into_rows();
                 let mut f = Matrix::<$scalar, 9, 9>::identity().into_rows();
                 let mut g = Matrix::<$scalar, 9, 6>::zeros().into_rows();
                 let half_dt = 0.5 * dt;

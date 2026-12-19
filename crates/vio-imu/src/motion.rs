@@ -284,7 +284,8 @@ macro_rules! impl_integrate {
                     let (angle, acceleration) = self.corrected_measurement(&pair[0], dt)?;
                     // The derivative of R * Exp(perturbation) * acceleration
                     // uses the interval's starting rotation and tangent.
-                    let force_skew = delta.rotation.matrix().checked_mul(&acceleration.skew()?)?;
+                    let rotation = delta.rotation.matrix();
+                    let force_skew = rotation.checked_mul(&acceleration.skew()?)?;
                     let force_derivative = force_skew.checked_mul(&rotation_jacobian)?.into_rows();
                     Self::advance_translation_jacobians(
                         &mut velocity_jacobian,
@@ -297,15 +298,13 @@ macro_rules! impl_integrate {
                     Self::advance_translation_jacobians(
                         &mut accel_velocity,
                         &mut accel_position,
-                        delta.rotation.matrix().into_rows(),
+                        rotation.into_rows(),
                         dt,
                     )?;
 
                     let increment = So3::exp(&angle)?;
-                    let transported = increment
-                        .inverse()
-                        .matrix()
-                        .checked_mul(&rotation_jacobian)?;
+                    let transport = increment.inverse().matrix();
+                    let transported = transport.checked_mul(&rotation_jacobian)?;
                     let local = So3::right_jacobian(&angle)?.into_rows();
                     let mut rows = transported.into_rows();
                     for (row, local_row) in rows.iter_mut().zip(local) {
@@ -319,9 +318,10 @@ macro_rules! impl_integrate {
                     rotation_jacobian = Matrix::from_rows(rows);
                     if let Some(noise) = &self.noise {
                         covariance = covariance.propagate_interval(
-                            &delta.rotation,
-                            &angle,
-                            &acceleration,
+                            rotation.into_rows(),
+                            force_skew.into_rows(),
+                            transport.into_rows(),
+                            local,
                             dt,
                             noise,
                         )?;
