@@ -1,18 +1,30 @@
 use crate::{checked_sqrt, Matrix, Scalar, VioError};
-use core::ops::{Div, Mul, Sub};
+use core::ops::{Add, Div, Mul, Sub};
 
-/// A lower-triangular Cholesky factor.
+/// A lower-triangular Cholesky factor of a diagonally shifted matrix.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Cholesky<T, const N: usize>(Matrix<T, N, N>);
 
 impl<T, const N: usize> Cholesky<T, N>
 where
-    T: Scalar + Sub<Output = T> + Mul<Output = T> + Div<Output = T>,
+    T: Scalar + Add<Output = T> + Sub<Output = T> + Mul<Output = T> + Div<Output = T>,
 {
-    /// Factors a positive-definite matrix from its lower triangle.
-    pub fn factor(matrix: &Matrix<T, N, N>) -> Result<Self, VioError> {
+    /// Factors `matrix + damping * I` for an exactly symmetric matrix.
+    ///
+    /// Returns `InvalidParameter` for asymmetry or negative damping,
+    /// `NonFiniteInput` for non-finite inputs or arithmetic, and
+    /// `SingularMatrix` for a nonpositive pivot.
+    pub fn factor(matrix: &Matrix<T, N, N>, damping: T) -> Result<Self, VioError> {
+        let rows = matrix.into_rows();
+        if !damping.is_finite() || !rows.iter().flatten().all(|entry| entry.is_finite()) {
+            return Err(VioError::NonFiniteInput);
+        }
+        if damping < T::ZERO || *matrix != matrix.transpose() {
+            return Err(VioError::InvalidParameter);
+        }
+
         let mut lower = [[T::ZERO; N]; N];
-        for (i, row) in matrix.into_rows().iter().enumerate() {
+        for (i, row) in rows.iter().enumerate() {
             let (previous, remaining) = lower.split_at_mut(i);
             let current = &mut remaining[0];
             for (j, prior) in previous.iter().enumerate() {
@@ -22,7 +34,7 @@ where
                 }
                 current[j] = finite(value / prior[j])?;
             }
-            let mut pivot = row[i];
+            let mut pivot = finite(row[i] + damping)?;
             for &entry in &current[..i] {
                 pivot = pivot - entry * entry;
             }
