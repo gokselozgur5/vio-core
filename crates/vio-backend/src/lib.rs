@@ -63,3 +63,7 @@ mod step;
 
 mod damping;
 mod optimizer;
+
+mod fej;
+mod prior;
+pub use prior::DensePrior;
