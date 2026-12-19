@@ -2,7 +2,7 @@ use core::ops::{Add, Div, Mul, Neg, Sub};
 
 use vio_math::{Matrix, Scalar, Se3, Vec3, VioError};
 
-use crate::NavigationState;
+use crate::{FrameHandle, KeyframeWindow, NavigationState, WindowError};
 
 impl<T> NavigationState<T>
 where
@@ -45,4 +45,27 @@ fn add_increment<T: Scalar + Add<Output = T>>(
         }
     }
     Ok(Vec3::from_rows(rows))
+}
+
+impl<const N: usize, T> KeyframeWindow<N, T>
+where
+    T: Scalar
+        + From<f32>
+        + From<u8>
+        + Add<Output = T>
+        + Sub<Output = T>
+        + Mul<Output = T>
+        + Div<Output = T>
+        + Neg<Output = T>,
+{
+    /// Updates a live frame in place, preserving it on numerical failure.
+    pub fn apply_increment(
+        &mut self,
+        handle: FrameHandle,
+        delta: &[T; 15],
+    ) -> Result<(), WindowError> {
+        self.get_mut(handle)?
+            .apply_increment(delta)
+            .map_err(WindowError::Numerical)
+    }
 }
