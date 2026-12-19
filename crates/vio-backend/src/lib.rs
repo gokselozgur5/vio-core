@@ -46,3 +46,6 @@ mod gravity;
 
 mod stationary;
 pub use stationary::{initialize_stationary, StationaryEstimate};
+
+mod dynamic;
+pub use dynamic::{DynamicError, DynamicEstimate, DynamicInterval};
