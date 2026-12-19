@@ -55,3 +55,44 @@ fn recovers_translation_with_extreme_f32_bearing_scales() {
         .into_rows();
     assert!((x.abs() - 1.0).abs() < 1e-6 && y.abs() < 1e-6 && z.abs() < 1e-6);
 }
+
+#[test]
+fn rejects_unobservable_and_ill_conditioned_translation() {
+    use vio_math::VioError;
+
+    let rotation = So3::<f64>::identity();
+    let first = bearing_match::<f64>([0.0, 0.0, 1.0], [1.0, 0.0, 1.0]);
+    let degenerate = [
+        bearing_match([0.0, 1.0, 1.0], [0.0, 2.0, 2.0]), // Pure rotation.
+        bearing_match([0.0, 1.0, 1.0], [1e-10, 1.0, 1.0]), // Nearly parallel rays.
+        bearing_match([0.0, 0.0, 2.0], [1.0, 0.0, 2.0]), // Same plane.
+        bearing_match([0.0, 1e-10, 2.0], [1.0, 1e-10, 2.0]), // Nearly the same plane.
+    ];
+    for other in degenerate {
+        assert_eq!(
+            first.translation_direction(&other, &rotation),
+            Err(VioError::SingularMatrix)
+        );
+    }
+}
+
+#[test]
+fn rejects_zero_and_nonfinite_vectors() {
+    use vio_math::VioError;
+
+    let rotation = So3::<f64>::identity();
+    let first = bearing_match::<f64>([0.0, 0.0, 1.0], [1.0, 0.0, 1.0]);
+    let invalid = [
+        (ray([0.0; 3]), VioError::InvalidParameter),
+        (ray([f64::NAN, 0.0, 1.0]), VioError::NonFiniteInput),
+        (ray([1.0, f64::INFINITY, 0.0]), VioError::NonFiniteInput),
+    ];
+    for (vector, error) in invalid {
+        let other = BearingMatch {
+            source: vector,
+            destination: ray([1.0, 1.0, 1.0]),
+        };
+        assert_eq!(first.translation_direction(&other, &rotation), Err(error));
+        assert_eq!(first.epipolar_residual(&rotation, &vector), Err(error));
+    }
+}
