@@ -38,3 +38,44 @@ impl<const N: usize, const K: usize> DensePrior<N, K> {
         Ok(delta)
     }
 }
+
+impl<const W: usize> Window<W, f64> {
+    /// Eliminates and removes a live frame, retaining the other selected frames
+    /// in their original column order. Errors leave the window unchanged.
+    ///
+    /// Supply the quadratic of factors being removed and any previous prior,
+    /// assembled at the selected frames' first estimates. Each frame occupies
+    /// 15 columns in right-update order. Eliminate independent depths first.
+    pub fn marginalize_frame<const B: usize, const N: usize, const K: usize>(
+        &mut self,
+        frames: &[FrameHandle],
+        evicted: FrameHandle,
+        batch: &NormalEquations<B>,
+    ) -> Result<DensePrior<N, K>, WindowError> {
+        self.validate_selection(frames, B)?;
+        let origin = *self.first_estimate(evicted)?;
+        let invalid = WindowError::Numerical(vio_math::VioError::InvalidParameter);
+        let start = frames
+            .iter()
+            .position(|&frame| frame == evicted)
+            .ok_or(invalid)?;
+        if K.checked_mul(15) != Some(N) || N.checked_add(15) != Some(B) {
+            return Err(invalid);
+        }
+
+        let mut prior = DensePrior {
+            frames: [evicted; K],
+            references: [origin; K],
+            quadratic: crate::marginalize::eliminate(batch, start * 15)
+                .map_err(WindowError::Numerical)?,
+        };
+        for (i, &frame) in frames.iter().filter(|&&frame| frame != evicted).enumerate() {
+            prior.frames[i] = frame;
+            prior.references[i] = *self.first_estimate(frame)?;
+        }
+        prior.quadratic.hessian = crate::conditioning::clamp_spectrum(prior.quadratic.hessian)
+            .map_err(WindowError::Numerical)?;
+        self.remove(evicted)?;
+        Ok(prior)
+    }
+}

@@ -67,3 +67,5 @@ mod optimizer;
 mod fej;
 mod prior;
 pub use prior::DensePrior;
+mod conditioning;
+mod marginalize;
