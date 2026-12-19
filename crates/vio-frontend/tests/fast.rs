@@ -1,4 +1,4 @@
-use vio_frontend::fast::{detect_corners, FastCorner};
+use vio_frontend::fast::{detect_corners, FastCorner, FastError};
 use vio_frontend::pyramid::GrayImage;
 
 const EMPTY: FastCorner = FastCorner {
@@ -83,4 +83,33 @@ fn rejects_centers_without_a_complete_ring_and_ignores_padding() {
         let image = GrayImage::new(&pixels, size, 8).unwrap();
         assert_eq!(detect_corners(image, 0, &mut []), Ok(0));
     }
+}
+
+#[test]
+fn checks_capacity_after_suppression_and_preserves_written_prefix() {
+    let mut pixels = [0; 70];
+    pixels[3 * 10 + 3] = 200;
+    pixels[3 * 10 + 4] = 200;
+    pixels[3 * 10 + 6] = 210;
+    let image = GrayImage::new(&pixels, (10, 7), 10).unwrap();
+    let first = FastCorner {
+        x: 3,
+        y: 3,
+        score: 200,
+    };
+    let last = FastCorner {
+        x: 6,
+        y: 3,
+        score: 210,
+    };
+    let mut short = [EMPTY];
+    assert_eq!(
+        detect_corners(image, 100, &mut short),
+        Err(FastError::OutputTooShort)
+    );
+    assert_eq!(short, [first]);
+
+    let mut exact = [EMPTY; 2];
+    assert_eq!(detect_corners(image, 100, &mut exact), Ok(2));
+    assert_eq!(exact, [first, last]);
 }
