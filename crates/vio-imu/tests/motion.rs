@@ -166,3 +166,27 @@ fn rejects_nonfinite_bias_estimates() {
         );
     }
 }
+
+#[test]
+fn rejects_saturated_corrected_acceleration_and_accepts_the_limit() {
+    let zero = [0.0; 3];
+    let bias = [-20.0, 0.0, 0.0];
+    let mut motion = MotionIntegrator::new(vector(zero), vector(bias)).unwrap();
+    let initial = sample(0, zero, [-19.0, 0.0, 0.0]);
+    let start = sample(1_000_000_000, zero, bias);
+    let saturated = sample(2_000_000_000, zero, [100.0, 120.0, 0.0]);
+    let end = sample(3_000_000_000, zero, bias);
+    motion.integrate(&[initial, start]).unwrap();
+    let before = motion.delta();
+
+    assert_eq!(
+        motion.integrate(&[start, saturated, end]),
+        Err(vio_math::VioError::InvalidImuSample)
+    );
+    assert_eq!(motion.delta(), before);
+
+    let boundary = sample(saturated.timestamp_ns, zero, [140.0, 0.0, 0.0]);
+    motion.integrate(&[start, boundary, end]).unwrap();
+    assert_vector(motion.delta().velocity, [161.0, 0.0, 0.0]);
+    assert_vector(motion.delta().position, [82.5, 0.0, 0.0]);
+}
