@@ -83,16 +83,19 @@ fn inertial_observations_match_the_reference_trajectory() -> Result<(), VioError
             |end: &NavigationState| factor.residual(&states[i], end, span(&imu), gravity);
         let residual = evaluate(&states[i + 1])?;
         let jacobian = inertial_columns(&states[i + 1], evaluate)?;
-        // Bias-change noise is identity, independent of the motion covariance.
-        for (row, entries) in jacobian.iter().enumerate().skip(9) {
+        let reference = inertial_reference(&imu)?;
+        let mut maximum = 0.0_f64;
+        for (row, entries) in jacobian.iter().enumerate() {
             for (column, &value) in entries.iter().enumerate() {
-                let expected = if row == column { 1.0 } else { 0.0 };
+                let error = (value - reference[row][column]).abs();
                 assert!(
-                    (value - expected).abs() < 1e-6,
-                    "interval {i}, bias row {row}, column {column}: {value}"
+                    error < 1e-6,
+                    "interval {i}, inertial row {row}, column {column}: {error}"
                 );
+                maximum = maximum.max(error);
             }
         }
+        println!("interval {i}, maximum inertial derivative error {maximum:e}");
         for (row, value) in residual.into_iter().enumerate() {
             assert!(
                 value.abs() < 1e-10,
@@ -130,4 +133,35 @@ fn inertial_columns(
         state.apply_increment(&increment)?;
         residual(&state)
     })
+}
+
+fn inertial_reference(imu: &[MotionSample<f64>; 3]) -> Result<[[f64; 15]; 15], VioError> {
+    use vio_imu::MotionIntegrator;
+    use vio_math::Cholesky;
+
+    let noise = ImuNoise::<f64>::diagonal([1.0; 6])?;
+    let mut motion =
+        MotionIntegrator::<f64>::with_noise(imu[0].angular_velocity, Vec3::zeros(), noise)?;
+    motion.integrate(imu)?;
+    let lower = Cholesky::factor(&motion.covariance().matrix(), 0.0)?
+        .lower()
+        .into_rows();
+    // At the identity-attitude solution, right target rotation, world
+    // velocity, and right target translation map directly to the motion rows.
+    let mut jacobian = [[0.0; 15]; 15];
+    for (row, column) in (3..9).chain(0..3).chain(9..15).enumerate() {
+        jacobian[row][column] = 1.0;
+    }
+    for (i, coefficients) in lower.iter().enumerate() {
+        let (previous, current) = jacobian.split_at_mut(i);
+        for (coefficient, solved) in coefficients.iter().zip(previous) {
+            for (entry, solved) in current[0].iter_mut().zip(solved) {
+                *entry -= coefficient * *solved;
+            }
+        }
+        for entry in &mut current[0] {
+            *entry /= coefficients[i];
+        }
+    }
+    Ok(jacobian)
 }
