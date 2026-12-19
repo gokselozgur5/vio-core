@@ -6,3 +6,6 @@ pub use traits::CameraModel;
 
 mod pinhole;
 pub use pinhole::Pinhole;
+
+mod radtan;
+pub use radtan::RadTan;
