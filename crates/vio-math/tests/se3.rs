@@ -1,4 +1,4 @@
-use vio_math::{Matrix, Se3, Vec3};
+use vio_math::{Matrix, Se3, Vec3, VioError};
 
 fn close<const N: usize>(actual: Matrix<f64, N, 1>, expected: [f64; N]) {
     for ([actual], expected) in actual.into_rows().into_iter().zip(expected) {
@@ -82,4 +82,33 @@ fn single_precision_tangent_round_trip() {
     for ([actual], expected) in actual.into_iter().zip(coordinates) {
         assert!((actual - expected).abs() < 2e-6, "{actual} != {expected}");
     }
+}
+
+#[test]
+fn rejects_non_finite_inputs_and_overflow() {
+    for tangent in [
+        [f64::NAN, 0.0, 0.0, 0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0, 0.0, f64::INFINITY, 0.0],
+        [0.0, 0.0, 0.0, f64::MAX, f64::MAX, 0.0],
+    ] {
+        assert_eq!(
+            Se3::exp(&Matrix::from_rows(tangent.map(|x| [x]))),
+            Err(VioError::NonFiniteInput)
+        );
+    }
+
+    let point = Vec3::from_rows([[f64::INFINITY], [0.0], [0.0]]);
+    let invalid = Se3 {
+        trans: point,
+        ..Se3::identity()
+    };
+    assert_eq!(Se3::identity().act(&point), Err(VioError::NonFiniteInput));
+    assert_eq!(invalid.log(), Err(VioError::NonFiniteInput));
+    assert_eq!(invalid.inverse(), Err(VioError::NonFiniteInput));
+
+    let large = Se3 {
+        trans: Vec3::from_rows([[f64::MAX], [0.0], [0.0]]),
+        ..Se3::identity()
+    };
+    assert_eq!(large.compose(&large), Err(VioError::NonFiniteInput));
 }
