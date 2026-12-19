@@ -1,6 +1,6 @@
 use core::ops::{Add, Mul};
 
-use vio_math::{Scalar, VioError};
+use vio_math::{Matrix, Scalar, VioError};
 
 /// Brown-Conrady distortion of normalized camera coordinates.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -42,5 +42,31 @@ impl<T: Scalar + Add<Output = T> + Mul<Output = T>> RadTan<T> {
             return Err(VioError::NonFiniteInput);
         }
         Ok(distorted)
+    }
+
+    /// Returns the derivative of distorted coordinates with respect to the
+    /// undistorted normalized coordinates.
+    pub fn distortion_jacobian(&self, [x, y]: [T; 2]) -> Result<Matrix<T, 2, 2>, VioError> {
+        if ![x, y].into_iter().all(Scalar::is_finite) {
+            return Err(VioError::NonFiniteInput);
+        }
+        if self.coefficients == [T::ZERO; 4] {
+            return Ok(Matrix::from_rows([[T::ONE, T::ZERO], [T::ZERO, T::ONE]]));
+        }
+        let [k1, k2, p1, p2] = self.coefficients;
+        let two = T::ONE + T::ONE;
+        let six = two + two + two;
+        let r2 = x * x + y * y;
+        let radial = T::ONE + r2 * (k1 + r2 * k2);
+        let slope = two * (k1 + two * k2 * r2);
+        let cross = x * y * slope + two * (p1 * x + p2 * y);
+        let rows = [
+            [radial + x * x * slope + two * p1 * y + six * p2 * x, cross],
+            [cross, radial + y * y * slope + six * p1 * y + two * p2 * x],
+        ];
+        if !rows.into_iter().flatten().all(Scalar::is_finite) {
+            return Err(VioError::NonFiniteInput);
+        }
+        Ok(Matrix::from_rows(rows))
     }
 }
