@@ -43,3 +43,43 @@ fn composition_and_inverse_act_on_off_axis_points() {
         [4.0, -1.0, 2.0],
     );
 }
+
+#[test]
+fn pure_translation_matches_point_offset() {
+    let coordinates = [1.0, -2.0, 3.0, 0.0, 0.0, 0.0];
+    let pose = Se3::exp(&Matrix::from_rows(coordinates.map(|x| [x]))).unwrap();
+    close(
+        pose.act(&Vec3::from_rows([[4.0], [5.0], [6.0]])).unwrap(),
+        [5.0, 3.0, 9.0],
+    );
+    close(pose.log().unwrap(), coordinates);
+}
+
+#[test]
+fn small_rotation_preserves_translation_coupling() {
+    for angle in [1e-10, 1e-8, 1e-6] {
+        let coordinates = [1.0, 2.0, 3.0, 0.0, 0.0, angle];
+        let pose = Se3::exp(&Matrix::from_rows(coordinates.map(|x| [x]))).unwrap();
+        close(pose.trans, [1.0 - angle, 2.0 + angle / 2.0, 3.0]);
+        close(pose.log().unwrap(), coordinates);
+    }
+}
+
+#[test]
+fn near_pi_log_recovers_off_axis_tangent() {
+    let angle = core::f64::consts::PI - 1e-5;
+    let coordinates = [1.0, -2.0, 3.0, -0.6 * angle, 0.0, -0.8 * angle];
+    let pose = Se3::exp(&Matrix::from_rows(coordinates.map(|x| [x]))).unwrap();
+    close(pose.log().unwrap(), coordinates);
+}
+
+#[test]
+fn single_precision_tangent_round_trip() {
+    let angle = core::f32::consts::PI - 1e-5;
+    let coordinates = [1.0, -2.0, 3.0, 0.0, 0.0, angle];
+    let pose = Se3::exp(&Matrix::from_rows(coordinates.map(|x| [x]))).unwrap();
+    let actual = pose.log().unwrap().into_rows();
+    for ([actual], expected) in actual.into_iter().zip(coordinates) {
+        assert!((actual - expected).abs() < 2e-6, "{actual} != {expected}");
+    }
+}
