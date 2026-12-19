@@ -93,3 +93,49 @@ fn derivative_must_stay_positive_between_endpoints() {
     );
     assert!(KannalaBrandt::new(intrinsics, [-1.0, 1.0, 0.0, 0.0], 1.25).is_ok());
 }
+
+#[test]
+fn angular_jacobian_matches_camera_frame_differences() {
+    let model =
+        KannalaBrandt::new([300.0, 240.0, 320.0, 200.0], [0.04, -0.003, 0.0, 0.0], 2.6).unwrap();
+    let h = 1e-7;
+    for point in [[0.0, 0.0, 2.0], [1e-9, -3e-9, 0.4], [-0.7, 1.2, -0.6]] {
+        let [x, y, z] = point;
+        let (_, jacobian) = model.project_with_jacobian(&ray(x, y, z)).unwrap();
+        let [du, dv] = jacobian.into_rows();
+        for column in 0..3 {
+            let (mut plus, mut minus) = (point, point);
+            plus[column] += h;
+            minus[column] -= h;
+            let plus = model.project(&ray(plus[0], plus[1], plus[2])).unwrap();
+            let minus = model.project(&ray(minus[0], minus[1], minus[2])).unwrap();
+            let numerical = core::array::from_fn(|i| (plus[i] - minus[i]) / (2.0 * h));
+            assert_close(numerical, [du[column], dv[column]], 1e-6);
+        }
+    }
+}
+
+#[test]
+fn projection_is_invariant_under_extreme_ray_scaling() {
+    let model = KannalaBrandt::new([1.0, 1.0, 0.0, 0.0], [0.0; 4], 2.5).unwrap();
+    let expected = model.project(&ray(2.0, -1.0, 1.0)).unwrap();
+    for s in [f64::from_bits(1), f64::MAX / 2.0] {
+        assert_close(
+            model.project(&ray(2.0 * s, -s, s)).unwrap(),
+            expected,
+            1e-15,
+        );
+    }
+    assert_eq!(
+        model.project(&ray(0.0, 0.0, 0.0)),
+        Err(VioError::InvalidProjection)
+    );
+    assert_eq!(
+        model.project(&ray(f64::NAN, 0.0, 1.0)),
+        Err(VioError::NonFiniteInput)
+    );
+    assert_eq!(
+        model.unproject(&[0.0, f64::INFINITY]),
+        Err(VioError::NonFiniteInput)
+    );
+}
