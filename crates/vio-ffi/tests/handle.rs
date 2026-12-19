@@ -65,6 +65,15 @@ const INVALID: &str = r#"
 #include <math.h>
 #include <stddef.h>
 
+_Static_assert(sizeof(VioStatus) == 4, "status width");
+_Static_assert(sizeof(VioInitOptions) == 21 * sizeof(double), "options size");
+_Static_assert(_Alignof(VioInitOptions) == _Alignof(double), "options alignment");
+_Static_assert(offsetof(VioInitOptions, rotation) == 0, "rotation offset");
+_Static_assert(offsetof(VioInitOptions, position) == 9 * sizeof(double), "position offset");
+_Static_assert(offsetof(VioInitOptions, velocity) == 12 * sizeof(double), "velocity offset");
+_Static_assert(offsetof(VioInitOptions, gyro_bias) == 15 * sizeof(double), "gyro bias offset");
+_Static_assert(offsetof(VioInitOptions, accel_bias) == 18 * sizeof(double), "accel bias offset");
+
 int main(void) {
     VioEstimator *handle;
     VioInitOptions options = {.rotation = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}};

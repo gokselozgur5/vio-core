@@ -33,3 +33,21 @@ impl TryFrom<&VioInitOptions> for NavigationState<f64> {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::VioInitOptions;
+    use std::mem::{align_of, offset_of, size_of};
+
+    #[test]
+    fn initialization_options_have_c_layout() {
+        let scalar = size_of::<f64>();
+        assert_eq!(align_of::<VioInitOptions>(), align_of::<f64>());
+        assert_eq!(size_of::<VioInitOptions>(), 21 * scalar);
+        assert_eq!(offset_of!(VioInitOptions, rotation), 0);
+        assert_eq!(offset_of!(VioInitOptions, position), 9 * scalar);
+        assert_eq!(offset_of!(VioInitOptions, velocity), 12 * scalar);
+        assert_eq!(offset_of!(VioInitOptions, gyro_bias), 15 * scalar);
+        assert_eq!(offset_of!(VioInitOptions, accel_bias), 18 * scalar);
+    }
+}
