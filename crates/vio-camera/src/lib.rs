@@ -9,3 +9,6 @@ pub use pinhole::Pinhole;
 
 mod radtan;
 pub use radtan::RadTan;
+
+mod kb;
+pub use kb::KannalaBrandt;
