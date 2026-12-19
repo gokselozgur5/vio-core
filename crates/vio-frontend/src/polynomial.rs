@@ -123,3 +123,17 @@ pub(super) fn real_roots(coefficients: &[f64]) -> ([f64; 10], usize) {
     }
     (roots, count)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::real_roots;
+
+    #[test]
+    fn isolates_real_roots_in_order_and_discards_other_roots() {
+        // (z - 1/2)(z + 1/4)(z - 2)(z^2 + 1)
+        let (roots, count) = real_roots(&[0.25, 0.375, -2.0, 1.375, -2.25, 1.0]);
+        assert_eq!(count, 2);
+        assert!((roots[0] + 0.25).abs() < 1e-12);
+        assert!((roots[1] - 0.5).abs() < 1e-12);
+    }
+}
