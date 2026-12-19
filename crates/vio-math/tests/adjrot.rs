@@ -60,20 +60,12 @@ fn centered_differences_cover_small_angles_and_near_pi() {
 }
 
 macro_rules! inverse_products {
-    ($name:ident, $scalar:ty, $tolerance:expr) => {
+    ($name:ident, $scalar:ty, $pi:expr, $tolerance:expr) => {
         #[test]
         fn $name() {
-            for angle in [
-                0.0,
-                1e-10,
-                1e-7,
-                0.124,
-                0.126,
-                0.9,
-                core::f64::consts::PI - 1e-5,
-            ] {
-                let phi = Vec3::from_rows(
-                    [2.0, -3.0, 6.0].map(|component| [(angle * component / 7.0) as $scalar]),
+            for angle in [0.0, 1e-10, 1e-7, 0.124, 0.126, 0.9, $pi - 1e-5] {
+                let phi = Vec3::<$scalar>::from_rows(
+                    [2.0, -3.0, 6.0].map(|component| [angle * component / 7.0]),
                 );
                 let pairs = [
                     (So3::left_jacobian(&phi), So3::left_jacobian_inverse(&phi)),
@@ -102,8 +94,8 @@ macro_rules! inverse_products {
     };
 }
 
-inverse_products!(inverse_products_f32, f32, 1e-6);
-inverse_products!(inverse_products_f64, f64, 1e-10);
+inverse_products!(inverse_products_f32, f32, core::f32::consts::PI, 1e-6);
+inverse_products!(inverse_products_f64, f64, core::f64::consts::PI, 1e-10);
 
 macro_rules! checked_inputs {
     ($name:ident, $scalar:ty, $tau:expr) => {
