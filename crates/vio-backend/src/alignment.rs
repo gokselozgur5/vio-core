@@ -48,3 +48,28 @@ impl AlignedInterval {
         })
     }
 }
+
+/// Replays calibrated intervals with the inertial right-composition convention.
+pub(crate) fn aligned<'a>(
+    positions: &'a [Vec3<f64>],
+    intervals: &'a [DynamicInterval],
+    mut rotation: So3<f64>,
+) -> impl Iterator<Item = Result<AlignedInterval, DynamicError>> + 'a {
+    positions
+        .windows(2)
+        .zip(intervals)
+        .map(move |(pair, interval)| AlignedInterval::new(interval, pair, &mut rotation))
+}
+
+impl AlignedInterval {
+    pub(crate) fn accelerations(&self, next: &Self) -> ([f64; 3], [f64; 3]) {
+        // Subtract adjacent interval-average rates to eliminate velocity.
+        let midpoint_dt = 0.5 * (self.dt + next.dt);
+        let visual =
+            core::array::from_fn(|i| (next.visual_rate[i] - self.visual_rate[i]) / midpoint_dt);
+        let inertial = core::array::from_fn(|i| {
+            (next.inertial_rate[i] - self.inertial_rate[i] + self.delta_velocity[i]) / midpoint_dt
+        });
+        (visual, inertial)
+    }
+}
