@@ -46,6 +46,31 @@ where
         Ok(Self(Matrix::from_rows(lower)))
     }
 
+    /// Solves `L L^T x = rhs` using this factor.
+    ///
+    /// For a least-squares update, pass the negative gradient as `rhs`.
+    /// Returns `NonFiniteInput` for a non-finite right-hand side or arithmetic.
+    pub fn solve(&self, rhs: &Matrix<T, N, 1>) -> Result<Matrix<T, N, 1>, VioError> {
+        let lower = self.0.into_rows();
+        let mut solution = rhs.into_rows();
+        for (i, row) in lower.iter().enumerate() {
+            let mut value = finite(solution[i][0])?;
+            for (&entry, &[solved]) in row.iter().zip(&solution[..i]) {
+                value = value - entry * solved;
+            }
+            solution[i][0] = finite(value / row[i])?;
+        }
+
+        for (i, row) in lower.iter().enumerate().rev() {
+            let mut value = solution[i][0];
+            for (later, &[solved]) in lower[i + 1..].iter().zip(&solution[i + 1..]) {
+                value = value - later[i] * solved;
+            }
+            solution[i][0] = finite(value / row[i])?;
+        }
+        Ok(Matrix::from_rows(solution))
+    }
+
     /// Returns the lower-triangular factor.
     pub fn lower(&self) -> &Matrix<T, N, N> {
         &self.0
