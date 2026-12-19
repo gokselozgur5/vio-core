@@ -1,0 +1,47 @@
+//! Epipolar geometry for calibrated bearings and a known relative rotation.
+
+use vio_math::{Scalar, So3, Vec3, VioError};
+
+/// Corresponding bearings in the source and destination camera frames.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BearingMatch<T> {
+    pub source: Vec3<T>,
+    pub destination: Vec3<T>,
+}
+
+macro_rules! impl_bearing_match {
+    ($scalar:ty) => {
+        impl BearingMatch<$scalar> {
+            /// Returns the cross product of the unit source ray rotated into the
+            /// destination frame and the unit destination ray.
+            /// Zero rays return `InvalidParameter`; nonfinite rays return `NonFiniteInput`.
+            pub fn epipolar_normal(
+                &self,
+                rotation: &So3<$scalar>,
+            ) -> Result<Vec3<$scalar>, VioError> {
+                rotation
+                    .act(&Self::unit(&self.source)?)?
+                    .cross(&Self::unit(&self.destination)?)
+            }
+
+            fn unit(vector: &Vec3<$scalar>) -> Result<Vec3<$scalar>, VioError> {
+                let values = vector.into_rows().map(|[value]| value);
+                if !values.into_iter().all(<$scalar>::is_finite) {
+                    return Err(VioError::NonFiniteInput);
+                }
+                let [x, y, z] = values.map(<$scalar>::abs);
+                let scale = x.max(y).max(z);
+                if scale == 0.0 {
+                    return Err(VioError::InvalidParameter);
+                }
+                let scaled = values.map(|value| value / scale);
+                let [x, y, z] = scaled;
+                let length = Scalar::sqrt(x * x + y * y + z * z);
+                Ok(Vec3::from_rows(scaled.map(|value| [value / length])))
+            }
+        }
+    };
+}
+
+impl_bearing_match!(f32);
+impl_bearing_match!(f64);
