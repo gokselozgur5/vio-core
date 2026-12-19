@@ -1,5 +1,5 @@
 use vio_backend::{KeyframeWindow, NavigationState, NormalEquations};
-use vio_math::{Se3, Vec3};
+use vio_math::{Cholesky, Matrix, Se3, Vec3};
 
 fn state() -> NavigationState {
     NavigationState {
@@ -38,4 +38,52 @@ fn conditioning_clamps_the_spectrum_and_is_exactly_symmetric() {
     assert!(trace >= spread);
     assert!((trace - spread) < 1e-14);
     assert!((0.5 * (trace + spread) - 2.0).abs() < 1e-14);
+}
+#[test]
+fn retained_cost_matches_constrained_batch_after_eviction() {
+    let mut window = KeyframeWindow::<2>::new();
+    let retained = window.insert(state()).unwrap();
+    let evicted = window.insert(state()).unwrap();
+    let mut batch = NormalEquations::<30> {
+        cost: 7.0,
+        ..Default::default()
+    };
+    for (i, row) in batch.hessian.iter_mut().enumerate() {
+        row[i] = 4.0;
+        row[(i + 15) % 30] = 1.5;
+        batch.gradient[i] = (i as f64 - 9.0) / 13.0;
+    }
+    let prior = window
+        .marginalize_frame::<30, 15, 1>(&[retained, evicted], evicted, &batch)
+        .unwrap();
+    let origin = prior.cost(&window).unwrap();
+    let constrained_cost = |delta: [f64; 15]| {
+        let mut system = batch.hessian;
+        let rhs = Matrix::from_rows(core::array::from_fn(|i| {
+            if i < 15 {
+                [delta[i]]
+            } else {
+                [-batch.gradient[i] - (0..15).map(|j| system[i][j] * delta[j]).sum::<f64>()]
+            }
+        }));
+        for (i, row) in system.iter_mut().enumerate() {
+            for (j, x) in row.iter_mut().enumerate() {
+                if i < 15 || j < 15 {
+                    *x = f64::from(u8::from(i == j));
+                }
+            }
+        }
+        let solution = Cholesky::factor(&Matrix::from_rows(system), 0.0)
+            .unwrap()
+            .solve(&rhs)
+            .unwrap();
+        batch
+            .quadratic_cost(&solution.into_rows().map(|[x]| x))
+            .unwrap()
+    };
+    let delta = core::array::from_fn(|i| (i as f64 - 6.0) / 50.0);
+    window.apply_increment(retained, &delta).unwrap();
+    let expected = constrained_cost(delta) - constrained_cost([0.0; 15]);
+    assert!((origin - constrained_cost([0.0; 15])).abs() < 1e-12);
+    assert!((prior.cost(&window).unwrap() - origin - expected).abs() < 1e-12);
 }
