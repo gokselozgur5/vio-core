@@ -5,7 +5,7 @@ pub(super) type Cubic = [f64; 20];
 
 // Homogeneous monomials in x, y, z, w. Setting w = 1 leaves the ten
 // cubics in x, y, z followed by the quotient basis of lower degrees.
-pub(super) const MONOMIALS: [[usize; 3]; 20] = [
+const MONOMIALS: [[usize; 3]; 20] = [
     [0, 0, 0],
     [0, 0, 1],
     [0, 1, 1],
@@ -28,15 +28,29 @@ pub(super) const MONOMIALS: [[usize; 3]; 20] = [
     [3, 3, 3],
 ];
 
+const fn product_indices() -> [[[usize; 4]; 4]; 4] {
+    let mut table = [[[0; 4]; 4]; 4];
+    let mut index = 0;
+    while index < MONOMIALS.len() {
+        let [a, b, c] = MONOMIALS[index];
+        table[a][b][c] = index;
+        table[a][c][b] = index;
+        table[b][a][c] = index;
+        table[b][c][a] = index;
+        table[c][a][b] = index;
+        table[c][b][a] = index;
+        index += 1;
+    }
+    table
+}
+
+const PRODUCT_INDICES: [[[usize; 4]; 4]; 4] = product_indices();
+
 pub(super) fn add_product(out: &mut Cubic, scale: f64, a: Linear, b: Linear, c: Linear) {
     for (i, x) in a.into_iter().enumerate() {
         for (j, y) in b.into_iter().enumerate() {
             for (k, z) in c.into_iter().enumerate() {
-                let mut indices = [i, j, k];
-                indices.sort_unstable();
-                if let Some(index) = MONOMIALS.iter().position(|&powers| powers == indices) {
-                    out[index] += scale * x * y * z;
-                }
+                out[PRODUCT_INDICES[i][j][k]] += scale * x * y * z;
             }
         }
     }
