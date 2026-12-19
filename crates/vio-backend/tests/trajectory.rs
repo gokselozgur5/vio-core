@@ -391,10 +391,18 @@ fn visual_inertial_window_updates_from_rest() -> Result<(), LmError> {
         &states[1],
         [true; POINTS.len()],
     )?;
-    let [[x], [y], [z]] = result.pose.trans.into_rows();
-    assert!(
-        (x - 0.5).abs().max(y.abs()).max(z.abs()) < 1e-8,
-        "{result:?}"
-    );
+    assert!(position_error(result, states[1]) < 1e-8, "{result:?}");
     Ok(())
+}
+
+fn position_error(state: NavigationState, reference: NavigationState) -> f64 {
+    state
+        .pose
+        .trans
+        .into_rows()
+        .into_iter()
+        .zip(reference.pose.trans.into_rows())
+        .map(|([a], [b])| (a - b).powi(2))
+        .sum::<f64>()
+        .sqrt()
 }
