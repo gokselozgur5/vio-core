@@ -1,3 +1,5 @@
+use vio_math::{Matrix, Vec3};
+
 const TOLERANCE: f64 = 1e-6;
 const POINT: [f64; 3] = [1.0, 2.0, 3.0];
 
@@ -38,4 +40,51 @@ fn right_perturbation_x_column() {
     for (actual, expected) in x_column.into_iter().zip([3.0, 0.0, 2.0]) {
         assert!((actual - expected).abs() < TOLERANCE, "{x_column:?}");
     }
+}
+
+fn right_jacobian() -> Matrix<f64, 3, 3> {
+    let rotation =
+        Matrix::<f64, 3, 3>::from_rows([[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]);
+    let skew = Vec3::from_rows(POINT.map(|value| [value])).skew().unwrap();
+    let product = rotation.checked_mul(&skew).unwrap();
+    Matrix::from_rows(product.into_rows().map(|row| row.map(|value| -value)))
+}
+
+fn max_absolute_row_sum_error(actual: [[f64; 3]; 3], expected: [[f64; 3]; 3]) -> f64 {
+    actual
+        .into_iter()
+        .zip(expected)
+        .map(|(actual, expected)| {
+            let row_sum: f64 = actual
+                .into_iter()
+                .zip(expected)
+                .map(|(a, b)| (a - b).abs())
+                .sum();
+            assert!(row_sum.is_finite());
+            row_sum
+        })
+        .fold(0.0, f64::max)
+}
+
+#[test]
+fn right_jacobian_matches_central_difference() {
+    let error = max_absolute_row_sum_error(right_jacobian().into_rows(), right_difference());
+    assert!(error < TOLERANCE, "Jacobian error {error:e}");
+}
+
+#[test]
+fn central_difference_rejects_reversed_sign() {
+    let reversed = right_jacobian()
+        .into_rows()
+        .map(|row| row.map(|value| -value));
+    let error = max_absolute_row_sum_error(reversed, right_difference());
+    assert!(error > TOLERANCE, "reversed-sign error {error:e}");
+}
+
+#[test]
+fn analytical_jacobian_rejects_left_perturbation() {
+    let left =
+        central_difference(|axis, angle| rotate_about_axis(quarter_turn_z(POINT), axis, angle));
+    let error = max_absolute_row_sum_error(right_jacobian().into_rows(), left);
+    assert!(error > TOLERANCE, "left-perturbation error {error:e}");
 }
