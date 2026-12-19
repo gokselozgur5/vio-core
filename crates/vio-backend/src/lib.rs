@@ -23,3 +23,6 @@ pub use normal::NormalEquations;
 
 mod landmark;
 pub use landmark::InverseDepthLandmark;
+
+mod projection;
+mod visual;
