@@ -50,9 +50,34 @@ fn run_caller(case: &str, declarations: &str) {
 const CALLER: &str = r#"
 int main(void) {
     const uint8_t pixels[] = {10, 20, 0, 30, 40};
-    const VioGrayImageView view = {pixels, sizeof pixels, 2, 2, 3};
+    VioGrayImageView view = {pixels, sizeof pixels, 2, 2, 3};
     uint8_t pixel = 0;
-    return vio_gray_image_read(&view, 1, 1, &pixel) == VIO_OK && pixel == 40 ? 0 : 1;
+    if (vio_gray_image_read(&view, 1, 1, &pixel) != VIO_OK || pixel != 40) return 1;
+    --view.len_bytes;
+    if (vio_gray_image_read(&view, 0, 0, &pixel) != VIO_INVALID_PARAMETER || pixel != 40) return 2;
+
+    struct Pair {
+        VioImuSample first;
+        VioImuSample gap;
+        VioImuSample last;
+    } samples = {
+        .first = {1.25, {1, 2, 3}, {4, 5, 6}},
+        .last = {4.5, {7, 8, 9}, {10, 11, 12}}
+    };
+    VioImuView imu = {
+        (const VioImuSample *)&samples, offsetof(struct Pair, last) + sizeof samples.last,
+        2, offsetof(struct Pair, last)
+    };
+    VioImuSample sample;
+    if (vio_imu_read(&imu, 0, &sample) != VIO_OK || sample.timestamp_seconds != 1.25) return 3;
+    if (vio_imu_read(&imu, 1, &sample) != VIO_OK || sample.timestamp_seconds != 4.5) return 4;
+    for (size_t i = 0; i < 3; ++i) {
+        if (sample.gyro_rad_per_sec[i] != samples.last.gyro_rad_per_sec[i]) return 5;
+        if (sample.accel_m_per_sec2[i] != samples.last.accel_m_per_sec2[i]) return 6;
+    }
+    --imu.len_bytes;
+    if (vio_imu_read(&imu, 0, &sample) != VIO_INVALID_PARAMETER) return 7;
+    return sample.timestamp_seconds == 4.5 ? 0 : 8;
 }
 "#;
 
