@@ -42,7 +42,8 @@ fn gradient_matches_an_independent_cost_derivative() {
         }
     };
     let cauchy = |r: f64| 2.0 * (r * r / 4.0).ln_1p();
-    let cases: [(RobustLoss, fn(f64) -> f64); 2] = [
+    type ReferenceCost = fn(f64) -> f64;
+    let cases: [(RobustLoss, ReferenceCost); 2] = [
         (RobustLoss::Huber { scale: 2.0 }, huber),
         (RobustLoss::Cauchy { scale: 2.0 }, cauchy),
     ];

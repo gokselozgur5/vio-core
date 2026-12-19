@@ -5,7 +5,11 @@ use crate::RobustLoss;
 type WeightedBlock<const M: usize, const N: usize> = (f64, [f64; M], [[f64; N]; M]);
 
 /// Residuals and right-tangent Jacobians scaled for a robust Gauss-Newton step.
-/// The returned cost is the robust objective evaluated before scaling.
+/// Returns the objective cost, weighted residual, and weighted Jacobian.
+///
+/// For residual norm `s`, both arrays are multiplied by `sqrt(w)`, where
+/// `w = cost'(s) / s` for positive `s` and `w = 1` at zero. This gives the
+/// objective gradient and the Gauss-Newton Hessian approximation.
 pub fn robustify<const M: usize, const N: usize>(
     loss: RobustLoss,
     residual: &[f64; M],
