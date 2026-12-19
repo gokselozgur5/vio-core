@@ -139,3 +139,35 @@ fn projection_is_invariant_under_extreme_ray_scaling() {
         Err(VioError::NonFiniteInput)
     );
 }
+
+#[test]
+fn single_precision_angular_round_trip() {
+    let model =
+        KannalaBrandt::new([200.0_f32, 230.0, 100.0, 90.0], [0.02, 0.0, 0.0, 0.0], 2.4).unwrap();
+    let point = Vec3::from_rows([[0.6_f32], [-0.8], [-0.2]]);
+    let pixel = model.project(&point).unwrap();
+    let recovered = model.unproject(&pixel).unwrap();
+    let norm = 1.04_f32.sqrt();
+    for ([actual], [expected]) in recovered.into_rows().into_iter().zip(point.into_rows()) {
+        assert!((actual - expected / norm).abs() < 5e-7);
+    }
+}
+
+#[test]
+fn invalid_calibration_returns_typed_errors() {
+    let intrinsics = [1.0_f64, 1.0, 0.0, 0.0];
+    for limit in [0.0, -1.0, core::f64::consts::PI] {
+        assert_eq!(
+            KannalaBrandt::new(intrinsics, [0.0; 4], limit),
+            Err(VioError::InvalidParameter)
+        );
+    }
+    assert_eq!(
+        KannalaBrandt::new(intrinsics, [f64::NAN; 4], 1.0),
+        Err(VioError::NonFiniteInput)
+    );
+    assert_eq!(
+        KannalaBrandt::new([0.0, 1.0, 0.0, 0.0], [0.0; 4], 1.0),
+        Err(VioError::InvalidParameter)
+    );
+}
