@@ -119,3 +119,52 @@ pub fn pyramid_len(size: (usize, usize), levels: usize) -> Result<usize, Pyramid
     }
     Ok(total)
 }
+
+/// Builds exactly `levels` tightly packed images in caller-provided storage.
+///
+/// The iterator yields level zero first, followed by successive octaves.
+/// Validation finishes before any writes. Extra output bytes are untouched.
+pub fn build_pyramid<'a>(
+    image: GrayImage<'_>,
+    levels: usize,
+    output: &'a mut [u8],
+) -> Result<impl ExactSizeIterator<Item = GrayImage<'a>>, PyramidError> {
+    let (width, height) = image.size();
+    let len = pyramid_len(image.size(), levels)?;
+    let packed = output.get_mut(..len).ok_or(PyramidError::OutputTooShort)?;
+    let (base, mut rest) = packed.split_at_mut(width * height);
+    for (dst, src) in base
+        .chunks_exact_mut(width)
+        .zip(image.pixels.chunks(image.stride))
+    {
+        dst.copy_from_slice(&src[..width]);
+    }
+
+    let mut previous = GrayImage {
+        pixels: base,
+        width,
+        height,
+        stride: width,
+    };
+    for _ in 1..levels {
+        let (width, height) = half_size(previous.size());
+        let (next, tail) = rest.split_at_mut(width * height);
+        previous = previous.downsample(next)?;
+        rest = tail;
+    }
+
+    let mut remaining: &'a [u8] = packed;
+    let mut size = image.size();
+    Ok((0..levels).map(move |_| {
+        let (width, height) = size;
+        let (pixels, tail) = remaining.split_at(width * height);
+        remaining = tail;
+        size = half_size(size);
+        GrayImage {
+            pixels,
+            width,
+            height,
+            stride: width,
+        }
+    }))
+}
