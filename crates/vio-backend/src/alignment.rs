@@ -1,8 +1,10 @@
 use crate::{DynamicError, DynamicInterval};
 use vio_math::{So3, Vec3};
+
 pub(crate) struct AlignedInterval {
     pub dt: f64,
     pub visual_rate: [f64; 3],
+    visual_rate_roundoff: f64,
     pub inertial_rate: [f64; 3],
     pub delta_velocity: [f64; 3],
 }
@@ -21,6 +23,12 @@ impl AlignedInterval {
         let dt = duration as f64 * 1e-9;
         let [a, b] = [positions[0].into_rows(), positions[1].into_rows()];
         let visual_rate = core::array::from_fn(|i| (b[i][0] - a[i][0]) / dt);
+        let visual_rate_roundoff = a
+            .into_iter()
+            .chain(b)
+            .map(|[x]| x.abs())
+            .fold(0.0, f64::max)
+            * (2.0 * f64::EPSILON / dt);
         let rotate = |vector: &Vec3<f64>| {
             rotation
                 .act(vector)
@@ -43,6 +51,7 @@ impl AlignedInterval {
         Ok(Self {
             dt,
             visual_rate,
+            visual_rate_roundoff,
             inertial_rate,
             delta_velocity,
         })
@@ -62,7 +71,7 @@ pub(crate) fn aligned<'a>(
 }
 
 impl AlignedInterval {
-    pub(crate) fn accelerations(&self, next: &Self) -> ([f64; 3], [f64; 3]) {
+    pub(crate) fn accelerations(&self, next: &Self) -> ([f64; 3], [f64; 3], f64) {
         // Subtract adjacent interval-average rates to eliminate velocity.
         let midpoint_dt = 0.5 * (self.dt + next.dt);
         let visual =
@@ -70,6 +79,9 @@ impl AlignedInterval {
         let inertial = core::array::from_fn(|i| {
             (next.inertial_rate[i] - self.inertial_rate[i] + self.delta_velocity[i]) / midpoint_dt
         });
-        (visual, inertial)
+        // Bound the acceleration error from differencing rounded positions
+        // before allowing small visual changes to count as excitation.
+        let roundoff = (self.visual_rate_roundoff + next.visual_rate_roundoff) / midpoint_dt;
+        (visual, inertial, roundoff)
     }
 }

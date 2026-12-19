@@ -70,8 +70,8 @@ pub fn initialize_dynamic(
     let mut fit = crate::scale::ScaleFit::default();
     for interval in aligned {
         let interval = interval?;
-        let (visual, inertial) = previous.accelerations(&interval);
-        fit.push(visual, inertial);
+        let (visual, inertial, roundoff) = previous.accelerations(&interval);
+        fit.push(visual, inertial, roundoff);
         previous = interval;
     }
     let estimate = fit.solve()?;
