@@ -1,5 +1,5 @@
 use vio_imu::{ImuNoise, MotionCovariance, MotionIntegrator, MotionSample};
-use vio_math::Vec3;
+use vio_math::{Matrix, Vec3, VioError};
 
 #[test]
 fn rank_deficient_anisotropic_noise_stays_symmetric() {
@@ -33,4 +33,27 @@ fn rank_deficient_anisotropic_noise_stays_symmetric() {
     assert_eq!(integrator.covariance(), MotionCovariance::zero());
     integrator.integrate(&samples).unwrap();
     assert_eq!(integrator.covariance().matrix(), matrix);
+}
+
+#[test]
+fn invalid_noise_is_rejected() {
+    assert_eq!(
+        ImuNoise::<f64>::diagonal([-1.0; 6]).unwrap_err(),
+        VioError::InvalidParameter
+    );
+    assert_eq!(
+        ImuNoise::<f64>::diagonal([f64::NAN; 6]).unwrap_err(),
+        VioError::NonFiniteInput
+    );
+    let mut rows = Matrix::<f64, 6, 6>::identity().into_rows();
+    rows[0][3] = 2.0;
+    assert_eq!(
+        ImuNoise::new(Matrix::from_rows(rows)).unwrap_err(),
+        VioError::InvalidParameter
+    );
+    rows[3][0] = 2.0;
+    assert_eq!(
+        ImuNoise::new(Matrix::from_rows(rows)).unwrap_err(),
+        VioError::InvalidParameter
+    );
 }
