@@ -41,3 +41,34 @@ pub(super) fn add_product(out: &mut Cubic, scale: f64, a: Linear, b: Linear, c: 
         }
     }
 }
+
+fn evaluate(coefficients: &[f64], x: f64) -> f64 {
+    coefficients
+        .iter()
+        .rev()
+        .fold(0.0, |value, &c| value * x + c)
+}
+
+fn bisect(coefficients: &[f64], mut left: f64, mut right: f64) -> f64 {
+    let sign = evaluate(coefficients, left).is_sign_negative();
+    for _ in 0..52 {
+        let middle = (left + right) * 0.5;
+        let value = evaluate(coefficients, middle);
+        if value == 0.0 {
+            return middle;
+        }
+        if value.is_sign_negative() == sign {
+            left = middle;
+        } else {
+            right = middle;
+        }
+    }
+    (left + right) * 0.5
+}
+
+fn append(roots: &mut [f64; 10], count: &mut usize, root: f64) {
+    if *count < roots.len() && (*count == 0 || (root - roots[*count - 1]).abs() > 1e-12) {
+        roots[*count] = root;
+        *count += 1;
+    }
+}
