@@ -226,7 +226,7 @@ fn camera_points(seed: u64) -> [[f64; 3]; 3] {
 }
 
 #[test]
-fn seeded_angular_projection_jacobians() {
+fn seeded_angular_camera_jacobians() {
     let [fx, fy, cx, cy, a, b, c, d] = ANGULAR;
     let model = vio_camera::KannalaBrandt::new([fx, fy, cx, cy], [a, b, c, d], 2.2).unwrap();
     for seed in SEEDS {
@@ -237,7 +237,7 @@ fn seeded_angular_projection_jacobians() {
                 .unwrap_or_else(|error| {
                     panic!("seed {seed:#018x}, angular point {xyz:?}: {error:?}")
                 });
-            let spatial = difference(xyz, 1e-5, |p| angular_project(p, ANGULAR));
+            let spatial = difference(xyz, 2e-6, |p| angular_project(p, ANGULAR));
             let intrinsics = difference(ANGULAR, 1e-5, |k| angular_project(xyz, k));
             let spatial = row_error(result.point.into_rows(), spatial);
             let intrinsics = row_error(result.intrinsics.into_rows(), intrinsics);
@@ -245,6 +245,45 @@ fn seeded_angular_projection_jacobians() {
                 spatial < TOLERANCE && intrinsics < TOLERANCE,
                 "seed {seed:#018x}, angular point {xyz:?}: point max row error {spatial:e}, intrinsics max row error {intrinsics:e}"
             );
+            let pixel = angular_project(xyz, ANGULAR);
+            let bearing = model
+                .unproject_with_jacobians(&pixel)
+                .unwrap_or_else(|error| {
+                    panic!("seed {seed:#018x}, angular point {xyz:?}, pixel {pixel:?}: {error:?}")
+                });
+            let pixel_error = row_error(
+                bearing.pixel.into_rows(),
+                difference(pixel, 1e-5, |uv| angular_bearing(uv, ANGULAR)),
+            );
+            let calibration_error = row_error(
+                bearing.intrinsics.into_rows(),
+                difference(ANGULAR, 5e-8, |k| angular_bearing(pixel, k)),
+            );
+            assert!(
+                pixel_error < TOLERANCE && calibration_error < TOLERANCE,
+                "seed {seed:#018x}, angular point {xyz:?}, pixel {pixel:?}: bearing pixel max row error {pixel_error:e}, intrinsics max row error {calibration_error:e}"
+            );
         }
     }
+}
+
+fn angular_bearing([u, v]: [f64; 2], [fx, fy, cx, cy, a, b, c, d]: [f64; 8]) -> [f64; 3] {
+    let (x, y) = ((u - cx) / fx, (v - cy) / fy);
+    let radius = x.hypot(y);
+    if radius == 0.0 {
+        return [0.0, 0.0, 1.0];
+    }
+
+    // Bisect the increasing radial polynomial on the calibrated interval.
+    let (mut low, mut high) = (0.0, 2.2);
+    for _ in 0..54 {
+        let mid = (low + high) / 2.0;
+        if angular_radius(mid, [a, b, c, d]) < radius {
+            low = mid;
+        } else {
+            high = mid;
+        }
+    }
+    let (sin, cos) = ((low + high) / 2.0).sin_cos();
+    [x / radius * sin, y / radius * sin, cos]
 }
