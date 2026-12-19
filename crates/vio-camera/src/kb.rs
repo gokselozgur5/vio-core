@@ -204,3 +204,30 @@ where
         Ok((pixel, Matrix::from_rows(rows)))
     }
 }
+
+impl<T> crate::CameraModel<T> for KannalaBrandt<T>
+where
+    T: Scalar
+        + Send
+        + Sync
+        + Add<Output = T>
+        + Sub<Output = T>
+        + Mul<Output = T>
+        + Div<Output = T>
+        + Neg<Output = T>,
+{
+    fn project(&self, point: &Vec3<T>) -> Result<[T; 2], VioError> {
+        KannalaBrandt::project(self, point)
+    }
+
+    fn project_with_jacobian(
+        &self,
+        point: &Vec3<T>,
+    ) -> Result<([T; 2], Matrix<T, 2, 3>), VioError> {
+        KannalaBrandt::project_with_jacobian(self, point)
+    }
+
+    fn unproject(&self, pixel: &[T; 2]) -> Result<Vec3<T>, VioError> {
+        KannalaBrandt::unproject(self, pixel)
+    }
+}
