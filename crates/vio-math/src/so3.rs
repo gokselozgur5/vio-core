@@ -130,3 +130,48 @@ where
         Ok((angle, [u, v, w].map(|component| component / scaled_norm)))
     }
 }
+
+impl<T: Scalar> So3<T> {
+    /// Returns the inverse rotation.
+    pub fn inverse(&self) -> Self {
+        Self {
+            mat: self.mat.transpose(),
+        }
+    }
+}
+
+impl<T: Scalar + Add<Output = T> + Mul<Output = T>> So3<T> {
+    /// Composes rotations, applying the right-hand rotation first.
+    pub fn compose(&self, rhs: &Self) -> Result<Self, crate::VioError> {
+        Ok(Self {
+            mat: self.apply(&rhs.mat)?,
+        })
+    }
+
+    /// Rotates a column vector, rejecting non-finite input or overflow.
+    pub fn act(&self, vector: &crate::Vec3<T>) -> Result<crate::Vec3<T>, crate::VioError> {
+        self.apply(vector)
+    }
+
+    fn apply<const C: usize>(
+        &self,
+        rhs: &Matrix<T, 3, C>,
+    ) -> Result<Matrix<T, 3, C>, crate::VioError> {
+        checked_apply(&self.mat, rhs)
+    }
+}
+
+pub(crate) fn checked_apply<T: Scalar + Add<Output = T> + Mul<Output = T>, const C: usize>(
+    lhs: &Matrix<T, 3, 3>,
+    rhs: &Matrix<T, 3, C>,
+) -> Result<Matrix<T, 3, C>, crate::VioError> {
+    let rhs = rhs.into_rows();
+    let rows = lhs
+        .into_rows()
+        .map(|[x, y, z]| core::array::from_fn(|j| x * rhs[0][j] + y * rhs[1][j] + z * rhs[2][j]));
+    if rows.iter().flatten().all(|entry| entry.is_finite()) {
+        Ok(Matrix::from_rows(rows))
+    } else {
+        Err(crate::VioError::NonFiniteInput)
+    }
+}
