@@ -41,3 +41,46 @@ fn rejects_flat_patch() {
     let image = GrayImage::new(&[100; 49], (7, 7), 7).unwrap();
     assert_eq!(detect_corners(image, 0, &mut []), Ok(0));
 }
+
+#[test]
+fn prefers_stronger_neighbors_then_earlier_rows_and_columns() {
+    for (other_x, other_y) in [(5, 3), (3, 4)] {
+        let mut pixels = [0; 81];
+        pixels[3 * 9 + 4] = 200;
+        for contrast in [200, 201] {
+            pixels[other_y * 9 + other_x] = contrast;
+            let image = GrayImage::new(&pixels, (9, 9), 9).unwrap();
+            let mut output = [EMPTY; 2];
+            let (x, y) = if contrast == 200 {
+                (4, 3)
+            } else {
+                (other_x, other_y)
+            };
+            assert_eq!(detect_corners(image, 100, &mut output), Ok(1));
+            assert_eq!(
+                output,
+                [
+                    FastCorner {
+                        x,
+                        y,
+                        score: contrast
+                    },
+                    EMPTY
+                ]
+            );
+        }
+    }
+}
+
+#[test]
+fn rejects_centers_without_a_complete_ring_and_ignores_padding() {
+    // All visible pixels are flat except for a bright pixel on the left edge.
+    let pixels = [
+        0, 0, 0, 0, 0, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 255, 255, 0, 0, 0,
+        0, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0,
+    ];
+    for size in [(7, 7), (6, 7), (7, 6), (1, 1)] {
+        let image = GrayImage::new(&pixels, size, 8).unwrap();
+        assert_eq!(detect_corners(image, 0, &mut []), Ok(0));
+    }
+}
