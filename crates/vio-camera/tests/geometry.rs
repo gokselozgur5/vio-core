@@ -269,10 +269,17 @@ fn seeded_angular_camera_jacobians() {
                 bearing.pixel.into_rows(),
                 difference(pixel, 1e-5, |uv| angular_bearing(uv, ANGULAR)),
             );
-            let calibration_error = row_error(
-                bearing.intrinsics.into_rows(),
-                difference(ANGULAR, 5e-8, |k| angular_bearing(pixel, k)),
-            );
+            // Rear rays amplify the leading central-difference truncation error
+            // in the higher-order distortion terms. Richardson extrapolation
+            // cancels the quadratic step-size term using the same inverse.
+            let h = 1e-7;
+            let evaluate = |k| angular_bearing(pixel, k);
+            let coarse = difference(ANGULAR, h, evaluate);
+            let fine = difference(ANGULAR, h / 2.0, evaluate);
+            let calibration = std::array::from_fn(|row| {
+                std::array::from_fn(|column| (4.0 * fine[row][column] - coarse[row][column]) / 3.0)
+            });
+            let calibration_error = row_error(bearing.intrinsics.into_rows(), calibration);
             assert!(
                 pixel_error < TOLERANCE && calibration_error < TOLERANCE,
                 "seed {seed:#018x}, angular point {xyz:?}, pixel {pixel:?}: bearing pixel max row error {pixel_error:e}, intrinsics max row error {calibration_error:e}"
