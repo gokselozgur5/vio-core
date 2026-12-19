@@ -46,3 +46,31 @@ impl<T: Copy + From<u8>, const N: usize> Matrix<T, N, N> {
         matrix
     }
 }
+
+macro_rules! impl_checked_mul {
+    ($scalar:ty) => {
+        impl<const R: usize, const C: usize> Matrix<$scalar, R, C> {
+            /// Multiplies two matrices with matching inner dimensions.
+            pub fn checked_mul<const K: usize>(
+                &self,
+                rhs: &Matrix<$scalar, C, K>,
+            ) -> Result<Matrix<$scalar, R, K>, crate::VioError> {
+                let mut product = Matrix::<$scalar, R, K>::zeros();
+                for (left_row, output_row) in self.rows.iter().zip(&mut product.rows) {
+                    for (column, entry) in output_row.iter_mut().enumerate() {
+                        for (left, right_row) in left_row.iter().zip(&rhs.rows) {
+                            *entry += *left * right_row[column];
+                            if !entry.is_finite() {
+                                return Err(crate::VioError::NonFiniteInput);
+                            }
+                        }
+                    }
+                }
+                Ok(product)
+            }
+        }
+    };
+}
+
+impl_checked_mul!(f32);
+impl_checked_mul!(f64);
