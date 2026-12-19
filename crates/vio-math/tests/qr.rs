@@ -34,3 +34,46 @@ fn rejects_dependent_nonzero_columns() {
         Err(VioError::SingularMatrix)
     );
 }
+
+#[test]
+fn solves_at_extreme_uniform_scales() {
+    for scale in [1e-200_f64, 1e200] {
+        let matrix = Matrix::from_rows([[scale, scale], [scale, -scale], [scale, 0.0]]);
+        let rhs = Matrix::from_rows([[scale], [3.0 * scale], [2.0 * scale]]);
+        let [[x], [y]] = solve_least_squares(&matrix, &rhs).unwrap().into_rows();
+        assert!((x - 2.0).abs() < 1e-12);
+        assert!((y + 1.0).abs() < 1e-12);
+    }
+}
+
+#[test]
+fn rejects_invalid_dimensions() {
+    let wide = Matrix::from_rows([[1.0_f64, 2.0]]);
+    let empty = Matrix::<f64, 1, 0>::from_rows([[]]);
+    let rhs = Matrix::from_rows([[1.0]]);
+    assert_eq!(
+        solve_least_squares(&wide, &rhs),
+        Err(VioError::InvalidParameter)
+    );
+    assert_eq!(
+        solve_least_squares(&empty, &rhs),
+        Err(VioError::InvalidParameter)
+    );
+}
+
+#[test]
+fn rejects_nonfinite_inputs_and_overflow() {
+    let max = f32::MAX;
+    for (matrix, rhs) in [
+        ([[1.0], [f32::NAN]], [[1.0], [0.0]]),
+        ([[1.0], [0.0]], [[1.0], [f32::INFINITY]]),
+        ([[max], [max]], [[0.0], [0.0]]),
+        ([[1.0], [1.0]], [[max], [max]]),
+        ([[0.25], [0.0]], [[max], [0.0]]),
+    ] {
+        assert_eq!(
+            solve_least_squares(&Matrix::from_rows(matrix), &Matrix::from_rows(rhs)),
+            Err(VioError::NonFiniteInput)
+        );
+    }
+}
