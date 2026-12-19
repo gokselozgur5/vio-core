@@ -125,3 +125,48 @@ fn validates_interval_support_and_timestamps() {
         Err(StationaryError::TimestampOverflow)
     );
 }
+
+#[test]
+fn rejects_wrong_gravity_magnitude_and_nonfinite_measurements() {
+    for force in [[0.0; 3], [0.0, 0.0, 10.0]] {
+        let samples = core::array::from_fn::<_, 3, _>(|i| sample(i as i64, force, [0.0; 3]));
+        assert_eq!(
+            initialize_stationary(&samples, &LIMITS),
+            Err(StationaryError::MotionDetected)
+        );
+    }
+    let mut samples =
+        core::array::from_fn::<_, 3, _>(|i| sample(i as i64, [0.0, 0.0, 9.75], [0.0; 3]));
+    samples[2].angular_velocity = Vec3::from_rows([[f64::NAN], [0.0], [0.0]]);
+    assert_eq!(
+        initialize_stationary(&samples, &LIMITS),
+        Err(StationaryError::NonFiniteMeasurement)
+    );
+}
+
+#[test]
+fn rejects_invalid_thresholds() {
+    for tolerance in [f64::NAN, f64::INFINITY, -0.1, LIMITS.gravity_magnitude] {
+        let limits = StationaryThresholds {
+            gravity_tolerance: tolerance,
+            ..LIMITS
+        };
+        assert_eq!(
+            initialize_stationary::<f64>(&[], &limits),
+            Err(StationaryError::InvalidThresholds)
+        );
+    }
+}
+
+#[test]
+fn rejects_gyro_scatter_even_below_the_angular_speed_limit() {
+    let samples = [
+        sample(0, [0.0, 0.0, 9.75], [0.0, 0.0, -0.01]),
+        sample(1, [0.0, 0.0, 9.75], [0.0; 3]),
+        sample(2, [0.0, 0.0, 9.75], [0.0, 0.0, 0.01]),
+    ];
+    assert_eq!(
+        initialize_stationary(&samples, &LIMITS),
+        Err(StationaryError::MotionDetected)
+    );
+}
