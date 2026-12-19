@@ -148,3 +148,24 @@ fn invalid_later_intervals_roll_back_motion_and_uncertainty() {
     samples[2] = end;
     integrator.integrate(&samples).unwrap();
 }
+
+#[test]
+fn noise_validation_accounts_for_different_axis_scales() {
+    let mut rows = Matrix::<f64, 6, 6>::identity().into_rows();
+    rows[1][1] = -1e-20;
+    assert_eq!(
+        ImuNoise::new(Matrix::from_rows(rows)).unwrap_err(),
+        VioError::InvalidParameter
+    );
+    rows[1][1] = 1e-20;
+    rows[2][2] = 1e-20;
+    rows[1][2] = 2e-20;
+    rows[2][1] = 2e-20;
+    assert_eq!(
+        ImuNoise::new(Matrix::from_rows(rows)).unwrap_err(),
+        VioError::InvalidParameter
+    );
+    rows[1][2] = 1e-20;
+    rows[2][1] = 1e-20;
+    ImuNoise::new(Matrix::from_rows(rows)).unwrap();
+}
