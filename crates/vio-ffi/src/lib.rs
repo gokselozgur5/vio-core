@@ -12,3 +12,6 @@ pub use status::VioStatus;
 
 mod types;
 pub use types::{VioGrayImageView, VioImuSample, VioImuView, VioInitOptions};
+
+mod image;
+pub use image::vio_gray_image_read;
