@@ -155,6 +155,28 @@ where
         Ok((angle, Vec3::from_rows(acceleration)))
     }
 
+    fn advance_translation_jacobians(
+        velocity_jacobian: &mut [[T; 3]; 3],
+        position_jacobian: &mut [[T; 3]; 3],
+        negative_force_derivative: [[T; 3]; 3],
+        dt: T,
+    ) -> Result<(), VioError> {
+        let half_dt = dt * <T as From<f32>>::from(0.5);
+        for (row, force_row) in negative_force_derivative.iter().enumerate() {
+            for (column, &force_entry) in force_row.iter().enumerate() {
+                let velocity = &mut velocity_jacobian[row][column];
+                let position = &mut position_jacobian[row][column];
+                let dv = -force_entry * dt;
+                *position = *position + (*velocity * dt + dv * half_dt);
+                *velocity = *velocity + dv;
+                if !position.is_finite() || !velocity.is_finite() {
+                    return Err(VioError::NonFiniteInput);
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn advance(
         delta: MotionDelta<T>,
         increment: &So3<T>,
@@ -220,19 +242,12 @@ macro_rules! impl_integrate {
                     // uses the interval's starting rotation and tangent.
                     let force_skew = delta.rotation.matrix().checked_mul(&acceleration.skew()?)?;
                     let force_derivative = force_skew.checked_mul(&rotation_jacobian)?.into_rows();
-                    let half_dt = dt * 0.5;
-                    for (row, force_row) in force_derivative.iter().enumerate() {
-                        for (column, &force_entry) in force_row.iter().enumerate() {
-                            let velocity = &mut velocity_jacobian[row][column];
-                            let position = &mut position_jacobian[row][column];
-                            let dv = -force_entry * dt;
-                            *position += *velocity * dt + dv * half_dt;
-                            *velocity += dv;
-                            if !position.is_finite() || !velocity.is_finite() {
-                                return Err(VioError::NonFiniteInput);
-                            }
-                        }
-                    }
+                    Self::advance_translation_jacobians(
+                        &mut velocity_jacobian,
+                        &mut position_jacobian,
+                        force_derivative,
+                        dt,
+                    )?;
 
                     let increment = So3::exp(&angle)?;
                     let transported = increment
