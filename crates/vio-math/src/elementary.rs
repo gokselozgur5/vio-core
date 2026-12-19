@@ -129,3 +129,37 @@ fn reduce_angle(value: f64) -> (u64, f64) {
     let remainder = (fraction + product[top] as f64) * scale * core::f64::consts::FRAC_PI_2;
     (quadrant, if round_up == 0 { remainder } else { -remainder })
 }
+
+pub(crate) fn sin_cos(value: f64) -> (f64, f64) {
+    use core::f64::consts::FRAC_PI_4;
+
+    if !value.is_finite() {
+        return (f64::NAN, f64::NAN);
+    }
+    if value == 0.0 {
+        return (value, 1.0);
+    }
+    let magnitude = value.abs();
+    let (quadrant, angle) = if magnitude <= FRAC_PI_4 {
+        (0, magnitude)
+    } else {
+        reduce_angle(magnitude)
+    };
+
+    // Evaluate the Taylor polynomials on the reduced interval.
+    let square = -angle * angle;
+    let (mut sin_factor, mut cos) = (1.0, 1.0);
+    for n in (1..=9).rev() {
+        let even = f64::from(2 * n);
+        sin_factor = 1.0 + square * sin_factor / (even * (even + 1.0));
+        cos = 1.0 + square * cos / (even * (even - 1.0));
+    }
+    let sin = angle * sin_factor;
+    let (sin, cos) = match quadrant {
+        0 => (sin, cos),
+        1 => (cos, -sin),
+        2 => (-sin, -cos),
+        _ => (-cos, sin),
+    };
+    (if value.is_sign_negative() { -sin } else { sin }, cos)
+}
