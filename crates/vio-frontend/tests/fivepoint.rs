@@ -132,3 +132,23 @@ fn rejects_invalid_rays_with_typed_errors() {
         );
     }
 }
+
+#[test]
+fn ray_magnitude_and_sign_preserve_the_candidate_set() {
+    let matches = scene(ROTATION, TRANSLATION, POINTS);
+    let scaled = matches.map(|pair| Match {
+        source: Vec3::from_rows(pair.source.into_rows().map(|[v]| [-v * 1e150])),
+        destination: Vec3::from_rows(pair.destination.into_rows().map(|[v]| [v * 1e-150])),
+    });
+    let original = essential_candidates(&matches).unwrap();
+    let rescaled = essential_candidates(&scaled).unwrap();
+    assert_eq!(original.as_slice().len(), rescaled.as_slice().len());
+    for matrix in original.as_slice() {
+        let a = matrix.into_rows();
+        assert!(rescaled.as_slice().iter().any(|other| {
+            let b = other.into_rows();
+            let inner: f64 = a.into_iter().zip(b).map(|(x, y)| dot(x, y)).sum();
+            (inner.abs() - 1.0).abs() < 1e-10
+        }));
+    }
+}
