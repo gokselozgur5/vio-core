@@ -30,23 +30,29 @@ pub fn integrate_angular_interval(
 
     let mut rotation = So3::identity();
     for (start, end) in samples.iter().zip(samples.iter().skip(1)) {
-        if end.timestamp_ns <= start.timestamp_ns {
-            return Err(VioError::NonMonotonicTimestamp);
-        }
-        let duration_ns = end
-            .timestamp_ns
-            .checked_sub(start.timestamp_ns)
-            .ok_or(VioError::InvalidParameter)?;
+        let duration_ns = interval_ns(start.timestamp_ns, end.timestamp_ns)?;
         let rate = start.angular_velocity.into_rows();
-        if !rate.iter().all(|[value]| value.is_finite()) {
-            return Err(VioError::NonFiniteInput);
-        }
-        if rate.iter().map(|[value]| value * value).sum::<f64>() > 35.0 * 35.0 {
-            return Err(VioError::InvalidImuSample);
-        }
+        check_angular_rate(rate)?;
         let seconds = duration_ns as EstimatorScalar / 1_000_000_000.0;
         let increment = Vec3::from_rows(rate.map(|[value]| [value * seconds]));
         rotation = rotation.compose(&So3::exp(&increment)?)?;
     }
     Ok(rotation)
+}
+
+pub(crate) fn interval_ns(start: i64, end: i64) -> Result<i64, VioError> {
+    if end <= start {
+        return Err(VioError::NonMonotonicTimestamp);
+    }
+    end.checked_sub(start).ok_or(VioError::InvalidParameter)
+}
+
+pub(crate) fn check_angular_rate(rate: [[f64; 1]; 3]) -> Result<(), VioError> {
+    if !rate.iter().all(|[value]| value.is_finite()) {
+        return Err(VioError::NonFiniteInput);
+    }
+    if rate.iter().map(|[value]| value * value).sum::<f64>() > 35.0 * 35.0 {
+        return Err(VioError::InvalidImuSample);
+    }
+    Ok(())
 }
