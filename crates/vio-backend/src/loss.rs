@@ -11,10 +11,6 @@ impl RobustLoss {
     /// Returns the cost, using the convention that the quadratic cost is
     /// one half of the squared residual norm.
     pub fn cost(self, norm: f64) -> Result<f64, VioError> {
-        Ok(self.evaluate(norm)?.0)
-    }
-
-    pub(crate) fn evaluate(self, norm: f64) -> Result<(f64, f64), VioError> {
         let (Self::Huber { scale } | Self::Cauchy { scale }) = self;
         if !scale.is_finite() || !norm.is_finite() {
             return Err(VioError::NonFiniteInput);
@@ -23,19 +19,19 @@ impl RobustLoss {
             return Err(VioError::InvalidParameter);
         }
 
-        let (cost, radial_derivative) = match self {
-            Self::Huber { .. } if norm <= scale => ((0.5 * norm) * norm, norm),
-            Self::Huber { .. } => (scale * (norm - 0.5 * scale), scale),
+        let cost = match self {
+            Self::Huber { .. } if norm <= scale => (0.5 * norm) * norm,
+            Self::Huber { .. } => scale * (norm - 0.5 * scale),
             Self::Cauchy { .. } => cauchy(norm, scale),
         };
         if !cost.is_finite() {
             return Err(VioError::NonFiniteInput);
         }
-        Ok((cost, radial_derivative))
+        Ok(cost)
     }
 }
 
-fn cauchy(norm: f64, scale: f64) -> (f64, f64) {
+fn cauchy(norm: f64, scale: f64) -> f64 {
     if norm <= scale {
         let ratio = norm / scale;
         let x = ratio * ratio;
@@ -45,7 +41,7 @@ fn cauchy(norm: f64, scale: f64) -> (f64, f64) {
         } else {
             ln_positive(rounded_sum) / (rounded_sum - 1.0)
         };
-        return (((0.5 * correction) * norm) * norm, norm / rounded_sum);
+        return ((0.5 * correction) * norm) * norm;
     }
     let inverse = scale / norm;
     let denominator = 1.0 + inverse * inverse;
@@ -54,8 +50,7 @@ fn cauchy(norm: f64, scale: f64) -> (f64, f64) {
     } else {
         ln_positive(norm) - ln_positive(scale)
     };
-    let cost = (scale * (log_ratio + 0.5 * ln_positive(denominator))) * scale;
-    (cost, (scale / denominator) * inverse)
+    (scale * (log_ratio + 0.5 * ln_positive(denominator))) * scale
 }
 
 // Reduce the mantissa to [1, 2) and evaluate the atanh series, where |z| <= 1/3.
