@@ -1,4 +1,5 @@
 use crate::pyramid::GrayImage;
+
 const RING: [(isize, isize); 16] = [
     (0, -3),
     (1, -3),
@@ -18,6 +19,7 @@ const RING: [(isize, isize); 16] = [
     (-1, -3),
 ];
 const ARC_LEN: usize = 9;
+
 /// Scores a center on a radius-three FAST ring.
 ///
 /// The score is the largest minimum contrast across all circular runs of nine
@@ -28,11 +30,15 @@ pub fn corner_score(image: GrayImage<'_>, x: usize, y: usize) -> u8 {
     if !(3..width.saturating_sub(3)).contains(&x) || !(3..height.saturating_sub(3)).contains(&y) {
         return 0;
     }
+
     let center = image.row(y).unwrap()[x];
     let mut ring = [0; RING.len() + ARC_LEN - 1];
-    for (sample, (dx, dy)) in ring.iter_mut().zip(RING.into_iter().cycle()) {
+    let (samples, wrap) = ring.split_at_mut(RING.len());
+    for (sample, (dx, dy)) in samples.iter_mut().zip(RING) {
         *sample = image.row(y.wrapping_add_signed(dy)).unwrap()[x.wrapping_add_signed(dx)];
     }
+    wrap.copy_from_slice(&samples[..ARC_LEN - 1]);
+
     let mut score = 0;
     for arc in ring.windows(ARC_LEN) {
         let (mut darkest, mut brightest) = (u8::MAX, u8::MIN);
