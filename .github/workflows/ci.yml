@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup component add rustfmt clippy
+      - run: rustup target add thumbv7em-none-eabihf
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test --locked --workspace
+      - run: cargo check --locked -p vio-math --no-default-features --target thumbv7em-none-eabihf
+      - name: Check normal dependencies
+        run: |
+          tree=$(cargo tree --locked -p vio-math --edges normal)
+          printf '%s\n' "$tree"
+          [[ "$tree" == 'vio-math v'* && "$tree" != *$'\n'* ]]
