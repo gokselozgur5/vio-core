@@ -14,3 +14,6 @@ mod polynomial;
 
 #[allow(dead_code)]
 mod essential;
+
+#[allow(dead_code)]
+mod fivepoint;
