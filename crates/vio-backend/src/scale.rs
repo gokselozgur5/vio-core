@@ -9,11 +9,13 @@ pub(crate) struct ScaleFit {
     inertial_mean: [f64; 3],
     variance: f64,
     covariance: f64,
+    roundoff: f64,
 }
 
 impl ScaleFit {
-    pub(crate) fn push(&mut self, visual: [f64; 3], inertial: [f64; 3]) {
+    pub(crate) fn push(&mut self, visual: [f64; 3], inertial: [f64; 3], roundoff: f64) {
         self.count += 1.0;
+        self.roundoff = self.roundoff.max(roundoff);
         for (axis, (visual, inertial)) in visual.into_iter().zip(inertial).enumerate() {
             let dx = visual - self.visual_mean[axis];
             let dy = inertial - self.inertial_mean[axis];
@@ -36,7 +38,7 @@ impl ScaleFit {
         }
         // Centering removes the three gravity columns. The remaining scale
         // column must retain at least one millionth of its RMS magnitude.
-        if variance <= 1e-12 * mean_energy {
+        if variance <= (1e-12 * mean_energy).max(self.roundoff * self.roundoff) {
             return Err(DynamicError::Unobservable);
         }
         let scale = self.covariance / self.variance;
