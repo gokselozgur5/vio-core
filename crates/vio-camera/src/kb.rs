@@ -1,7 +1,7 @@
 use core::ops::{Add, Div, Mul, Neg, Sub};
 
 use crate::Pinhole;
-use vio_math::{Scalar, Vec3, VioError};
+use vio_math::{Matrix, Scalar, Vec3, VioError};
 
 /// Angular camera with radial map `theta * (1 + k1*theta^2 + k2*theta^4
 /// + k3*theta^6 + k4*theta^8)` on the closed interval `[0, max_theta]`.
@@ -154,5 +154,53 @@ where
             }
         }
         Err(VioError::ConvergenceFailure)
+    }
+
+    /// Returns pixels and their camera-frame derivative.
+    pub fn project_with_jacobian(
+        &self,
+        point: &Vec3<T>,
+    ) -> Result<([T; 2], Matrix<T, 2, 3>), VioError> {
+        let pixel = self.project(point)?;
+        let [[x], [y], [z]] = point.into_rows();
+        let (xy, direction, norm) = Self::polar(x, y);
+        let [a, b] = if xy == T::ZERO {
+            [T::ONE, T::ZERO]
+        } else {
+            direction
+        };
+        let scale = if xy > z.abs() { xy } else { z.abs() };
+        let r = (xy / scale) * norm;
+        let z = z / scale;
+        let theta = r.atan2(z);
+        let square = theta * theta;
+        let two = T::ONE + T::ONE;
+        let mut order = T::ONE;
+        let derivative = self.coefficients.map(|k| {
+            order = order + two;
+            order * k
+        });
+        let slope = derivative
+            .into_iter()
+            .rev()
+            .fold(T::ZERO, |sum, k| square * (sum + k))
+            + T::ONE;
+        let angular = slope / (r * r + z * z);
+        let radial = angular * z;
+        let tangent = if z > T::ZERO && r <= T::EPSILON * z {
+            T::ONE / z
+        } else {
+            self.radius(theta) / r
+        };
+        let cross = (radial - tangent) * a * b;
+        let [fx, fy, _, _] = self.intrinsics.intrinsics();
+        let rows = [
+            [radial * a * a + tangent * b * b, cross, -angular * r * a].map(|v| fx * v / scale),
+            [cross, radial * b * b + tangent * a * a, -angular * r * b].map(|v| fy * v / scale),
+        ];
+        if !rows.into_iter().flatten().all(Scalar::is_finite) {
+            return Err(VioError::NonFiniteInput);
+        }
+        Ok((pixel, Matrix::from_rows(rows)))
     }
 }
