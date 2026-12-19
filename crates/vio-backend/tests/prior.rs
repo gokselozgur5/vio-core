@@ -225,3 +225,34 @@ fn asymmetric_batch_is_rejected_without_eviction() {
         WindowError::Numerical(VioError::InvalidParameter)
     );
 }
+
+#[test]
+fn conditioning_keeps_gradient_only_in_positive_modes() {
+    let mut window = KeyframeWindow::<2>::new();
+    let evicted = window.insert(state()).unwrap();
+    let retained = window.insert(state()).unwrap();
+    let mut batch = NormalEquations::<30>::default();
+    for (i, row) in batch.hessian[..15].iter_mut().enumerate() {
+        row[i] = 1.0;
+    }
+    batch.hessian[15][15] = 1.0;
+    batch.hessian[16][16] = 1.0;
+    batch.hessian[15][16] = 2.0;
+    batch.hessian[16][15] = 2.0;
+    batch.hessian[18][18] = 1e-300;
+    batch.gradient[15..19].copy_from_slice(&[5.0, 1.0, 7.0, 1e-300]);
+
+    let prior = window
+        .marginalize_frame::<30, 15, 1>(&[evicted, retained], evicted, &batch)
+        .unwrap();
+    let quadratic = prior.quadratic();
+    assert!((quadratic.gradient[0] - 3.0).abs() < 1e-14);
+    assert!((quadratic.gradient[1] - 3.0).abs() < 1e-14);
+    assert_eq!(quadratic.gradient[2], 0.0);
+    assert_eq!(quadratic.gradient[3], 1e-300);
+    assert_eq!(quadratic.hessian[3][3], 1e-300);
+
+    let mut null_step = [0.0; 15];
+    null_step[..3].copy_from_slice(&[2.0, -2.0, 4.0]);
+    assert!(quadratic.quadratic_cost(&null_step).unwrap().abs() < 1e-14);
+}
