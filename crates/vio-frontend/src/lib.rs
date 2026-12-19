@@ -12,3 +12,5 @@ mod polynomial;
 pub mod pyramid;
 pub mod sampling;
 pub mod twopoint;
+
+pub mod ransac;
