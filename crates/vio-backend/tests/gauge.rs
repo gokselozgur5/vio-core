@@ -91,3 +91,51 @@ fn repeated_eviction_retains_observable_information() {
         assert!(hessian[3][3] > 0.0, "cycle {cycle}: missing roll curvature");
     });
 }
+
+// Householder tridiagonalization followed by Sturm bisection.
+fn spectrum(mut matrix: [[f64; 15]; 15]) -> [f64; 15] {
+    let mut off_diagonal = [0.0; 14];
+    for k in 0..14 {
+        let mut v: [f64; 15] = std::array::from_fn(|i| if i > k { matrix[i][k] } else { 0.0 });
+        let norm = v.iter().map(|x| x * x).sum::<f64>().sqrt();
+        if norm == 0.0 {
+            continue;
+        }
+        off_diagonal[k] = -norm.copysign(v[k + 1]);
+        v[k + 1] -= off_diagonal[k];
+        let norm = v.iter().map(|x| x * x).sum::<f64>().sqrt();
+        v.iter_mut().for_each(|x| *x /= norm);
+        let w = matrix.map(|row| row.iter().zip(v).map(|(a, b)| a * b).sum::<f64>());
+        let projection: f64 = v.iter().zip(w).map(|(a, b)| a * b).sum();
+        for (i, row) in matrix.iter_mut().enumerate().skip(k + 1) {
+            for (j, entry) in row.iter_mut().enumerate().skip(k + 1) {
+                *entry += 4.0 * projection * v[i] * v[j] - 2.0 * (v[i] * w[j] + w[i] * v[j]);
+            }
+        }
+    }
+    let diagonal: [f64; 15] = std::array::from_fn(|i| matrix[i][i]);
+    let bound = diagonal.iter().map(|x| x.abs()).fold(0.0, f64::max)
+        + 2.0 * off_diagonal.iter().map(|x| x.abs()).fold(0.0, f64::max)
+        + 1.0;
+    std::array::from_fn(|rank| {
+        let (mut low, mut high) = (-bound, bound);
+        for _ in 0..64 {
+            let shift = (low + high) * 0.5;
+            let mut pivot = diagonal[0] - shift;
+            let mut below = usize::from(pivot <= 0.0);
+            for (&d, &off) in diagonal[1..].iter().zip(&off_diagonal) {
+                if pivot.abs() < 1e-30 {
+                    pivot = -1e-30;
+                }
+                pivot = d - shift - off * off / pivot;
+                below += usize::from(pivot <= 0.0);
+            }
+            if below <= rank {
+                low = shift;
+            } else {
+                high = shift;
+            }
+        }
+        (low + high) * 0.5
+    })
+}
