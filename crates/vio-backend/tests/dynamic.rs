@@ -165,3 +165,13 @@ fn trajectory_error(trajectory: &Trajectory) -> DynamicError {
     assert_eq!(output, [vec3([42.0; 3]); 5]);
     error
 }
+
+#[test]
+fn rejects_position_roundoff_as_excitation() {
+    let mut trajectory = excited_trajectory();
+    for (i, position) in trajectory.positions.iter_mut().enumerate() {
+        let jitter = if i == 2 { f64::EPSILON } else { 0.0 };
+        *position = vec3([1.0 + jitter, -1.0, 1.0]);
+    }
+    assert_eq!(trajectory_error(&trajectory), DynamicError::Unobservable);
+}
