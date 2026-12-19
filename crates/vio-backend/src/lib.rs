@@ -40,3 +40,5 @@ mod initialization;
 pub use initialization::{StationaryError, StationaryThresholds};
 
 mod gravity;
+
+mod stationary;
