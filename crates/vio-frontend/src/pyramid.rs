@@ -128,7 +128,7 @@ pub fn build_pyramid<'a>(
     image: GrayImage<'_>,
     levels: usize,
     output: &'a mut [u8],
-) -> Result<impl ExactSizeIterator<Item = GrayImage<'a>>, PyramidError> {
+) -> Result<impl Iterator<Item = GrayImage<'a>>, PyramidError> {
     let (width, height) = image.size();
     let len = pyramid_len(image.size(), levels)?;
     let packed = output.get_mut(..len).ok_or(PyramidError::OutputTooShort)?;
@@ -153,18 +153,19 @@ pub fn build_pyramid<'a>(
         rest = tail;
     }
 
-    let mut remaining: &'a [u8] = packed;
-    let mut size = image.size();
-    Ok((0..levels).map(move |_| {
-        let (width, height) = size;
-        let (pixels, tail) = remaining.split_at(width * height);
-        remaining = tail;
-        size = half_size(size);
-        GrayImage {
-            pixels,
-            width,
-            height,
-            stride: width,
-        }
-    }))
+    let remaining: &'a [u8] = packed;
+    Ok(
+        (0..levels).scan((remaining, image.size()), |(remaining, size), _| {
+            let (width, height) = *size;
+            let (pixels, tail) = (*remaining).split_at(width * height);
+            *remaining = tail;
+            *size = half_size(*size);
+            Some(GrayImage {
+                pixels,
+                width,
+                height,
+                stride: width,
+            })
+        }),
+    )
 }
