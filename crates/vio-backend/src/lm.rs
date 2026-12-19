@@ -1,0 +1,43 @@
+use crate::WindowError;
+use vio_math::VioError;
+
+/// Limits and acceptance settings for a window optimization.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LmOptions {
+    pub max_trials: usize,
+    pub initial_damping: f64,
+    /// Minimum gain ratio in [0, 1). Accepted trials must also reduce cost.
+    pub min_gain_ratio: f64,
+}
+
+impl Default for LmOptions {
+    fn default() -> Self {
+        Self {
+            max_trials: 20,
+            initial_damping: 1e-3,
+            min_gain_ratio: 1e-4,
+        }
+    }
+}
+
+/// The outcome and damping adjustment of one attempted step.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LmTrial {
+    /// Actual reduction divided by undamped model reduction, when defined.
+    pub gain_ratio: Option<f64>,
+    pub accepted: bool,
+    pub damping: f64,
+    pub next_damping: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LmStop {
+    TrialLimit,
+    SingularSystem,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LmError {
+    Window(WindowError),
+    Numerical(VioError),
+}
