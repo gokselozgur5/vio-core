@@ -287,3 +287,47 @@ fn angular_bearing([u, v]: [f64; 2], [fx, fy, cx, cy, a, b, c, d]: [f64; 8]) -> 
     let (sin, cos) = ((low + high) / 2.0).sin_cos();
     [x / radius * sin, y / radius * sin, cos]
 }
+
+const BROWN: [f64; 8] = [320.0, 290.0, 280.0, 240.0, -0.04, 0.005, 0.004, -0.007];
+
+fn brown_distort([x, y]: [f64; 2], [a, b, c, d]: [f64; 4]) -> [f64; 2] {
+    let r2 = x * x + y * y;
+    let gain = 1.0 + a * r2 + b * r2 * r2;
+    [
+        gain * x + 2.0 * c * x * y + d * (3.0 * x * x + y * y),
+        gain * y + 2.0 * d * x * y + c * (x * x + 3.0 * y * y),
+    ]
+}
+
+fn brown_project([x, y, z]: [f64; 3], [fx, fy, cx, cy, a, b, c, d]: [f64; 8]) -> [f64; 2] {
+    let [u, v] = brown_distort([x / z, y / z], [a, b, c, d]);
+    [cx + fx * u, cy + fy * v]
+}
+
+#[test]
+fn seeded_radtan_projection_jacobians() {
+    let [fx, fy, cx, cy, a, b, c, d] = BROWN;
+    let model = vio_camera::Pinhole::new(fx, fy, cx, cy).unwrap();
+    let lens = vio_camera::RadTan::new([a, b, c, d]).unwrap();
+    for seed in SEEDS {
+        for xyz in camera_points(seed) {
+            let result = lens
+                .project_with_intrinsics(&model, &point(xyz))
+                .unwrap_or_else(|error| {
+                    panic!("seed {seed:#018x}, radial-tangential point {xyz:?}: {error:?}")
+                });
+            let spatial = row_error(
+                result.point.into_rows(),
+                difference(xyz, 2e-6, |p| brown_project(p, BROWN)),
+            );
+            let intrinsics = row_error(
+                result.intrinsics.into_rows(),
+                difference(BROWN, 1e-5, |k| brown_project(xyz, k)),
+            );
+            assert!(
+                spatial < TOLERANCE && intrinsics < TOLERANCE,
+                "seed {seed:#018x}, radial-tangential point {xyz:?}: point max row error {spatial:e}, intrinsics max row error {intrinsics:e}"
+            );
+        }
+    }
+}
