@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-use vio_math::{So3, Vec3, VioError};
+use vio_math::{Se3, So3, Vec3, VioError};
 
 const TOLERANCE: f64 = 1e-6;
 
@@ -149,4 +149,52 @@ fn inverse([a, b, c]: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
     let columns = [cross(b, c), cross(c, a), cross(a, b)];
     let det: f64 = a.into_iter().zip(columns[0]).map(|(a, b)| a * b).sum();
     std::array::from_fn(|i| columns.map(|column| column[i] / det))
+}
+
+fn rotate((w, v): (f64, [f64; 3]), p: [f64; 3]) -> [f64; 3] {
+    let vp = cross(v, p);
+    let vvp = cross(v, vp);
+    std::array::from_fn(|i| p[i] + 2.0 * (w * vp[i] + vvp[i]))
+}
+
+fn pose_difference(phi: [f64; 3], t: [f64; 3]) -> [[f64; 6]; 6] {
+    let q = quaternion(phi);
+    difference([0.0; 6], 1e-7, |[x, y, z, a, b, c]| {
+        // Each sample changes one tangent coordinate, so the increment is a
+        // pure translation or a pure rotation.
+        let rho = rotate(q, [x, y, z]);
+        let omega = rotate(q, [a, b, c]);
+        let rotated_t = rotate(quaternion(omega), t);
+        let [x, y, z] = std::array::from_fn(|i| t[i] + rho[i] - rotated_t[i]);
+        let [a, b, c] = omega;
+        [x, y, z, a, b, c]
+    })
+}
+
+#[test]
+fn seeded_pose_adjoint() {
+    for seed in SEEDS {
+        let mut state = seed;
+        let axis = rotation_axis(&mut state);
+        let t = std::array::from_fn(|_| 4.0 * sample(&mut state) - 2.0);
+        for angle in ANGLES {
+            let phi = axis.map(|x| x * angle);
+            let adjoint = So3::exp(&point(phi))
+                .and_then(|rot| {
+                    Se3 {
+                        rot,
+                        trans: point(t),
+                    }
+                    .adjoint()
+                })
+                .unwrap_or_else(|error| {
+                    panic!("seed {seed:#018x}, rotation {phi:?}, translation {t:?}: {error:?}")
+                });
+            let error = row_error(adjoint.into_rows(), pose_difference(phi, t));
+            assert!(
+                error < TOLERANCE,
+                "seed {seed:#018x}, rotation {phi:?}, translation {t:?}: adjoint max row error {error:e}"
+            );
+        }
+    }
 }
