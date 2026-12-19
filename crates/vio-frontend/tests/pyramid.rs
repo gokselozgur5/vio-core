@@ -59,3 +59,51 @@ fn odd_strided_gradient_matches_every_reference_level() {
     }
     assert_eq!(&storage[52..], &[239; 3]);
 }
+
+#[test]
+fn invalid_image_layouts_return_typed_errors() {
+    for (size, stride, error) in [
+        ((3, 2), 4, PyramidError::InputTooShort),
+        ((3, 2), 2, PyramidError::InvalidStride),
+        ((0, 1), 0, PyramidError::InvalidDimensions),
+        ((1, 2), usize::MAX, PyramidError::SizeOverflow),
+        ((1, 3), usize::MAX, PyramidError::SizeOverflow),
+    ] {
+        assert_eq!(GrayImage::new(&[0; 6], size, stride).unwrap_err(), error);
+    }
+}
+
+#[test]
+fn invalid_pyramid_requests_leave_output_untouched() {
+    let image = GrayImage::new(&[7; 9], (3, 3), 3).unwrap();
+    let mut storage = [239; 13];
+    for (levels, error) in [
+        (0, PyramidError::InvalidLevelCount),
+        (4, PyramidError::InvalidLevelCount),
+        (3, PyramidError::OutputTooShort),
+    ] {
+        assert_eq!(
+            build_pyramid(image, levels, &mut storage).err(),
+            Some(error)
+        );
+        assert_eq!(storage, [239; 13]);
+    }
+    assert_eq!(
+        pyramid_len((usize::MAX, 2), 1),
+        Err(PyramidError::SizeOverflow)
+    );
+    assert_eq!(
+        pyramid_len((usize::MAX, 1), 2),
+        Err(PyramidError::SizeOverflow)
+    );
+}
+
+#[test]
+fn a_single_column_filters_with_clamped_borders_and_rounds_ties_up() {
+    let image = GrayImage::new(&[0, 10, 20, 30, 40], (1, 5), 1).unwrap();
+    let mut output = [239; 4];
+    let octave = image.downsample(&mut output).unwrap();
+    assert_eq!(octave.size(), (1, 3));
+    assert_eq!(octave.row(3), None);
+    assert_eq!(output, [3, 20, 38, 239]);
+}
