@@ -48,3 +48,43 @@ pub(super) fn search<const N: usize, M: Copy, C>(
     }
     best.ok_or(RansacError::NoConsensus)
 }
+
+pub(super) fn validate<const N: usize>(
+    matches: &[BearingMatch<f64>],
+    inliers: &[bool],
+    config: RansacConfig,
+) -> Result<(), RansacError> {
+    if !config.threshold.is_finite() {
+        return Err(RansacError::InvalidInput(VioError::NonFiniteInput));
+    }
+    if config.threshold <= 0.0 || config.iterations == 0 {
+        return Err(RansacError::InvalidInput(VioError::InvalidParameter));
+    }
+    if matches.len() < N {
+        return Err(RansacError::InsufficientMatches);
+    }
+    if inliers.len() < matches.len() {
+        return Err(RansacError::InsufficientCapacity);
+    }
+    for pair in matches {
+        crate::scoring::unit(pair.source).map_err(RansacError::InvalidInput)?;
+        crate::scoring::unit(pair.destination).map_err(RansacError::InvalidInput)?;
+    }
+    Ok(())
+}
+
+pub(super) fn write_mask<M>(
+    model: &M,
+    matches: &[BearingMatch<f64>],
+    inliers: &mut [bool],
+    threshold: f64,
+    residual: impl Fn(&M, &BearingMatch<f64>) -> Result<f64, VioError>,
+) -> Result<(), RansacError> {
+    for (slot, pair) in inliers.iter_mut().zip(matches) {
+        *slot = residual(model, pair)
+            .map_err(RansacError::InvalidInput)?
+            .abs()
+            <= threshold;
+    }
+    Ok(())
+}
