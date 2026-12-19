@@ -5,6 +5,7 @@ pub enum PyramidError {
     SizeOverflow,
     InputTooShort,
     OutputTooShort,
+    InvalidLevelCount,
 }
 
 /// A borrowed grayscale image with a row stride measured in bytes.
@@ -90,4 +91,31 @@ impl GrayImage<'_> {
             stride: width,
         })
     }
+}
+
+/// Returns the packed storage required for exactly `levels` images.
+///
+/// Level zero is the original image. The final possible level is 1 by 1.
+pub fn pyramid_len(size: (usize, usize), levels: usize) -> Result<usize, PyramidError> {
+    if size.0 == 0 || size.1 == 0 {
+        return Err(PyramidError::InvalidDimensions);
+    }
+    if levels == 0 {
+        return Err(PyramidError::InvalidLevelCount);
+    }
+
+    let mut size = size;
+    let mut total = 0usize;
+    for level in 0..levels {
+        let area = size
+            .0
+            .checked_mul(size.1)
+            .ok_or(PyramidError::SizeOverflow)?;
+        total = total.checked_add(area).ok_or(PyramidError::SizeOverflow)?;
+        if size == (1, 1) && level != levels - 1 {
+            return Err(PyramidError::InvalidLevelCount);
+        }
+        size = half_size(size);
+    }
+    Ok(total)
 }
