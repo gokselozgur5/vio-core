@@ -15,6 +15,7 @@ pub enum WindowError {
 pub struct KeyframeWindow<const N: usize, T: Scalar = EstimatorScalar> {
     states: [Option<NavigationState<T>>; N],
     generations: [Option<u64>; N],
+    first_estimates: [Option<NavigationState<T>>; N],
 }
 
 impl<const N: usize, T: Scalar> KeyframeWindow<N, T> {
@@ -23,6 +24,7 @@ impl<const N: usize, T: Scalar> KeyframeWindow<N, T> {
         Self {
             states: [None; N],
             generations: [Some(0); N],
+            first_estimates: [None; N],
         }
     }
 
@@ -37,6 +39,7 @@ impl<const N: usize, T: Scalar> KeyframeWindow<N, T> {
         {
             if let (None, Some(generation)) = (&*entry, generation) {
                 *entry = Some(state);
+                self.first_estimates[slot] = Some(state);
                 return Ok(FrameHandle { slot, generation });
             }
         }
@@ -51,12 +54,21 @@ impl<const N: usize, T: Scalar> KeyframeWindow<N, T> {
             .ok_or(WindowError::StaleHandle)
     }
 
+    /// Returns the immutable insertion estimate of a live frame.
+    pub fn first_estimate(&self, handle: FrameHandle) -> Result<&NavigationState<T>, WindowError> {
+        self.live_slot(handle)?;
+        self.first_estimates[handle.slot]
+            .as_ref()
+            .ok_or(WindowError::StaleHandle)
+    }
+
     /// Removes a frame and invalidates its handle. Exhausted slots are retired.
     pub fn remove(&mut self, handle: FrameHandle) -> Result<NavigationState<T>, WindowError> {
         self.live_slot(handle)?;
         let state = self.states[handle.slot]
             .take()
             .ok_or(WindowError::StaleHandle)?;
+        self.first_estimates[handle.slot] = None;
         self.generations[handle.slot] = handle.generation.checked_add(1);
         Ok(state)
     }
