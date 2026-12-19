@@ -94,3 +94,29 @@ fn empty_system_has_an_empty_solution() {
     let rhs = Matrix::from_rows([]);
     assert_eq!(factor.solve(&rhs), Ok(rhs));
 }
+
+#[test]
+fn rejects_roundoff_pivot_and_solves_with_damping() {
+    let matrix = Matrix::from_rows([[7.0_f64; 2]; 2]);
+    assert_eq!(
+        Cholesky::factor(&matrix, 0.0),
+        Err(VioError::SingularMatrix)
+    );
+
+    let factor = Cholesky::factor(&matrix, 1.0).unwrap();
+    let rhs = Matrix::from_rows([[9.0], [6.0]]);
+    let [[x], [y]] = factor.solve(&rhs).unwrap().into_rows();
+    assert!((x - 2.0).abs() < 1e-12);
+    assert!((y + 1.0).abs() < 1e-12);
+}
+
+#[test]
+fn accepts_tiny_well_conditioned_diagonal_matrix() {
+    let scale = 1e-200_f64;
+    let matrix = Matrix::from_rows([[scale, 0.0], [0.0, 2.0 * scale]]);
+    let factor = Cholesky::factor(&matrix, 0.0).unwrap();
+    let rhs = Matrix::from_rows([[scale], [-2.0 * scale]]);
+    let [[x], [y]] = factor.solve(&rhs).unwrap().into_rows();
+    assert!((x - 1.0).abs() < 1e-12);
+    assert!((y + 1.0).abs() < 1e-12);
+}
