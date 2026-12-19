@@ -202,3 +202,26 @@ fn conditioning_preserves_uncoupled_positive_modes_at_different_scales() {
     assert!((trace - spread).abs() < 1e-14);
     assert!((0.5 * (trace + spread) - 0.5 * (17.0_f64.sqrt() - 1.0)).abs() < 1e-14);
 }
+
+#[test]
+fn asymmetric_batch_is_rejected_without_eviction() {
+    use vio_backend::WindowError;
+    use vio_math::VioError;
+
+    let mut window = KeyframeWindow::<2>::new();
+    let evicted = window.insert(state()).unwrap();
+    let retained = window.insert(state()).unwrap();
+    let mut batch = NormalEquations::<30>::default();
+    for (i, row) in batch.hessian.iter_mut().enumerate() {
+        row[i] = 4.0;
+    }
+    batch.hessian[15][16] = 3.0;
+    batch.hessian[16][15] = 1.0;
+    let result = window.marginalize_frame::<30, 15, 1>(&[evicted, retained], evicted, &batch);
+    assert_eq!(window.get(evicted), Ok(&state()));
+    assert_eq!(window.get(retained), Ok(&state()));
+    assert_eq!(
+        result.unwrap_err(),
+        WindowError::Numerical(VioError::InvalidParameter)
+    );
+}
