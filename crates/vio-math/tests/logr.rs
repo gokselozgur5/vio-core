@@ -41,3 +41,38 @@ macro_rules! round_trip {
 
 round_trip!(round_trip_f32, f32, core::f32::consts::PI);
 round_trip!(round_trip_f64, f64, core::f64::consts::PI);
+
+#[test]
+fn exact_pi_uses_first_dominant_coordinate() {
+    let matrix = Matrix::from_rows([[0.0_f64, -1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, -1.0]]);
+    let vector = So3::from_matrix(matrix).unwrap().log();
+    let [[x], [y], [z]] = vector.into_rows();
+    let component = core::f64::consts::PI / 2.0_f64.sqrt();
+    assert!((x - component).abs() <= 4.0 * f64::EPSILON);
+    assert!((y + component).abs() <= 4.0 * f64::EPSILON);
+    assert_eq!(z, 0.0);
+}
+
+#[test]
+fn rejects_invalid_rotation_matrices() {
+    for (rows, error) in [
+        (
+            [[-1.0_f64, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            VioError::InvalidParameter,
+        ),
+        (
+            [[1.0, 0.1, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            VioError::InvalidParameter,
+        ),
+        (
+            [[f64::MAX, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            VioError::InvalidParameter,
+        ),
+        (
+            [[1.0, 0.0, 0.0], [0.0, f64::NAN, 0.0], [0.0, 0.0, 1.0]],
+            VioError::NonFiniteInput,
+        ),
+    ] {
+        assert_eq!(So3::from_matrix(Matrix::from_rows(rows)), Err(error));
+    }
+}
