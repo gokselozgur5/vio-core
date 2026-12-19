@@ -32,3 +32,53 @@ impl<T: Scalar + From<u8>> ImuNoise<T> {
         Ok(Self(Matrix::from_rows(rows)))
     }
 }
+impl<T: Scalar + Into<f64>> ImuNoise<T> {
+    /// Validates a finite, symmetric, positive semidefinite covariance.
+    /// Returns `NonFiniteInput` for non-finite entries and `InvalidParameter`
+    /// for asymmetry or a negative pivot beyond floating-point roundoff.
+    pub fn new(covariance: Matrix<T, 6, 6>) -> Result<Self, VioError> {
+        let mut rows = covariance.into_rows().map(|row| row.map(Into::into));
+        if !rows.iter().flatten().all(|x| x.is_finite()) {
+            return Err(VioError::NonFiniteInput);
+        }
+        if rows != Matrix::from_rows(rows).transpose().into_rows() {
+            return Err(VioError::InvalidParameter);
+        }
+        let scale = rows.iter().flatten().fold(0.0_f64, |m, x| m.max(x.abs()));
+        if scale != 0.0 {
+            for x in rows.iter_mut().flatten() {
+                *x /= scale;
+            }
+            validate_psd(rows)?;
+        }
+        Ok(Self(covariance))
+    }
+}
+
+fn validate_psd(mut rows: [[f64; 6]; 6]) -> Result<(), VioError> {
+    let tolerance = 32.0 * f64::EPSILON;
+    for k in 0..6 {
+        let pivot = (k..6).fold(k, |p, i| if rows[i][i] > rows[p][p] { i } else { p });
+        rows.swap(k, pivot);
+        for row in &mut rows {
+            row.swap(k, pivot);
+        }
+        let diagonal = rows[k][k];
+        if diagonal <= tolerance {
+            if rows[k..]
+                .iter()
+                .all(|row| row[k..].iter().all(|x| x.abs() <= tolerance))
+            {
+                return Ok(());
+            }
+            return Err(VioError::InvalidParameter);
+        }
+        for i in k + 1..6 {
+            for j in i..6 {
+                rows[i][j] -= (rows[k][i] / diagonal) * rows[k][j];
+                rows[j][i] = rows[i][j];
+            }
+        }
+    }
+    Ok(())
+}
