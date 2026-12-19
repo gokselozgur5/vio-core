@@ -11,3 +11,6 @@ pub use keyframe::FrameHandle;
 pub use window::{KeyframeWindow, WindowError};
 
 mod update;
+
+mod loss;
+pub use loss::RobustLoss;
