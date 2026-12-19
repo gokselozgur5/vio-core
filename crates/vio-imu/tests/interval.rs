@@ -39,3 +39,35 @@ fn integrates_constant_rate_over_irregular_intervals() {
 
     assert_rotation(integrate_angular_interval(&samples).unwrap(), expected);
 }
+
+#[test]
+fn adjacent_windows_share_only_the_boundary() {
+    let quarter_turn = core::f64::consts::FRAC_PI_2;
+    let samples = [
+        sample(0, [quarter_turn, 0.0, 0.0]),
+        sample(1_000_000_000, [0.0, quarter_turn, 0.0]),
+        sample(2_000_000_000, [0.0; 3]),
+    ];
+    let first = integrate_angular_interval(&samples[..2]).unwrap();
+    let second = integrate_angular_interval(&samples[1..]).unwrap();
+    let whole = integrate_angular_interval(&samples).unwrap();
+
+    assert_rotation(first.compose(&second).unwrap(), whole);
+    let expected = So3::from_matrix(vio_math::Matrix::from_rows([
+        [0.0, 0.0, 1.0],
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+    ]))
+    .unwrap();
+    assert_rotation(whole, expected);
+}
+
+#[test]
+fn preserves_nanosecond_differences_at_large_timestamps() {
+    let samples = [
+        sample(i64::MAX - 1, [0.0, 0.0, 1.0]),
+        sample(i64::MAX, [0.0; 3]),
+    ];
+    let rotation = integrate_angular_interval(&samples).unwrap();
+    assert!((rotation.matrix().into_rows()[1][0] - 1e-9).abs() < 1e-18);
+}
