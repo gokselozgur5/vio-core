@@ -51,5 +51,19 @@ pub fn replay(
         }
         motion = at_end;
     }
+    // The integrator only consumes the leading measurement of each interval.
+    // Check the terminal measurement in isolation without extending replay.
+    if let Some(&last) = imu.last() {
+        motion.reset();
+        let start = vio_imu::MotionSample {
+            timestamp_ns: 0,
+            ..last
+        };
+        let end = vio_imu::MotionSample {
+            timestamp_ns: 1,
+            ..last
+        };
+        motion.integrate(&[start, end])?;
+    }
     Ok(poses)
 }
