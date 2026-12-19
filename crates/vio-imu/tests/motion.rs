@@ -93,3 +93,42 @@ fn keyframe_reset_preserves_both_biases_in_single_precision() {
         assert_eq!(motion.biases(), (gyro_bias, accel_bias));
     }
 }
+
+#[test]
+fn rejects_invalid_windows_without_committing_partial_motion() {
+    use vio_math::VioError;
+
+    let initial = sample(-1_000_000_000, [0.0; 3], [1.0; 3]);
+    let start = sample(0, [0.0; 3], [2.0; 3]);
+    let middle = sample(1_000_000_000, [0.0; 3], [3.0; 3]);
+    let end = sample(3_000_000_000, [0.0; 3], [0.0; 3]);
+    let mut motion = MotionIntegrator::new(vector([0.0; 3]), vector([0.0; 3])).unwrap();
+    motion.integrate(&[initial, start]).unwrap();
+    let before = motion.delta();
+
+    let mut expected = motion.clone();
+    expected.integrate(&[start, middle, end]).unwrap();
+
+    use VioError::{InvalidImuSample, NonFiniteInput};
+    for (rate, accel, error) in [
+        ([0.0; 3], [f64::NAN; 3], NonFiniteInput),
+        ([0.0; 3], [f64::MAX; 3], NonFiniteInput),
+        ([25.0, 25.0, 0.0], [0.0; 3], InvalidImuSample),
+    ] {
+        let invalid = sample(middle.timestamp_ns, rate, accel);
+        assert_eq!(motion.integrate(&[start, invalid, end]), Err(error));
+        assert_eq!(motion.delta(), before);
+    }
+
+    assert_eq!(
+        motion.integrate(&[start, middle, middle]),
+        Err(VioError::NonMonotonicTimestamp)
+    );
+    assert_eq!(
+        motion.integrate(&[middle, end]),
+        Err(VioError::InvalidParameter)
+    );
+    assert_eq!(motion.delta(), before);
+    motion.integrate(&[start, middle, end]).unwrap();
+    assert_eq!(motion.delta(), expected.delta());
+}
