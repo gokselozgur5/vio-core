@@ -43,6 +43,20 @@ macro_rules! impl_bearing_match {
                 Self::unit_constraint(first.cross(&second)?)
             }
 
+            /// Scores a match with the signed residual `((R * source) × destination) · t`
+            /// after normalizing both bearings and `t` to unit length.
+            /// Rotation and translation follow [Self::translation_direction].
+            /// Zero vectors return `InvalidParameter`. Nonfinite inputs return `NonFiniteInput`.
+            pub fn epipolar_residual(
+                &self,
+                rotation: &So3<$scalar>,
+                translation: &Vec3<$scalar>,
+            ) -> Result<$scalar, VioError> {
+                let direction = Self::unit(translation)?;
+                let normal = self.epipolar_normal(rotation)?;
+                Ok(normal.transpose().checked_mul(&direction)?.into_rows()[0][0])
+            }
+
             fn unit_constraint(vector: Vec3<$scalar>) -> Result<Vec3<$scalar>, VioError> {
                 let [[x], [y], [z]] = vector.into_rows();
                 if x * x + y * y + z * z <= <$scalar>::EPSILON {
