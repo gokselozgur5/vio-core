@@ -3,14 +3,13 @@ use crate::pyramid::GrayImage;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KltError {
+    InvalidPyramid,
     Sampling(PatchError),
     IllConditioned,
     Diverged,
 }
 
-/// Refines a target position at one resolution using a 9 by 9 pixel window.
-/// Positions are pixel centers in the respective images.
-pub fn track_level(
+fn track_level(
     reference: GrayImage<'_>,
     target: GrayImage<'_>,
     (x, y): (f64, f64),
@@ -46,4 +45,45 @@ pub fn track_level(
         v += dv;
     }
     Err(KltError::Diverged)
+}
+
+/// Tracks a feature through paired octaves using a 9 by 9 window per level.
+///
+/// Supply both pyramids finest first, with the dimensions and centered
+/// decimation used by [`crate::pyramid::build_pyramid`]. Positions and the
+/// returned target position are in level-zero pixels, with x right and y down.
+/// Every sample in both windows requires full bilinear support.
+pub fn track(
+    reference: &[GrayImage<'_>],
+    target: &[GrayImage<'_>],
+    (x, y): (f64, f64),
+    (u, v): (f64, f64),
+) -> Result<(f64, f64), KltError> {
+    let levels = reference.len();
+    if levels == 0 || levels != target.len() || levels > usize::BITS as usize {
+        return Err(KltError::InvalidPyramid);
+    }
+    let mut size = reference[0].size();
+    for (reference, target) in reference.iter().zip(target) {
+        if reference.size() != size || target.size() != size {
+            return Err(KltError::InvalidPyramid);
+        }
+        size = (size.0.div_ceil(2), size.1.div_ceil(2));
+    }
+
+    let scale = (1usize << (levels - 1)) as f64;
+    let mut estimate = (u / scale, v / scale);
+    for level in (0..levels).rev() {
+        let scale = (1usize << level) as f64;
+        estimate = track_level(
+            reference[level],
+            target[level],
+            (x / scale, y / scale),
+            estimate,
+        )?;
+        if level > 0 {
+            estimate = (2.0 * estimate.0, 2.0 * estimate.1);
+        }
+    }
+    Ok(estimate)
 }
