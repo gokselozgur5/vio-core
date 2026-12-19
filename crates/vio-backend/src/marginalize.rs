@@ -32,6 +32,16 @@ pub(crate) fn eliminate<const N: usize, const R: usize>(
         }
         work.validate_finite()?;
     }
+    if work.cost < 0.0 {
+        // Each of the 15 pivots computes and subtracts a nonnegative cost
+        // reduction. Allow a few rounding units per pivot at the input cost
+        // scale. Compare a ratio so the tolerance cannot underflow.
+        const RELATIVE_COST_TOLERANCE: f64 = 64.0 * f64::EPSILON;
+        if batch.cost == 0.0 || -work.cost / batch.cost > RELATIVE_COST_TOLERANCE {
+            return Err(VioError::InvalidParameter);
+        }
+        work.cost = 0.0;
+    }
     let index = |i| if i < start { i } else { i + 15 };
     Ok(NormalEquations {
         cost: work.cost,

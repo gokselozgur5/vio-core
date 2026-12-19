@@ -48,6 +48,8 @@ impl<const W: usize> Window<W, f64> {
     /// 15 columns in right-update order. Eliminate independent depths first.
     /// The evicted block must be positive definite. The returned constant
     /// includes the cost reduction from minimizing over the evicted frame.
+    /// A negative constant within roundoff of zero is set to zero. A larger
+    /// negative constant returns `WindowError::Numerical(VioError::InvalidParameter)`.
     /// Conditioning retains the gradient in the positive eigenspace of the
     /// reduced Hessian.
     pub fn marginalize_frame<const B: usize, const N: usize, const K: usize>(
