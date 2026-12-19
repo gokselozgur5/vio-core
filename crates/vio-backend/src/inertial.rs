@@ -1,4 +1,8 @@
-use crate::{imu::difference, NavigationState};
+use crate::{
+    imu::{difference, relative_motion},
+    whitening::whiten_inertial,
+    NavigationState,
+};
 use vio_imu::{ImuNoise, MotionDelta, MotionIntegrator, MotionSample};
 use vio_math::{Cholesky, EstimatorScalar, Matrix, Scalar, So3, Vec3, VioError};
 
@@ -37,6 +41,46 @@ macro_rules! impl_factor {
                     motion,
                 })
             }
+            /// Returns the whitened XYZ blocks in rotation, velocity, position,
+            /// gyroscope bias and accelerometer bias order.
+            ///
+            /// Poses map body to world, gravity is in world coordinates in m/s²,
+            /// and the keyframe timestamps must match the sample endpoints exactly.
+            /// Rotation uses the right tangent of the bias-corrected increment.
+            pub fn residual(
+                &self,
+                start: &NavigationState<$scalar>,
+                end: &NavigationState<$scalar>,
+                span_ns: [i64; 2],
+                gravity: Vec3<$scalar>,
+            ) -> Result<[$scalar; 15], VioError> {
+                if span_ns != self.span_ns {
+                    return Err(VioError::InvalidParameter);
+                }
+                let duration_ns = span_ns[1]
+                    .checked_sub(span_ns[0])
+                    .ok_or(VioError::InvalidParameter)?;
+                start.validate()?;
+                end.validate()?;
+                let predicted = relative_motion(start, end, gravity, duration_ns as $scalar / 1e9)?;
+                let measured = self.corrected_delta(start)?;
+                let motion = [
+                    measured
+                        .rotation
+                        .inverse()
+                        .compose(&predicted.rotation)?
+                        .log(),
+                    difference(predicted.velocity, measured.velocity),
+                    difference(predicted.position, measured.position),
+                ];
+                let bias = [
+                    difference(end.gyro_bias, start.gyro_bias),
+                    difference(end.accel_bias, start.accel_bias),
+                ];
+
+                whiten_inertial(&self.motion_noise, &self.bias_noise, motion, bias)
+            }
+
             fn corrected_delta(
                 &self,
                 start: &NavigationState<$scalar>,
