@@ -1,5 +1,6 @@
+use crate::so3::checked_apply;
 use crate::{Matrix, Scalar, So3, Vec3, VioError};
-use core::ops::{Add, Mul, Neg};
+use core::ops::{Add, Div, Mul, Neg, Sub};
 
 /// A rigid pose acting on column vectors as `rot * point + trans`.
 ///
@@ -54,5 +55,39 @@ impl<T: Scalar + Add<Output = T> + Mul<Output = T> + Neg<Output = T>> Se3<T> {
             rot,
             trans: Matrix::from_rows(trans),
         })
+    }
+}
+
+impl<T> Se3<T>
+where
+    T: Scalar
+        + From<f32>
+        + From<u8>
+        + Add<Output = T>
+        + Sub<Output = T>
+        + Mul<Output = T>
+        + Div<Output = T>
+        + Neg<Output = T>,
+{
+    /// Exponentiates a tangent ordered as translation coordinates then rotation in radians.
+    /// Returns `NonFiniteInput` for non-finite coordinates or overflow.
+    pub fn exp(tangent: &Matrix<T, 6, 1>) -> Result<Self, VioError> {
+        let [x, y, z, wx, wy, wz] = tangent.into_rows();
+        let rho = Vec3::from_rows([x, y, z]);
+        let theta = Vec3::from_rows([wx, wy, wz]);
+        Ok(Self {
+            rot: So3::exp(&theta)?,
+            trans: checked_apply(&So3::left_jacobian(&theta)?, &rho)?,
+        })
+    }
+
+    /// Returns the tangent with the principal rotation vector from [`So3::log`].
+    /// Returns `NonFiniteInput` for non-finite translation or overflow.
+    pub fn log(&self) -> Result<Matrix<T, 6, 1>, VioError> {
+        let theta = self.rot.log();
+        let inverse = So3::left_jacobian_inverse(&theta)?;
+        let [x, y, z] = checked_apply(&inverse, &self.trans)?.into_rows();
+        let [a, b, c] = theta.into_rows();
+        Ok(Matrix::from_rows([x, y, z, a, b, c]))
     }
 }
