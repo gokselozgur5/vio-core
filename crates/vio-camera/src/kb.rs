@@ -102,15 +102,15 @@ where
             return Err(VioError::InvalidProjection);
         }
         let theta = ((xy / scale) * norm).atan2(z / scale);
-        if theta > self.max_theta {
-            return Err(VioError::InvalidProjection);
-        }
         Ok((theta, [a, b]))
     }
 
     /// Projects a point inside the calibrated angular interval.
     pub fn project(&self, point: &Vec3<T>) -> Result<[T; 2], VioError> {
         let (theta, [a, b]) = self.projection_polar(point)?;
+        if theta > self.max_theta {
+            return Err(VioError::InvalidProjection);
+        }
         let radius = self.radius(theta);
         let [fx, fy, cx, cy] = self.intrinsics.intrinsics();
         let pixel = [fx * (radius * a) + cx, fy * (radius * b) + cy];
@@ -128,6 +128,14 @@ where
     ) -> Result<ProjectionJacobian<T>, VioError> {
         let (pixel, point_jacobian) = self.project_with_jacobian(point)?;
         let (theta, [a, b]) = self.projection_polar(point)?;
+        Ok(ProjectionJacobian {
+            pixel,
+            point: point_jacobian,
+            intrinsics: self.calibration_jacobian(theta, [a, b])?,
+        })
+    }
+
+    fn calibration_jacobian(&self, theta: T, [a, b]: [T; 2]) -> Result<Matrix<T, 2, 8>, VioError> {
         let radius = self.radius(theta);
         let square = theta * theta;
         let [fx, fy, _, _] = self.intrinsics.intrinsics();
@@ -145,11 +153,7 @@ where
         if !rows.into_iter().flatten().all(Scalar::is_finite) {
             return Err(VioError::NonFiniteInput);
         }
-        Ok(ProjectionJacobian {
-            pixel,
-            point: point_jacobian,
-            intrinsics: Matrix::from_rows(rows),
-        })
+        Ok(Matrix::from_rows(rows))
     }
 
     /// Recovers a unit camera-frame ray from a pixel in the calibrated domain.
@@ -170,7 +174,16 @@ where
     /// At the angular limit the derivatives are the interior limits.
     pub fn unproject_with_jacobians(&self, pixel: &[T; 2]) -> Result<BearingJacobian<T>, VioError> {
         let bearing = self.unproject(pixel)?;
-        BearingJacobian::from_projection(bearing, self.project_with_intrinsics(&bearing)?)
+        // The inverse already validated the pixel against the closed angular domain.
+        let (theta, direction) = self.projection_polar(&bearing)?;
+        BearingJacobian::from_projection(
+            bearing,
+            ProjectionJacobian {
+                pixel: *pixel,
+                point: self.point_jacobian(&bearing)?,
+                intrinsics: self.calibration_jacobian(theta, direction)?,
+            },
+        )
     }
 
     fn invert_radius(&self, radius: T) -> Result<T, VioError> {
@@ -206,7 +219,10 @@ where
         &self,
         point: &Vec3<T>,
     ) -> Result<([T; 2], Matrix<T, 2, 3>), VioError> {
-        let pixel = self.project(point)?;
+        Ok((self.project(point)?, self.point_jacobian(point)?))
+    }
+
+    fn point_jacobian(&self, point: &Vec3<T>) -> Result<Matrix<T, 2, 3>, VioError> {
         let [[x], [y], [z]] = point.into_rows();
         let (xy, direction, norm) = Self::polar(x, y);
         let [a, b] = if xy == T::ZERO {
@@ -246,7 +262,7 @@ where
         if !rows.into_iter().flatten().all(Scalar::is_finite) {
             return Err(VioError::NonFiniteInput);
         }
-        Ok((pixel, Matrix::from_rows(rows)))
+        Ok(Matrix::from_rows(rows))
     }
 }
 
