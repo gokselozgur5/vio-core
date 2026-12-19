@@ -12,6 +12,9 @@ dependencies = [
 [[package]]
 name = "vio-frontend"
 version = "0.1.0"
+dependencies = [
+ "vio-math",
+]
 
 [[package]]
 name = "vio-imu"
