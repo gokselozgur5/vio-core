@@ -1,0 +1,11 @@
+[package]
+name = "vio-ffi"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+vio-backend = { path = "../vio-backend" }
+vio-math = { path = "../vio-math" }
