@@ -2,7 +2,7 @@ use core::ops::{Add, Div, Mul, Sub};
 
 use vio_math::{Matrix, Scalar, Vec3, VioError};
 
-use crate::Pinhole;
+use crate::{Pinhole, ProjectionJacobian};
 
 /// Brown-Conrady distortion of normalized camera coordinates.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -82,6 +82,48 @@ where
         let [x, y] = Self::normalized_point(point)?;
         let [xd, yd] = self.distort([x, y])?;
         camera.project(&Vec3::from_rows([[xd], [yd], [T::ONE]]))
+    }
+
+    /// Returns projection derivatives in calibration order
+    /// `[fx, fy, cx, cy, k1, k2, p1, p2]`. Distortion columns vanish on axis.
+    pub fn project_with_intrinsics(
+        &self,
+        camera: &Pinhole<T>,
+        point: &Vec3<T>,
+    ) -> Result<ProjectionJacobian<T>, VioError> {
+        let pixel = self.project(camera, point)?;
+        let [x, y] = Self::normalized_point(point)?;
+        let [xd, yd] = self.distort([x, y])?;
+        let [fx, fy, _, _] = camera.intrinsics();
+        let [[_], [_], [z]] = point.into_rows();
+        let distortion = self.distortion_jacobian([x, y])?.into_rows();
+        let point = core::array::from_fn(|i| {
+            let [a, b] = distortion[i].map(|v| [fx, fy][i] * v / z);
+            [a, b, T::ZERO - (a * x + b * y)]
+        });
+        let two = T::ONE + T::ONE;
+        let r2 = x * x + y * y;
+        let xy2 = two * x * y;
+        let [a, b, c, d] = [x * r2, x * r2 * r2, xy2, r2 + two * x * x].map(|v| fx * v);
+        let [e, f, g, h] = [y * r2, y * r2 * r2, r2 + two * y * y, xy2].map(|v| fy * v);
+        let intrinsics = [
+            [xd, T::ZERO, T::ONE, T::ZERO, a, b, c, d],
+            [T::ZERO, yd, T::ZERO, T::ONE, e, f, g, h],
+        ];
+        if !point
+            .iter()
+            .flatten()
+            .chain(intrinsics.iter().flatten())
+            .copied()
+            .all(Scalar::is_finite)
+        {
+            return Err(VioError::NonFiniteInput);
+        }
+        Ok(ProjectionJacobian {
+            pixel,
+            point: Matrix::from_rows(point),
+            intrinsics: Matrix::from_rows(intrinsics),
+        })
     }
 
     fn normalized_point(point: &Vec3<T>) -> Result<[T; 2], VioError> {
