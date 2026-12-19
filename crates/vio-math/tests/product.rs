@@ -50,3 +50,20 @@ macro_rules! invalid_products {
 
 invalid_products!(invalid_f32_products, f32);
 invalid_products!(invalid_f64_products, f64);
+
+#[test]
+fn validates_operands_for_empty_outputs() {
+    let empty_columns = Matrix::<f32, 1, 0>::zeros();
+    let nan = Matrix::from_rows([[f32::NAN]]);
+    assert_eq!(
+        nan.checked_mul(&empty_columns),
+        Err(VioError::NonFiniteInput)
+    );
+
+    let empty_rows = Matrix::<f64, 0, 1>::zeros();
+    let infinite = Matrix::from_rows([[f64::NEG_INFINITY]]);
+    assert_eq!(
+        empty_rows.checked_mul(&infinite),
+        Err(VioError::NonFiniteInput)
+    );
+}
