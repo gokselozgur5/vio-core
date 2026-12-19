@@ -52,3 +52,6 @@ pub use dynamic::{initialize_dynamic, DynamicError, DynamicEstimate, DynamicInte
 mod alignment;
 mod scale;
 mod velocity;
+
+mod lm;
+pub use lm::{LmError, LmOptions, LmStop, LmTrial};
