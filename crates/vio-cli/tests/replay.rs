@@ -65,3 +65,41 @@ imu 2000000000 0 0 0 0 0 9.81";
     close(4, 3, 0.0);
     close(4, 6, 0.5_f64.sin());
 }
+
+#[test]
+fn rejects_invalid_records_and_spans_without_emitting_csv() {
+    let cases = [
+        (
+            "frame 0 1 1 0 1\nimu 0 0 0 0 0 0 0\nimu 1 0 0 0 0 0 0",
+            "PixelCount",
+        ),
+        ("imu 0 0 0 0 0 0\nframe 0 1 1 0", "MissingField"),
+        (
+            "imu 0 0 0 0 0 0 0\nimu 0 0 0 0 0 0 0\nframe 0 1 1 0",
+            "NonMonotonicTimestamp",
+        ),
+        (
+            "imu 0 0 0 0 0 0 0\nimu 1 0 0 0 0 0 0\nframe 2 1 1 0",
+            "outside the IMU span",
+        ),
+        (
+            "imu 0 0 0 0 0 0 0\nimu 1 0 0 0 0 0 0\nframe 1 1 1 0\nframe 0 1 1 0",
+            "nondecreasing",
+        ),
+        (
+            "imu 0 0 0 0 0 0 0\nimu 1 0 0 0 0 0 NaN\nframe 0 1 1 0",
+            "NonFiniteInput",
+        ),
+        (
+            "imu 0 0 0 0 0 0 0\nimu 1 0 0 0 0 0 161\nframe 0 1 1 0",
+            "InvalidImuSample",
+        ),
+    ];
+    for (input, diagnostic) in cases {
+        let output = run(input);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(!output.status.success(), "{input}");
+        assert!(output.stdout.is_empty(), "{input}");
+        assert!(stderr.contains(diagnostic), "{stderr}");
+    }
+}
