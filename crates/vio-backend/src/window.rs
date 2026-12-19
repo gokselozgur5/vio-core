@@ -1,4 +1,4 @@
-use vio_math::{EstimatorScalar, Scalar};
+use vio_math::{EstimatorScalar, Scalar, VioError};
 
 use crate::{FrameHandle, NavigationState};
 
@@ -7,6 +7,7 @@ use crate::{FrameHandle, NavigationState};
 pub enum WindowError {
     Full,
     StaleHandle,
+    Numerical(VioError),
 }
 
 /// An allocation-free window with explicit insertion and removal.
@@ -56,6 +57,16 @@ impl<const N: usize, T: Scalar> KeyframeWindow<N, T> {
             .ok_or(WindowError::StaleHandle)?;
         self.generations[handle.slot] = handle.generation.checked_add(1);
         Ok(state)
+    }
+
+    pub(crate) fn get_mut(
+        &mut self,
+        handle: FrameHandle,
+    ) -> Result<&mut NavigationState<T>, WindowError> {
+        self.live_slot(handle)?;
+        self.states[handle.slot]
+            .as_mut()
+            .ok_or(WindowError::StaleHandle)
     }
 
     fn live_slot(&self, handle: FrameHandle) -> Result<(), WindowError> {
