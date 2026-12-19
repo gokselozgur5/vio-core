@@ -88,3 +88,38 @@ fn analytical_jacobian_rejects_left_perturbation() {
     let error = max_absolute_row_sum_error(right_jacobian().into_rows(), left);
     assert!(error > TOLERANCE, "left-perturbation error {error:e}");
 }
+
+#[test]
+fn right_jacobian_normal_equations_match_component_sums() {
+    let residual = [2.0, -1.0, 4.0];
+    let normal = right_jacobian()
+        .normal_equations(&Vec3::from_rows(residual.map(|value| [value])))
+        .unwrap();
+
+    let difference = right_difference();
+    let expected_hessian = std::array::from_fn(|i| {
+        std::array::from_fn(|j| difference.iter().map(|row| row[i] * row[j]).sum())
+    });
+    let expected_gradient: [f64; 3] = std::array::from_fn(|i| {
+        difference
+            .iter()
+            .zip(residual)
+            .map(|(row, r)| row[i] * r)
+            .sum()
+    });
+
+    let error = max_absolute_row_sum_error(normal.hessian.into_rows(), expected_hessian);
+    assert!(error < TOLERANCE, "Hessian error {error:e}");
+    for (i, ([actual], expected)) in normal
+        .gradient
+        .into_rows()
+        .into_iter()
+        .zip(expected_gradient)
+        .enumerate()
+    {
+        assert!(
+            (actual - expected).abs() < TOLERANCE,
+            "gradient component {i}: {actual} versus {expected}"
+        );
+    }
+}
