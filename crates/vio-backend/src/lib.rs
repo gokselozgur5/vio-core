@@ -27,6 +27,9 @@ pub use normal::NormalEquations;
 mod landmark;
 pub use landmark::InverseDepthLandmark;
 
+mod frozen;
+pub use frozen::FrozenReprojection;
+
 mod linearize;
 mod projection;
 mod visual;
