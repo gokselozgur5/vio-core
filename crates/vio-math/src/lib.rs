@@ -1,9 +1,12 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+mod elementary;
 mod error;
 mod linalg;
 mod matrix;
 pub use error::VioError;
 pub use linalg::NormalEquations;
 pub use matrix::{Matrix, Vec3};
+mod scalar;
+pub use scalar::{EstimatorScalar, Scalar};

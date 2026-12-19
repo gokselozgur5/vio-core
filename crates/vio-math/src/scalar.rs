@@ -21,3 +21,38 @@ pub trait Scalar: private::Sealed + Copy + PartialOrd + core::fmt::Debug + 'stat
 
 /// Default floating-point precision for estimation.
 pub type EstimatorScalar = f64;
+
+macro_rules! impl_scalar {
+    ($scalar:ty, $small_angle:expr) => {
+        impl Scalar for $scalar {
+            const ZERO: Self = 0.0;
+            const ONE: Self = 1.0;
+            const EPSILON: Self = <$scalar>::EPSILON;
+            const SMALL_ANGLE: Self = $small_angle;
+
+            fn sqrt(self) -> Self {
+                crate::elementary::sqrt(f64::from(self)) as Self
+            }
+
+            fn sin_cos(self) -> (Self, Self) {
+                let (sin, cos) = crate::elementary::sin_cos(f64::from(self));
+                (sin as Self, cos as Self)
+            }
+
+            fn atan2(self, x: Self) -> Self {
+                crate::elementary::atan2(f64::from(self), f64::from(x)) as Self
+            }
+
+            fn abs(self) -> Self {
+                <$scalar>::abs(self)
+            }
+
+            fn is_finite(self) -> bool {
+                <$scalar>::is_finite(self)
+            }
+        }
+    };
+}
+
+impl_scalar!(f32, 3.452_669_8e-4);
+impl_scalar!(f64, 1.490_116_119_384_765_6e-8);
