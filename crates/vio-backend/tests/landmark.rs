@@ -29,3 +29,50 @@ fn same_landmark_has_zero_residual_at_two_camera_poses() {
         assert!(residual.into_iter().all(|value| value.abs() < 1e-10));
     }
 }
+
+#[test]
+fn right_tangent_and_depth_jacobians_match_central_differences() {
+    let camera = camera();
+    let host = pose([0.3, -0.2, 0.1, 0.04, -0.07, 0.03]);
+    let target = pose([-0.2, 0.4, 0.3, -0.1, 0.05, 0.02]);
+    let observed = [398.0, 172.0];
+    let step = 1e-6;
+    for rho in [0.25, 1e-4] {
+        let residual = |host: &Se3<f64>, target: &Se3<f64>, rho| {
+            InverseDepthLandmark::new(RAY, rho)
+                .unwrap()
+                .residual(&camera, host, target, observed)
+                .unwrap()
+        };
+        let jacobians = InverseDepthLandmark::new(RAY, rho)
+            .unwrap()
+            .linearize(&camera, &host, &target, observed)
+            .unwrap();
+        assert_eq!(jacobians.residual, residual(&host, &target, rho));
+        let host_rows = jacobians.host.into_rows();
+        let target_rows = jacobians.target.into_rows();
+        for column in 0..6 {
+            let perturb = |view: &Se3<f64>, signed_step| {
+                let mut tangent = [0.0; 6];
+                tangent[column] = signed_step;
+                view.compose(&pose(tangent)).unwrap()
+            };
+            let host_plus = residual(&perturb(&host, step), &target, rho);
+            let host_minus = residual(&perturb(&host, -step), &target, rho);
+            let target_plus = residual(&host, &perturb(&target, step), rho);
+            let target_minus = residual(&host, &perturb(&target, -step), rho);
+            for row in 0..2 {
+                let host_fd = (host_plus[row] - host_minus[row]) / (2.0 * step);
+                let target_fd = (target_plus[row] - target_minus[row]) / (2.0 * step);
+                assert!((host_rows[row][column] - host_fd).abs() < 1e-6);
+                assert!((target_rows[row][column] - target_fd).abs() < 1e-6);
+            }
+        }
+        let depth_plus = residual(&host, &target, rho + step);
+        let depth_minus = residual(&host, &target, rho - step);
+        for (row, [derivative]) in jacobians.inverse_depth.into_rows().into_iter().enumerate() {
+            let depth_fd = (depth_plus[row] - depth_minus[row]) / (2.0 * step);
+            assert!((derivative - depth_fd).abs() < 1e-6);
+        }
+    }
+}
