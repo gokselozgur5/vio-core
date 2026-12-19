@@ -55,3 +55,5 @@ mod velocity;
 
 mod lm;
 pub use lm::{LmError, LmOptions, LmStop, LmTrial};
+
+mod step;
