@@ -34,7 +34,9 @@ pub struct MotionIntegrator<T: Scalar = EstimatorScalar> {
     end_ns: Option<i64>,
     rotation_gyro_bias_jacobian: Matrix<T, 3, 3>,
     velocity_gyro_bias_jacobian: Matrix<T, 3, 3>,
+    velocity_accel_bias_jacobian: Matrix<T, 3, 3>,
     position_gyro_bias_jacobian: Matrix<T, 3, 3>,
+    position_accel_bias_jacobian: Matrix<T, 3, 3>,
 }
 
 impl<T: Scalar + From<u8>> MotionDelta<T> {
@@ -62,7 +64,9 @@ impl<T: Scalar + From<u8>> MotionIntegrator<T> {
             end_ns: None,
             rotation_gyro_bias_jacobian: Matrix::zeros(),
             velocity_gyro_bias_jacobian: Matrix::zeros(),
+            velocity_accel_bias_jacobian: Matrix::zeros(),
             position_gyro_bias_jacobian: Matrix::zeros(),
+            position_accel_bias_jacobian: Matrix::zeros(),
         })
     }
 
@@ -79,9 +83,19 @@ impl<T: Scalar + From<u8>> MotionIntegrator<T> {
         self.rotation_gyro_bias_jacobian
     }
 
+    /// Derivative of the starting-frame velocity increment with respect to accelerometer bias.
+    pub fn velocity_accel_bias_jacobian(&self) -> Matrix<T, 3, 3> {
+        self.velocity_accel_bias_jacobian
+    }
+
     /// Derivative of the starting-frame velocity increment with respect to gyroscope bias.
     pub fn velocity_gyro_bias_jacobian(&self) -> Matrix<T, 3, 3> {
         self.velocity_gyro_bias_jacobian
+    }
+
+    /// Derivative of the starting-frame position increment with respect to accelerometer bias.
+    pub fn position_accel_bias_jacobian(&self) -> Matrix<T, 3, 3> {
+        self.position_accel_bias_jacobian
     }
 
     /// Derivative of the starting-frame position increment with respect to gyroscope bias.
@@ -100,7 +114,9 @@ impl<T: Scalar + From<u8>> MotionIntegrator<T> {
         self.end_ns = None;
         self.rotation_gyro_bias_jacobian = Matrix::zeros();
         self.velocity_gyro_bias_jacobian = Matrix::zeros();
+        self.velocity_accel_bias_jacobian = Matrix::zeros();
         self.position_gyro_bias_jacobian = Matrix::zeros();
+        self.position_accel_bias_jacobian = Matrix::zeros();
     }
 }
 
@@ -234,6 +250,8 @@ macro_rules! impl_integrate {
                 let mut rotation_jacobian = self.rotation_gyro_bias_jacobian;
                 let mut velocity_jacobian = self.velocity_gyro_bias_jacobian.into_rows();
                 let mut position_jacobian = self.position_gyro_bias_jacobian.into_rows();
+                let mut accel_velocity = self.velocity_accel_bias_jacobian.into_rows();
+                let mut accel_position = self.position_accel_bias_jacobian.into_rows();
                 for pair in samples.windows(2) {
                     let duration_ns = interval_ns(pair[0].timestamp_ns, pair[1].timestamp_ns)?;
                     let dt = duration_ns as $scalar / 1_000_000_000.0;
@@ -246,6 +264,14 @@ macro_rules! impl_integrate {
                         &mut velocity_jacobian,
                         &mut position_jacobian,
                         force_derivative,
+                        dt,
+                    )?;
+
+                    // Subtracting body-frame bias gives a force derivative of -R.
+                    Self::advance_translation_jacobians(
+                        &mut accel_velocity,
+                        &mut accel_position,
+                        delta.rotation.matrix().into_rows(),
                         dt,
                     )?;
 
@@ -272,6 +298,8 @@ macro_rules! impl_integrate {
                 self.rotation_gyro_bias_jacobian = rotation_jacobian;
                 self.velocity_gyro_bias_jacobian = Matrix::from_rows(velocity_jacobian);
                 self.position_gyro_bias_jacobian = Matrix::from_rows(position_jacobian);
+                self.velocity_accel_bias_jacobian = Matrix::from_rows(accel_velocity);
+                self.position_accel_bias_jacobian = Matrix::from_rows(accel_position);
                 self.end_ns = samples.last().map(|sample| sample.timestamp_ns);
                 Ok(())
             }
