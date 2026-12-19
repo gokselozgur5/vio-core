@@ -111,3 +111,19 @@ fn rejects_points_on_or_behind_the_target_camera_plane() {
         );
     }
 }
+
+#[test]
+fn rejects_nonfinite_observations_and_pose_translations() {
+    let landmark = InverseDepthLandmark::new(RAY, 1.0).unwrap();
+    let host = Se3::identity();
+    let mut target = host;
+    target.trans = Vec3::from_rows([[f64::INFINITY], [0.0], [0.0]]);
+    assert_eq!(
+        landmark.residual(&camera(), &host, &target, [0.0; 2]),
+        Err(VioError::NonFiniteInput)
+    );
+    assert_eq!(
+        landmark.linearize(&camera(), &host, &host, [f64::NAN, 0.0]),
+        Err(VioError::NonFiniteInput)
+    );
+}
