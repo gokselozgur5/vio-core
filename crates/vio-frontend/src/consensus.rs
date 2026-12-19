@@ -14,7 +14,7 @@ pub(super) fn search<const N: usize, M: Copy, C>(
     candidates: impl Fn(&C) -> &[M],
     residual: impl Fn(&M, &BearingMatch<f64>) -> Result<f64, VioError>,
 ) -> Result<RansacResult<M>, RansacError> {
-    let is_inlier = |model, pair| {
+    let is_inlier = |model: &M, pair: &BearingMatch<f64>| {
         residual(model, pair)
             .map(|value| value.abs() <= config.threshold)
             .map_err(RansacError::InvalidInput)
