@@ -48,4 +48,7 @@ mod stationary;
 pub use stationary::{initialize_stationary, StationaryEstimate};
 
 mod dynamic;
-pub use dynamic::{DynamicError, DynamicEstimate, DynamicInterval};
+pub use dynamic::{initialize_dynamic, DynamicError, DynamicEstimate, DynamicInterval};
+mod alignment;
+mod scale;
+mod velocity;
