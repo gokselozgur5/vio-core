@@ -1,6 +1,6 @@
 use vio_backend::{InertialFactor, NavigationState};
 use vio_imu::{ImuNoise, MotionSample};
-use vio_math::{Matrix, Se3, So3, Vec3};
+use vio_math::{Matrix, Se3, So3, Vec3, VioError};
 
 const SPAN: [i64; 2] = [0, 1_000_000_000];
 
@@ -107,4 +107,47 @@ fn starting_bias_changes_correct_the_measured_motion() {
         };
         assert!((value - expected).abs() < 1e-10, "row {i}: {value}");
     }
+}
+
+#[test]
+fn rejects_mismatched_endpoint_timestamps() {
+    let [start, end] = states();
+    let factor = factor();
+    for span in [
+        [1, SPAN[1]],
+        [SPAN[0], SPAN[1] - 1],
+        [1, SPAN[1] + 1],
+        [SPAN[1], SPAN[0]],
+    ] {
+        assert_eq!(
+            factor.residual(&start, &end, span, Vec3::zeros()),
+            Err(VioError::InvalidParameter)
+        );
+    }
+}
+
+#[test]
+fn rejects_singular_motion_and_bias_covariances() {
+    let build = |samples: &[MotionSample], variance, bias_covariance| {
+        InertialFactor::<f64>::from_samples(
+            samples,
+            Vec3::zeros(),
+            Vec3::zeros(),
+            ImuNoise::<f64>::diagonal([variance; 6]).unwrap(),
+            bias_covariance,
+        )
+        .unwrap_err()
+    };
+    assert_eq!(
+        build(&samples(), 0.0, Matrix::identity()),
+        VioError::SingularMatrix
+    );
+    assert_eq!(
+        build(&samples(), 1.0, Matrix::zeros()),
+        VioError::SingularMatrix
+    );
+    assert_eq!(
+        build(&samples()[..2], 1.0, Matrix::identity()),
+        VioError::SingularMatrix
+    );
 }
