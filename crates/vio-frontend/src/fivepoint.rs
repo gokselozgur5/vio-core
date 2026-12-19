@@ -41,3 +41,50 @@ fn null_space(mut rows: EpipolarRows) -> Result<[[f64; 9]; 4], VioError> {
         vector
     }))
 }
+
+fn visit_candidates(
+    matches: &[BearingMatch<f64>; 5],
+    mut accept: impl FnMut([f64; 9]),
+) -> Result<(), VioError> {
+    use crate::{
+        elimination::{action, characteristic, coordinates},
+        essential::{constraints, validate},
+        polynomial::real_roots,
+    };
+
+    let rows = epipolar_rows(matches)?;
+    let basis = null_space(rows)?;
+    let mut eliminated = false;
+    for chart in 0..4 {
+        // Cycle the four homogeneous coordinates so each can serve as w.
+        let e = core::array::from_fn(|row| {
+            core::array::from_fn(|col| {
+                core::array::from_fn(|k| basis[(chart + k) % 4][3 * row + col])
+            })
+        });
+        let Ok(matrix) = action(constraints(&e)) else {
+            continue;
+        };
+        eliminated = true;
+        let (roots, count) = real_roots(&characteristic(matrix));
+        for root in roots[..count].iter().copied() {
+            if let Some(weights) = coordinates(matrix, root) {
+                let flat = core::array::from_fn(|i| {
+                    e[i / 3][i % 3]
+                        .iter()
+                        .zip(weights)
+                        .map(|(a, b)| a * b)
+                        .sum()
+                });
+                if let Some(candidate) = validate(flat, &rows) {
+                    accept(candidate);
+                }
+            }
+        }
+    }
+    if eliminated {
+        Ok(())
+    } else {
+        Err(VioError::SingularMatrix)
+    }
+}
