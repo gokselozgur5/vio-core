@@ -1,6 +1,15 @@
 use crate::{Matrix, Scalar, VioError};
 use core::ops::{Add, Div, Mul, Sub};
 
+/// Minimizes `||A x - b||₂` for a tall or square matrix using Givens rotations.
+///
+/// For a right-tangent Jacobian, pass the negative prediction-minus-observation
+/// residual as `b` and apply the returned increment with a right update.
+///
+/// Returns `InvalidParameter` for a wide matrix or zero columns,
+/// `NonFiniteInput` for non-finite input or arithmetic, and `SingularMatrix`
+/// when a triangular pivot relative to the largest input entry is at or below
+/// the row count times machine epsilon.
 pub fn solve_least_squares<T, const M: usize, const N: usize>(
     matrix: &Matrix<T, M, N>,
     rhs: &Matrix<T, M, 1>,
@@ -13,6 +22,22 @@ where
     }
     let mut upper = matrix.into_rows();
     let mut transformed = rhs.into_rows();
+    let mut matrix_scale = T::ZERO;
+    for &entry in upper.iter().flatten() {
+        if !entry.is_finite() {
+            return Err(VioError::NonFiniteInput);
+        }
+        if entry.abs() > matrix_scale {
+            matrix_scale = entry.abs();
+        }
+    }
+    if !transformed.iter().all(|[entry]| entry.is_finite()) {
+        return Err(VioError::NonFiniteInput);
+    }
+    if matrix_scale == T::ZERO {
+        return Err(VioError::SingularMatrix);
+    }
+    let tolerance = (0..M).fold(T::ZERO, |sum, _| sum + T::EPSILON);
     for col in 0..N {
         let (top, lower) = upper.split_at_mut(col + 1);
         let (fixed, trailing) = transformed.split_at_mut(col + 1);
@@ -30,7 +55,13 @@ where
             let right = row[col..].iter_mut().chain(rhs_row);
             for (x, y) in left.zip(right) {
                 (*x, *y) = (c * *x + s * *y, c * *y - s * *x);
+                if !x.is_finite() || !y.is_finite() {
+                    return Err(VioError::NonFiniteInput);
+                }
             }
+        }
+        if pivot[col].abs() / matrix_scale <= tolerance {
+            return Err(VioError::SingularMatrix);
         }
     }
     let mut solution = [[T::ZERO]; N];
@@ -39,10 +70,11 @@ where
             .iter()
             .zip(&solution[i + 1..])
             .fold(transformed[i][0], |value, (&a, &[x])| value - a * x);
-        if row[i] == T::ZERO {
-            return Err(VioError::SingularMatrix);
+        let x = value / row[i];
+        if !x.is_finite() {
+            return Err(VioError::NonFiniteInput);
         }
-        solution[i][0] = value / row[i];
+        solution[i][0] = x;
     }
     Ok(Matrix::from_rows(solution))
 }
