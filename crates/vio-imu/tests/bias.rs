@@ -62,8 +62,46 @@ fn correction_errors(
     ])
 }
 
+fn check_perturbations(samples: &[MotionSample], nominal: &MotionIntegrator) {
+    let zero = [0.0; 3];
+    let inputs = [
+        (zero, zero),
+        ([0.005, -0.004, 0.003], [0.002, 0.001, -0.003]),
+        ([0.02, 0.0, 0.0], zero),
+        ([0.0, -0.02, 0.0], zero),
+        ([0.0, 0.0, 0.02], zero),
+        (zero, [-0.02, 0.0, 0.0]),
+        (zero, [0.0, 0.02, 0.0]),
+        (zero, [0.0, 0.0, -0.02]),
+        ([0.012, 0.0, 0.0], [0.0, -0.016, 0.0]),
+        ([0.0, -0.012, 0.0], [0.0, 0.0, 0.016]),
+        ([0.0, 0.0, 0.016], [-0.012, 0.0, 0.0]),
+    ];
+    let mut worst = [(0.0, inputs[0]); 3];
+    let mut first_failure = None;
+    for input @ (gyro, accel) in inputs {
+        let errors = correction_errors(samples, nominal, vector(gyro), vector(accel))
+            .unwrap_or_else(|error| panic!("gyro and accel changes {input:?}: {error:?}"));
+        for (maximum, error) in worst.iter_mut().zip(errors) {
+            if !error.is_finite() || error > maximum.0 {
+                *maximum = (error, input);
+            }
+        }
+        if !errors.into_iter().all(|error| error < LIMIT) {
+            first_failure.get_or_insert((input, errors));
+        }
+    }
+    eprintln!(
+        "Worst errors (angle rad, velocity m/s, position m), with gyro and accel changes: {worst:?}"
+    );
+    assert!(
+        first_failure.is_none(),
+        "First input exceeding the error bound (gyro and accel changes, errors): {first_failure:?}"
+    );
+}
+
 #[test]
-fn relinearizes_rotation_at_zero_specific_force() -> Result<(), VioError> {
+fn relinearizes_motion_at_zero_specific_force() -> Result<(), VioError> {
     let zero = vector([0.0; 3]);
     let samples = [0, 80_000_000, DURATION_NS].map(|timestamp_ns| MotionSample {
         timestamp_ns,
@@ -73,8 +111,7 @@ fn relinearizes_rotation_at_zero_specific_force() -> Result<(), VioError> {
     let gyro = vector([0.0, 0.02, 0.0]);
     let nominal = replay(&samples, zero, zero)?;
     let reference = replay(&samples, gyro, zero)?.delta();
-    let errors = correction_errors(&samples, &nominal, gyro, zero)?;
-    assert!(errors.into_iter().all(|e| e < LIMIT), "{errors:?}");
+    check_perturbations(&samples, &nominal);
     assert_eq!(reference.velocity, zero);
     assert_eq!(reference.position, zero);
     Ok(())
@@ -106,9 +143,6 @@ fn relinearizes_high_jerk_with_irregular_sampling() -> Result<(), VioError> {
         })
         .collect();
     let nominal = replay(&samples, gyro_bias, accel_bias)?;
-    let gyro = vector([0.012, 0.0, 0.0]);
-    let accel = vector([0.0, -0.016, 0.0]);
-    let errors = correction_errors(&samples, &nominal, gyro, accel)?;
-    assert!(errors.into_iter().all(|e| e < LIMIT), "{errors:?}");
+    check_perturbations(&samples, &nominal);
     Ok(())
 }
