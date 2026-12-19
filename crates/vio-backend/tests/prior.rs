@@ -307,3 +307,50 @@ fn exact_fit_priors_are_usable_by_the_next_damped_step() {
         assert!(quadratic.cost.abs() <= 4.0 * f64::EPSILON * batch.cost);
     }
 }
+
+#[test]
+fn scaled_exact_fits_remain_usable() {
+    for scale in [2.0_f64.powi(-1000), 2.0_f64.powi(1000)] {
+        let mut window = KeyframeWindow::<2>::new();
+        let evicted = window.insert(state()).unwrap();
+        let retained = window.insert(state()).unwrap();
+        let batch = diagonal_batch(3.0 * scale, 1.5 * scale);
+        let prior = window
+            .marginalize_frame::<30, 15, 1>(&[evicted, retained], evicted, &batch)
+            .unwrap();
+        assert!(prior.quadratic().damped_step(1.0).is_ok());
+        assert!(prior.quadratic().cost.abs() <= 4.0 * f64::EPSILON * batch.cost);
+    }
+}
+
+#[test]
+fn scaled_reductions_preserve_positive_residuals_and_reject_negative_costs() {
+    use vio_backend::WindowError;
+    use vio_math::VioError;
+
+    // Twice each minimum is an even power of two, so the pivot root is exact.
+    for minimum in [f64::from_bits(1 << 15), 0.5, 2.0_f64.powi(1021)] {
+        let mut window = KeyframeWindow::<2>::new();
+        let evicted = window.insert(state()).unwrap();
+        let retained = window.insert(state()).unwrap();
+        let frames = [evicted, retained];
+        for cost in [0.0, minimum * (1.0 - 1.0 / 1024.0)] {
+            let batch = diagonal_batch(2.0 * minimum, cost);
+            assert_eq!(
+                window
+                    .marginalize_frame::<30, 15, 1>(&frames, evicted, &batch)
+                    .unwrap_err(),
+                WindowError::Numerical(VioError::InvalidParameter)
+            );
+            assert_eq!(window.get(evicted), Ok(&state()));
+            assert_eq!(window.get(retained), Ok(&state()));
+        }
+
+        let cost = f64::from_bits(minimum.to_bits() + 1);
+        let batch = diagonal_batch(2.0 * minimum, cost);
+        let prior = window
+            .marginalize_frame::<30, 15, 1>(&frames, evicted, &batch)
+            .unwrap();
+        assert_eq!(prior.quadratic().cost, cost - minimum);
+    }
+}
