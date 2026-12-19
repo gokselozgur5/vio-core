@@ -49,13 +49,18 @@ fn odd_strided_gradient_matches_every_reference_level() {
     }
     let image = GrayImage::new(&input, size, stride).unwrap();
     let mut storage = [239; 55];
-    for level in build_pyramid(image, 4, &mut storage).unwrap() {
-        assert_eq!(level.size(), size);
-        for (y, row) in expected.chunks_exact(size.0).enumerate() {
-            assert_eq!(level.row(y), Some(row));
+    {
+        let mut pyramid = build_pyramid(image, 4, &mut storage).unwrap();
+        for _ in 0..4 {
+            let level = pyramid.next().unwrap();
+            assert_eq!(level.size(), size);
+            for (y, row) in expected.chunks_exact(size.0).enumerate() {
+                assert_eq!(level.row(y), Some(row));
+            }
+            expected = scalar_octave(&expected, size);
+            size = (size.0.div_ceil(2), size.1.div_ceil(2));
         }
-        expected = scalar_octave(&expected, size);
-        size = (size.0.div_ceil(2), size.1.div_ceil(2));
+        assert!(pyramid.next().is_none());
     }
     assert_eq!(&storage[52..], &[239; 3]);
 }
