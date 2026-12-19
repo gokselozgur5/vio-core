@@ -46,3 +46,17 @@ impl FeatureGrid {
         Ok((y / self.cell_size.1) * self.shape.0 + x / self.cell_size.0)
     }
 }
+
+impl FeatureGrid {
+    /// Returns the output capacity needed to select from a candidate slice.
+    pub fn output_capacity(
+        &self,
+        candidate_count: usize,
+        quota: usize,
+    ) -> Result<usize, GridError> {
+        let slots = (self.shape.0 * self.shape.1)
+            .checked_mul(quota)
+            .ok_or(GridError::SizeOverflow)?;
+        Ok(slots.min(candidate_count))
+    }
+}
