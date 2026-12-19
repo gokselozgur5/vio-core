@@ -53,3 +53,44 @@ macro_rules! acceptance {
 }
 acceptance!(single, f32, 1e-5);
 acceptance!(double, f64, 1e-12);
+
+#[test]
+fn factor_rejects_invalid_inputs_and_arithmetic() {
+    use VioError::{InvalidParameter, NonFiniteInput, SingularMatrix};
+
+    let max = f64::MAX;
+    for (rows, damping, error) in [
+        ([[2.0, 1.0], [0.0, 2.0]], 0.0, InvalidParameter),
+        ([[1.0, 0.0], [0.0, 1.0]], -1.0, InvalidParameter),
+        ([[1.0, 0.0], [0.0, 1.0]], f64::INFINITY, NonFiniteInput),
+        ([[1.0, f64::NAN], [0.0, 1.0]], 0.0, NonFiniteInput),
+        ([[max, 0.0], [0.0, 1.0]], max, NonFiniteInput),
+        ([[1.0, max], [max, 1.0]], 0.0, NonFiniteInput),
+        ([[1.0, 2.0], [2.0, 1.0]], 0.0, SingularMatrix),
+    ] {
+        assert_eq!(
+            Cholesky::factor(&Matrix::from_rows(rows), damping),
+            Err(error)
+        );
+    }
+}
+
+#[test]
+fn solve_rejects_nonfinite_rhs_and_overflow_in_both_passes() {
+    let factor = Cholesky::factor(&Matrix::from_rows([[0.25_f64]]), 0.0).unwrap();
+    for rhs in [f64::NAN, f64::MAX, f64::MAX / 3.0] {
+        assert_eq!(
+            factor.solve(&Matrix::from_rows([[rhs]])),
+            Err(VioError::NonFiniteInput)
+        );
+    }
+}
+
+#[test]
+fn empty_system_has_an_empty_solution() {
+    let matrix = Matrix::<f64, 0, 0>::from_rows([]);
+    let factor = Cholesky::factor(&matrix, 0.0).unwrap();
+    assert_eq!(factor.lower(), &matrix);
+    let rhs = Matrix::from_rows([]);
+    assert_eq!(factor.solve(&rhs), Ok(rhs));
+}
