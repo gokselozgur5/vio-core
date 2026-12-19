@@ -10,6 +10,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "vio-frontend"
+version = "0.1.0"
+
+[[package]]
 name = "vio-imu"
 version = "0.1.0"
 dependencies = [
