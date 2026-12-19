@@ -57,3 +57,53 @@ fn invalid_noise_is_rejected() {
         VioError::InvalidParameter
     );
 }
+
+#[test]
+fn unequal_steps_match_dense_reference() {
+    let mut q = Matrix::<f64, 6, 6>::identity().into_rows();
+    q[3][3] = 4.0;
+    (q[0][4], q[4][0]) = (0.5, 0.5);
+    let q = Matrix::from_rows(q);
+    let noise = ImuNoise::new(q).unwrap();
+    let theta = core::f64::consts::FRAC_PI_2;
+    let mut samples = [0, 250_000_000, 750_000_000].map(|timestamp_ns| MotionSample {
+        timestamp_ns,
+        angular_velocity: Vec3::zeros(),
+        acceleration: Vec3::from_rows([[2.0], [0.0], [0.0]]),
+    });
+    samples[0].angular_velocity = Vec3::from_rows([[0.0], [0.0], [theta * 4.0]]);
+    let mut integrator = MotionIntegrator::with_noise(Vec3::zeros(), Vec3::zeros(), noise).unwrap();
+    integrator.integrate(&samples).unwrap();
+
+    let mut first = Matrix::<f64, 9, 6>::zeros().into_rows();
+    let k = 0.25 / theta;
+    let mut second = first;
+    for i in 0..3 {
+        first[i][i] = k;
+        first[3 + i][3 + i] = 0.25;
+        first[6 + i][3 + i] = 0.03125;
+        second[i][i] = 0.5;
+    }
+    (first[0][1], first[1][0], first[2][2]) = (k, -k, 0.25);
+    (second[3][4], second[4][3], second[5][5]) = (-0.5, 0.5, 0.5);
+    (second[6][4], second[7][3], second[8][5]) = (-0.125, 0.125, 0.125);
+    let mut f = Matrix::<f64, 9, 9>::identity().into_rows();
+    for i in 0..3 {
+        f[6 + i][3 + i] = 0.5;
+    }
+    (f[3][2], f[5][1], f[6][2], f[8][1]) = (-1.0, -1.0, -0.25, -0.25);
+    let gram = |g: Matrix<f64, 9, 6>| {
+        let weighted = g.checked_mul(&q).unwrap();
+        weighted.checked_mul(&g.transpose()).unwrap().into_rows()
+    };
+    let transport = Matrix::from_rows(f);
+    let carried = gram(transport.checked_mul(&Matrix::from_rows(first)).unwrap());
+    let injected = gram(Matrix::from_rows(second));
+    let actual = integrator.covariance().matrix().into_rows();
+    for (i, row) in actual.iter().enumerate() {
+        for (j, value) in row.iter().enumerate() {
+            let error = value - carried[i][j] - injected[i][j];
+            assert!(error.abs() < 1e-12, "entry ({i}, {j})");
+        }
+    }
+}
