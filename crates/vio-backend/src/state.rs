@@ -16,3 +16,23 @@ impl<T: Scalar + From<u8>> NavigationState<T> {
         MotionIntegrator::new(self.gyro_bias, self.accel_bias)
     }
 }
+
+impl<T: Scalar> NavigationState<T> {
+    pub(crate) fn validate(&self) -> Result<(), VioError> {
+        let vectors = [
+            self.pose.trans,
+            self.velocity,
+            self.gyro_bias,
+            self.accel_bias,
+        ];
+        if vectors
+            .into_iter()
+            .flat_map(|vector| vector.into_rows())
+            .all(|[value]| value.is_finite())
+        {
+            Ok(())
+        } else {
+            Err(VioError::NonFiniteInput)
+        }
+    }
+}

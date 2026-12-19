@@ -25,8 +25,9 @@ impl<const N: usize, T: Scalar> KeyframeWindow<N, T> {
         }
     }
 
-    /// Inserts a frame into a vacant slot or returns an error at capacity.
+    /// Inserts a finite state into a vacant slot or returns an error.
     pub fn insert(&mut self, state: NavigationState<T>) -> Result<FrameHandle, WindowError> {
+        state.validate().map_err(WindowError::Numerical)?;
         for (slot, (entry, generation)) in self
             .states
             .iter_mut()
