@@ -27,3 +27,22 @@ impl<T: Copy, const R: usize, const C: usize> Matrix<T, R, C> {
         }))
     }
 }
+
+impl<T: Copy + From<u8>, const R: usize, const C: usize> Matrix<T, R, C> {
+    /// Constructs a matrix filled with zero.
+    pub fn zeros() -> Self {
+        Self::from_rows([[T::from(0); C]; R])
+    }
+}
+
+impl<T: Copy + From<u8>, const N: usize> Matrix<T, N, N> {
+    /// Constructs a square matrix with ones on the diagonal.
+    pub fn identity() -> Self {
+        let mut matrix = Self::zeros();
+        let one = T::from(1);
+        for (index, row) in matrix.rows.iter_mut().enumerate() {
+            row[index] = one;
+        }
+        matrix
+    }
+}
