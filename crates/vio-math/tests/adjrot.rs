@@ -48,3 +48,13 @@ fn assert_centered_difference(angle: f64) {
 fn both_tangents_match_centered_differences_on_a_tilted_axis() {
     assert_centered_difference(0.9);
 }
+
+#[test]
+fn centered_differences_cover_small_angles_and_near_pi() {
+    for angle in [0.0, 1e-10, 1e-9, 1e-8, 1e-7, 1e-6, 0.124, 0.126] {
+        assert_centered_difference(angle);
+    }
+    for offset in [-1e-5, -1e-7, 0.0, 1e-7, 1e-5] {
+        assert_centered_difference(core::f64::consts::PI + offset);
+    }
+}
