@@ -92,3 +92,43 @@ fn every_candidate_satisfies_the_geometry_in_a_second_scene() {
         }
     }
 }
+
+#[test]
+fn rejects_repeated_or_unresolvable_matches() {
+    use vio_math::VioError;
+
+    let mut matches = scene(ROTATION, TRANSLATION, POINTS);
+    matches[4] = matches[0];
+    assert_eq!(
+        essential_candidates(&matches),
+        Err(VioError::SingularMatrix)
+    );
+
+    let mut almost_repeated = POINTS;
+    almost_repeated[4] = POINTS[0].map(|v| v * 1.000_000_000_001);
+    assert_eq!(
+        essential_candidates(&scene(ROTATION, TRANSLATION, almost_repeated)),
+        Err(VioError::SingularMatrix)
+    );
+}
+
+#[test]
+fn rejects_invalid_rays_with_typed_errors() {
+    use vio_math::VioError;
+
+    let mut matches = scene(ROTATION, TRANSLATION, POINTS);
+    matches[2].source = Vec3::from_rows([[0.0]; 3]);
+    assert_eq!(
+        essential_candidates(&matches),
+        Err(VioError::InvalidParameter)
+    );
+
+    for invalid in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let mut matches = scene(ROTATION, TRANSLATION, POINTS);
+        matches[0].destination = Vec3::from_rows([[invalid], [1.0], [1.0]]);
+        assert_eq!(
+            essential_candidates(&matches),
+            Err(VioError::NonFiniteInput)
+        );
+    }
+}
