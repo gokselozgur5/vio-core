@@ -278,3 +278,48 @@ fn stationary_initialization_anchors_the_trajectory() -> Result<(), vio_backend:
     assert_eq!(gravity, vector([0.0, 0.0, -GRAVITY]));
     Ok(())
 }
+
+fn dynamic_seed() -> Result<([NavigationState; 5], Vec3<f64>), vio_backend::DynamicError> {
+    use vio_backend::{initialize_dynamic, DynamicInterval};
+    use vio_imu::MotionDelta;
+    use vio_math::So3;
+
+    let intervals: [_; 4] = std::array::from_fn(|i| {
+        let [x, y, z] = ACCELERATION[i];
+        let force = [x, y, z + GRAVITY];
+        DynamicInterval {
+            span_ns: span(&samples(i as i64, ACCELERATION[i])),
+            delta: MotionDelta {
+                rotation: So3::identity(),
+                velocity: vector(force),
+                position: vector(force.map(|value| 0.5 * value)),
+            },
+        }
+    });
+    let mut states = truth();
+    let positions = states.map(|state| vector(state.pose.trans.into_rows().map(|[x]| x / 2.0)));
+    let mut velocities = [Vec3::zeros(); 5];
+    let estimate = initialize_dynamic(&positions, &intervals, So3::identity(), &mut velocities)?;
+    assert!(
+        (estimate.scale - 2.0).abs() < 1e-10,
+        "scale: {}",
+        estimate.scale
+    );
+    for ((state, position), velocity) in states.iter_mut().zip(positions).zip(velocities) {
+        state.pose.trans = vector(position.into_rows().map(|[x]| x * estimate.scale));
+        state.velocity = velocity;
+    }
+    Ok((states, estimate.gravity))
+}
+
+#[test]
+fn dynamic_initialization_recovers_metric_scale_and_gravity(
+) -> Result<(), vio_backend::DynamicError> {
+    let (_, gravity) = dynamic_seed()?;
+    let [[x], [y], [z]] = gravity.into_rows();
+    assert!(
+        x.abs().max(y.abs()).max((z + GRAVITY).abs()) < 1e-10,
+        "{gravity:?}"
+    );
+    Ok(())
+}
