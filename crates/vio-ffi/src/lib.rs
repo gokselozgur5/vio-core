@@ -16,3 +16,5 @@ pub use types::{VioGrayImageView, VioImuSample, VioImuView, VioInitOptions};
 mod buffers;
 mod image;
 pub use image::vio_gray_image_read;
+mod imu;
+pub use imu::vio_imu_read;
