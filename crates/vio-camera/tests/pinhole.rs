@@ -76,3 +76,22 @@ fn rejects_invalid_points_and_pixels() {
         assert_eq!(camera.unproject(&pixel), Err(VioError::NonFiniteInput));
     }
 }
+
+#[test]
+fn rejects_nonfinite_results_from_finite_inputs() {
+    let camera = Pinhole::<f64>::new(f64::MAX, 1.0, 0.0, 0.0).unwrap();
+    let off_axis = Vec3::from_rows([[2.0], [0.0], [1.0]]);
+    assert_eq!(camera.project(&off_axis), Err(VioError::NonFiniteInput));
+
+    let shallow_axis = Vec3::from_rows([[0.0], [0.0], [0.5]]);
+    assert_eq!(camera.project(&shallow_axis), Ok([0.0, 0.0]));
+    assert_eq!(
+        camera.project_with_jacobian(&shallow_axis),
+        Err(VioError::NonFiniteInput)
+    );
+
+    let camera = Pinhole::<f32>::new(0.5, 1.0, 0.0, -f32::MAX).unwrap();
+    for pixel in [[f32::MAX, 0.0], [0.0, f32::MAX]] {
+        assert_eq!(camera.unproject(&pixel), Err(VioError::NonFiniteInput));
+    }
+}
