@@ -42,3 +42,34 @@ fn caps_dense_fast_cell_and_retains_sparse_neighbors() {
     );
     assert_eq!(&output[count..], &[EMPTY; 2]);
 }
+
+#[test]
+fn breaks_ties_by_coordinates_and_assigns_partial_cells() {
+    let image = GrayImage::new(&[0; 80], (7, 6), 10).unwrap();
+    let grid = FeatureGrid::new(image, (4, 4)).unwrap();
+    assert_eq!(grid.cell_index(3, 3), Ok(0));
+    assert_eq!(grid.cell_index(4, 3), Ok(1));
+    assert_eq!(grid.cell_index(3, 4), Ok(2));
+    assert_eq!(grid.cell_index(6, 5), Ok(3));
+    let expected = [
+        corner(1, 1, 20),
+        corner(4, 3, 25),
+        corner(3, 4, 30),
+        corner(6, 5, 40),
+    ];
+    let mut candidates = [
+        corner(6, 4, 10),
+        corner(0, 2, 20),
+        expected[3],
+        expected[2],
+        corner(2, 1, 20),
+        expected[1],
+        expected[0],
+    ];
+    for _ in 0..2 {
+        let mut output = [EMPTY; 4];
+        assert_eq!(grid.select(&candidates, 1, &mut output), Ok(4));
+        assert_eq!(output, expected);
+        candidates.reverse();
+    }
+}
