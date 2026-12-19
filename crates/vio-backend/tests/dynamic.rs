@@ -38,3 +38,53 @@ fn motion_delta(attitude: So3<f64>, step: So3<f64>, force: [f64; 3], dt: f64) ->
             .unwrap(),
     }
 }
+
+const SCALE: f64 = 2.7;
+const GRAVITY: [f64; 3] = [2.3, -4.1, -8.6];
+
+struct Trajectory {
+    positions: [Vec3<f64>; 5],
+    velocities: [Vec3<f64>; 5],
+    intervals: [DynamicInterval; 4],
+    rotation: So3<f64>,
+}
+
+fn excited_trajectory() -> Trajectory {
+    let mut position = [1.2, -2.0, 3.4];
+    let mut velocity = [0.2, -0.7, 0.3];
+    let mut positions = [vec3(position.map(|x| x / SCALE)); 5];
+    let mut velocities = [vec3(velocity); 5];
+    let rotation = So3::exp(&vec3([0.3, -0.5, 0.2])).unwrap();
+    let mut attitude = rotation;
+    let times = [0, 200_000_000, 650_000_000, 950_000_000, 1_600_000_000];
+    let acceleration = [
+        [1.0, 2.0, 0.4],
+        [-2.0, 0.3, 1.0],
+        [0.7, -1.1, 3.0],
+        [3.2, 0.2, -2.1],
+    ];
+    let intervals = core::array::from_fn(|i| {
+        let dt = (times[i + 1] - times[i]) as f64 * 1e-9;
+        let a = acceleration[i];
+        for j in 0..3 {
+            position[j] += dt * (velocity[j] + 0.5 * dt * a[j]);
+            velocity[j] += dt * a[j];
+        }
+        positions[i + 1] = vec3(position.map(|x| x / SCALE));
+        velocities[i + 1] = vec3(velocity);
+        let force = core::array::from_fn(|j| a[j] - GRAVITY[j]);
+        let step = So3::exp(&vec3([0.15, 0.1 * (i as f64 + 1.0), -0.25])).unwrap();
+        let delta = motion_delta(attitude, step, force, dt);
+        attitude = attitude.compose(&step).unwrap();
+        DynamicInterval {
+            span_ns: [times[i], times[i + 1]],
+            delta,
+        }
+    });
+    Trajectory {
+        positions,
+        velocities,
+        intervals,
+        rotation,
+    }
+}
