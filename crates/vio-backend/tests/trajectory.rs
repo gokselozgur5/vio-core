@@ -196,15 +196,48 @@ fn track(
 fn reprojection_observations_match_the_reference_trajectory() -> Result<(), VioError> {
     let camera = Pinhole::<f64>::new(80.0, 90.0, 64.0, 48.0)?;
     let states = truth();
+    let mut maximum = 0.0_f64;
     for (frame, target) in states.iter().enumerate().skip(1) {
         for (id, point) in POINTS.into_iter().enumerate() {
             let (landmark, pixel) = track(point, target)?;
-            let residual = landmark.residual(&camera, &states[0].pose, &target.pose, pixel)?;
+            let host = states[0].pose;
+            let block = landmark.linearize(&camera, &host, &target.pose, pixel)?;
+            let [x, y, z] = point;
+            let numerical = central::<2, 13>(|column, shift| {
+                let mut poses = [host, target.pose];
+                let mut depth = 1.0 / z;
+                if column == 12 {
+                    depth += shift;
+                } else {
+                    let mut delta = [[0.0]; 6];
+                    delta[column % 6][0] = shift;
+                    let pose = &mut poses[column / 6];
+                    *pose = pose.compose(&Se3::exp(&Matrix::from_rows(delta))?)?;
+                }
+                InverseDepthLandmark::new([x / z, y / z], depth)?
+                    .residual(&camera, &poses[0], &poses[1], pixel)
+            })?;
+            for (row, entries) in numerical.into_iter().enumerate() {
+                let analytic = block.host.into_rows()[row]
+                    .into_iter()
+                    .chain(block.target.into_rows()[row])
+                    .chain(block.inverse_depth.into_rows()[row]);
+                for (column, (expected, actual)) in entries.into_iter().zip(analytic).enumerate() {
+                    let error = (expected - actual).abs();
+                    assert!(
+                        error < 1e-6,
+                        "frame {frame}, track {id}, row {row}, column {column}: {error}"
+                    );
+                    maximum = maximum.max(error);
+                }
+            }
             assert!(
-                residual.iter().all(|value| value.abs() < 1e-10),
-                "frame {frame}, track {id}: {residual:?}"
+                block.residual.iter().all(|value| value.abs() < 1e-10),
+                "frame {frame}, track {id}: {:?}",
+                block.residual
             );
         }
     }
+    println!("maximum reprojection derivative error {maximum:e}");
     Ok(())
 }
