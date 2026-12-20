@@ -7,7 +7,7 @@ use std::{
     path::PathBuf,
     process::Command,
 };
-use vio_ffi::{VioInitOptions, VioStatus};
+use vio_ffi::{VioGrayImageView, VioInitOptions, VioStatus};
 
 struct Scratch(PathBuf);
 
@@ -89,7 +89,7 @@ fn compare_layout(stdout: &str) {
     );
 }
 
-fn layout_cases() -> [(&'static str, usize); 9] {
+fn layout_cases() -> [(&'static str, usize); 16] {
     [
         ("VioStatus.size", size_of::<VioStatus>()),
         ("VioStatus.align", align_of::<VioStatus>()),
@@ -115,6 +115,22 @@ fn layout_cases() -> [(&'static str, usize); 9] {
             "VioInitOptions.accel_bias",
             offset_of!(VioInitOptions, accel_bias),
         ),
+        ("VioGrayImageView.size", size_of::<VioGrayImageView>()),
+        ("VioGrayImageView.align", align_of::<VioGrayImageView>()),
+        ("VioGrayImageView.data", offset_of!(VioGrayImageView, data)),
+        (
+            "VioGrayImageView.len_bytes",
+            offset_of!(VioGrayImageView, len_bytes),
+        ),
+        ("VioGrayImageView.width", offset_of!(VioGrayImageView, width)),
+        (
+            "VioGrayImageView.height",
+            offset_of!(VioGrayImageView, height),
+        ),
+        (
+            "VioGrayImageView.row_stride_bytes",
+            offset_of!(VioGrayImageView, row_stride_bytes),
+        ),
     ]
 }
 
@@ -132,6 +148,13 @@ int main(void) {
     ROW("VioInitOptions.velocity", offsetof(VioInitOptions, velocity));
     ROW("VioInitOptions.gyro_bias", offsetof(VioInitOptions, gyro_bias));
     ROW("VioInitOptions.accel_bias", offsetof(VioInitOptions, accel_bias));
+    ROW("VioGrayImageView.size", sizeof(VioGrayImageView));
+    ROW("VioGrayImageView.align", _Alignof(VioGrayImageView));
+    ROW("VioGrayImageView.data", offsetof(VioGrayImageView, data));
+    ROW("VioGrayImageView.len_bytes", offsetof(VioGrayImageView, len_bytes));
+    ROW("VioGrayImageView.width", offsetof(VioGrayImageView, width));
+    ROW("VioGrayImageView.height", offsetof(VioGrayImageView, height));
+    ROW("VioGrayImageView.row_stride_bytes", offsetof(VioGrayImageView, row_stride_bytes));
     return 0;
 }
 "#;
