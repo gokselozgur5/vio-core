@@ -115,6 +115,51 @@ fn transpose(m: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
     core::array::from_fn(|i| core::array::from_fn(|j| m[j][i]))
 }
 
+fn proper_rotation(cov: [[f64; 3]; 3]) -> Result<[[f64; 3]; 3], AlignError> {
+    let gram = mul(transpose(cov), cov);
+    let (vectors, values) = jacobi_eigen(gram);
+    let mut left = [[0.0; 3]; 3];
+    for col in 0..3 {
+        let sigma = values[col].sqrt();
+        for row in 0..3 {
+            let mapped = (0..3).map(|k| cov[row][k] * vectors[k][col]).sum::<f64>();
+            left[row][col] = if sigma > 1e-15 { mapped / sigma } else { 0.0 };
+        }
+    }
+    for col in 0..2 {
+        let norm = (0..3).map(|row| left[row][col] * left[row][col]).sum::<f64>().sqrt();
+        if !(norm > 1e-12) {
+            return Err(AlignError::Unobservable);
+        }
+        for row in 0..3 {
+            left[row][col] /= norm;
+        }
+    }
+    let a = [left[0][0], left[1][0], left[2][0]];
+    let b = [left[0][1], left[1][1], left[2][1]];
+    let cross = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    let axis = (cross[0] * cross[0] + cross[1] * cross[1] + cross[2] * cross[2]).sqrt();
+    if !(axis > 1e-12) {
+        return Err(AlignError::Unobservable);
+    }
+    for row in 0..3 {
+        left[row][2] = cross[row] / axis;
+    }
+    let mut rotation = mul(left, transpose(vectors));
+    if det(rotation) < 0.0 {
+        for row in 0..3 {
+            left[row][2] = -left[row][2];
+        }
+        rotation = mul(left, transpose(vectors));
+    }
+    rotation
+        .iter()
+        .flatten()
+        .all(|entry| entry.is_finite())
+        .then_some(rotation)
+        .ok_or(AlignError::NonFiniteInput)
+}
+
 /// Fits a rigid transform from estimated pose translations onto the reference.
 ///
 /// Correspondences follow input order. Scale is held at one.
@@ -153,6 +198,10 @@ pub fn align_rigid(
     });
     let (_vectors, values) = jacobi_eigen(gram);
     if values[1] <= 1e-24 * values[0].max(1.0) {
+        return Err(AlignError::Unobservable);
+    }
+    let rotation = proper_rotation(cov)?;
+    if det(rotation) <= 0.0 {
         return Err(AlignError::Unobservable);
     }
     Err(AlignError::Unobservable)
