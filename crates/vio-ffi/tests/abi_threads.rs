@@ -33,6 +33,29 @@ const LEFT: Recording = Recording {
     pixels: [10, 20, 30, 40],
 };
 
+const RIGHT: Recording = Recording {
+    options: VioInitOptions {
+        rotation: [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]],
+        position: [4., 5., 6.],
+        velocity: [0.; 3],
+        gyro_bias: [0.; 3],
+        accel_bias: [0.; 3],
+    },
+    samples: [
+        VioImuSample {
+            timestamp_seconds: 3.0,
+            gyro_rad_per_sec: [1.0, 0.0, 0.0],
+            accel_m_per_sec2: [0.0, 1.0, 9.81],
+        },
+        VioImuSample {
+            timestamp_seconds: 4.5,
+            gyro_rad_per_sec: [0.0, 0.0, 1.0],
+            accel_m_per_sec2: [1.0, 0.0, 9.81],
+        },
+    ],
+    pixels: [50, 60, 70, 80],
+};
+
 fn options(position: [f64; 3]) -> VioInitOptions {
     VioInitOptions {
         rotation: [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]],
@@ -60,6 +83,9 @@ fn serial_handles_initialize_independently() {
     assert_eq!(LEFT.options.position, left.position);
     assert_eq!(LEFT.samples[0].timestamp_seconds, 1.0);
     assert_eq!(LEFT.pixels, [10, 20, 30, 40]);
+    assert_eq!(RIGHT.options.position, right.position);
+    assert_eq!(RIGHT.samples[1].timestamp_seconds, 4.5);
+    assert_eq!(RIGHT.pixels, [50, 60, 70, 80]);
     // SAFETY: Each handle is live and exclusively owned until its destroy call.
     unsafe {
         assert_eq!(vio_estimator_initialize(first, &left), VioStatus::Ok);
