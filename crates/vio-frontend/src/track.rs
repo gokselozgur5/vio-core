@@ -194,3 +194,45 @@ fn track_level(
     }
     Err(TrackError::Diverged)
 }
+
+/// Tracks a feature through paired octaves using vector patch accumulation.
+///
+/// The pyramid layout, window, step limits and right-update convention match
+/// [`crate::klt::track`]. Accumulation uses four-wide lanes with a scalar tail.
+pub fn track(
+    reference: &[GrayImage<'_>],
+    target: &[GrayImage<'_>],
+    (x, y): (f64, f64),
+    (u, v): (f64, f64),
+) -> Result<(f64, f64), TrackError> {
+    let levels = reference.len();
+    if levels == 0 || levels != target.len() || levels > usize::BITS as usize {
+        return Err(TrackError::InvalidPyramid);
+    }
+    let mut size = reference[0].size();
+    for (level, (reference, target)) in reference.iter().zip(target).enumerate() {
+        if reference.size() != size || target.size() != size {
+            return Err(TrackError::InvalidPyramid);
+        }
+        if size == (1, 1) && level + 1 < levels {
+            return Err(TrackError::InvalidPyramid);
+        }
+        size = (size.0.div_ceil(2), size.1.div_ceil(2));
+    }
+
+    let scale = (1usize << (levels - 1)) as f64;
+    let mut estimate = (u / scale, v / scale);
+    for level in (0..levels).rev() {
+        let scale = (1usize << level) as f64;
+        estimate = track_level(
+            reference[level],
+            target[level],
+            (x / scale, y / scale),
+            estimate,
+        )?;
+        if level > 0 {
+            estimate = (2.0 * estimate.0, 2.0 * estimate.1);
+        }
+    }
+    Ok(estimate)
+}
