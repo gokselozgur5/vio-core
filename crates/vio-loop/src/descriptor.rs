@@ -3,6 +3,21 @@
 /// Packed descriptor length in bytes. Eight comparisons fill one byte.
 pub const DESCRIPTOR_BYTES: usize = 1;
 
+/// Pinned sample pairs as `(ax, ay, bx, by)` offsets in pixels from the keypoint.
+///
+/// Pair `i` produces comparison bit `i`. Offsets are rotated with the keypoint
+/// angle before bilinear sampling.
+pub const PATTERN: [(i8, i8, i8, i8); 8] = [
+    (-3, 0, 3, 0),
+    (0, -3, 0, 3),
+    (-2, -2, 2, 2),
+    (-2, 2, 2, -2),
+    (-3, -1, 3, 1),
+    (-1, -3, 1, 3),
+    (3, 0, -3, 0),
+    (0, 3, 0, -3),
+];
+
 /// Failure while extracting a rotated binary descriptor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BriefError {
