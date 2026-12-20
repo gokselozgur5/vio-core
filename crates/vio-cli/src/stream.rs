@@ -85,21 +85,52 @@ enum Record {
     Frame(FrameRecord),
 }
 
+struct StreamState {
+    limit: usize,
+    resident: usize,
+    peak_resident: usize,
+}
+
+impl StreamState {
+    fn retain(&mut self) -> Result<(), StreamError> {
+        self.resident += 1;
+        self.peak_resident = self.peak_resident.max(self.resident);
+        if self.resident > self.limit {
+            Err(StreamError::ResidentLimit { limit: self.limit })
+        } else {
+            Ok(())
+        }
+    }
+}
+
 /// Replays timestamped records while retaining at most `max_resident` samples.
 pub fn replay_stream(
     input: impl std::io::BufRead,
-    _max_resident: usize,
+    max_resident: usize,
 ) -> Result<StreamReplay, StreamError> {
+    if max_resident == 0 {
+        return Err(StreamError::ZeroLimit);
+    }
+    let mut state = StreamState {
+        limit: max_resident,
+        resident: 0,
+        peak_resident: 0,
+    };
     for (offset, line) in input.lines().enumerate() {
         match parse_line(&line?, offset + 1)? {
             Some(Record::Imu(sample)) => {
+                state.retain()?;
                 let _ = sample.timestamp_ns;
             }
             Some(Record::Frame(frame)) => {
+                state.retain()?;
                 let _ = frame.as_frame();
             }
             None => {}
         }
     }
-    Err(StreamError::ZeroLimit)
+    Ok(StreamReplay {
+        poses: Vec::new(),
+        peak_resident: state.peak_resident,
+    })
 }
