@@ -253,13 +253,40 @@ fn packed_tracks_recover_the_independent_shift() {
 }
 
 #[test]
-fn padded_klt_layouts_recover_tracks_and_keep_padding() {
+fn retained_tracks_and_scores_match_declared_tolerances() {
+    let mut fast_crop = [0; FAST_W * FAST_H];
+    paint_fast_crop(&mut fast_crop);
+    let (corners, corner_count) = independent_corners(&fast_crop, FAST_W, FAST_H, FAST_THRESHOLD);
     let mut reference_crop = [0; KLT_W * KLT_H];
     let mut target_crop = [0; KLT_W * KLT_H];
     paint_klt_crop(&mut reference_crop, 0.0, 0.0);
     paint_klt_crop(&mut target_crop, SHIFT.0, SHIFT.1);
     let expected = (FEATURE.0 + SHIFT.0, FEATURE.1 + SHIFT.1);
-    for (base, stride) in KLT_LAYOUTS {
+    assert!(corner_count > 0);
+    for ((fast_base, fast_stride), (base, stride)) in FAST_LAYOUTS.into_iter().zip(KLT_LAYOUTS) {
+        let mut fast_buffer = [0; 7 + FAST_H * 29];
+        place_crop(
+            &mut fast_buffer,
+            &fast_crop,
+            FAST_W,
+            FAST_H,
+            fast_base,
+            fast_stride,
+        );
+        let image = view(&fast_buffer, FAST_W, FAST_H, fast_base, fast_stride);
+        let mut retained = [EMPTY; 64];
+        let count = detect_corners(image, FAST_THRESHOLD, &mut retained).unwrap();
+        assert_eq!(count, corner_count);
+        for index in 0..count {
+            assert!(scores_match(retained[index].score, corners[index].score));
+        }
+        assert!(padding_untouched(
+            &fast_buffer,
+            FAST_W,
+            FAST_H,
+            fast_base,
+            fast_stride
+        ));
         let mut reference_buffer = [0; 5 + KLT_H * 31];
         let mut target_buffer = [0; 5 + KLT_H * 31];
         place_crop(
