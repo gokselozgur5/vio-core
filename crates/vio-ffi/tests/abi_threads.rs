@@ -1,6 +1,36 @@
 use vio_ffi::{
     vio_estimator_create, vio_estimator_destroy, vio_estimator_initialize, VioEstimator,
-    VioInitOptions, VioStatus,
+    VioImuSample, VioInitOptions, VioStatus,
+};
+
+#[derive(Clone, Copy)]
+struct Recording {
+    options: VioInitOptions,
+    samples: [VioImuSample; 2],
+    pixels: [u8; 4],
+}
+
+const LEFT: Recording = Recording {
+    options: VioInitOptions {
+        rotation: [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]],
+        position: [1., 2., 3.],
+        velocity: [0.; 3],
+        gyro_bias: [0.; 3],
+        accel_bias: [0.; 3],
+    },
+    samples: [
+        VioImuSample {
+            timestamp_seconds: 1.0,
+            gyro_rad_per_sec: [0.1, 0.2, 0.3],
+            accel_m_per_sec2: [0.4, 0.5, 9.81],
+        },
+        VioImuSample {
+            timestamp_seconds: 2.0,
+            gyro_rad_per_sec: [0.0, 0.1, 0.0],
+            accel_m_per_sec2: [0.0, 0.0, 9.81],
+        },
+    ],
+    pixels: [10, 20, 30, 40],
 };
 
 fn options(position: [f64; 3]) -> VioInitOptions {
@@ -27,6 +57,9 @@ fn serial_handles_initialize_independently() {
     let second = create_handle();
     let left = options([1., 2., 3.]);
     let right = options([4., 5., 6.]);
+    assert_eq!(LEFT.options.position, left.position);
+    assert_eq!(LEFT.samples[0].timestamp_seconds, 1.0);
+    assert_eq!(LEFT.pixels, [10, 20, 30, 40]);
     // SAFETY: Each handle is live and exclusively owned until its destroy call.
     unsafe {
         assert_eq!(vio_estimator_initialize(first, &left), VioStatus::Ok);
