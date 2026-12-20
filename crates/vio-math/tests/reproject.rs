@@ -1,0 +1,42 @@
+use vio_math::{Matrix, So3, Vec3, VioError};
+
+fn frobenius_gram_error(rows: [[f64; 3]; 3]) -> f64 {
+    let matrix = Matrix::from_rows(rows);
+    let gram = matrix.transpose().checked_mul(&matrix).unwrap().into_rows();
+    let identity = Matrix::<f64, 3, 3>::identity().into_rows();
+    gram.into_iter()
+        .flatten()
+        .zip(identity.into_iter().flatten())
+        .map(|(actual, expected)| {
+            let delta = actual - expected;
+            delta * delta
+        })
+        .sum::<f64>()
+        .sqrt()
+}
+
+fn determinant(rows: [[f64; 3]; 3]) -> f64 {
+    let [[a, b, c], [d, e, f], [g, h, i]] = rows;
+    a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)
+}
+
+#[test]
+fn polar_projection_restores_drifted_rotation() {
+    let rotation = So3::exp(&Vec3::from_rows([[0.3], [-0.5], [0.7]])).unwrap();
+    let mut drifted = rotation.matrix().into_rows();
+    drifted[0][1] += 2e-8;
+    drifted[1][2] -= 3e-8;
+    drifted[2][0] += 1e-8;
+    assert!(frobenius_gram_error(drifted) > 1e-9);
+
+    let restored = So3::normalize(Matrix::from_rows(drifted)).unwrap();
+    let rows = restored.matrix().into_rows();
+    assert!(determinant(rows) > 0.0);
+    assert!(frobenius_gram_error(rows) < 1e-12);
+}
+
+#[test]
+fn nearly_singular_matrix_returns_typed_failure() {
+    let singular = Matrix::from_rows([[1.0_f64, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 1.0, 0.0]]);
+    assert_eq!(So3::normalize(singular), Err(VioError::SingularMatrix));
+}
