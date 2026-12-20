@@ -1,4 +1,5 @@
-use super::{ReplayError, StreamError};
+use super::{FrameRecord, ReplayError, StreamError, TimedPose};
+use crate::replay::{delta_at_time, pose_from_delta};
 use vio_imu::{MotionIntegrator, MotionSample};
 use vio_math::Vec3;
 
@@ -13,6 +14,8 @@ pub(super) struct StreamState {
     at_end: Option<MotionIntegrator<f64>>,
     last_imu_ns: Option<i64>,
     last_frame_ns: Option<i64>,
+    pending: Vec<FrameRecord>,
+    poses: Vec<TimedPose>,
 }
 
 impl StreamState {
@@ -28,6 +31,8 @@ impl StreamState {
             at_end: None,
             last_imu_ns: None,
             last_frame_ns: None,
+            pending: Vec::new(),
+            poses: Vec::new(),
         }
     }
 
@@ -61,6 +66,7 @@ impl StreamState {
             self.integrate_window()?;
         }
         self.last_imu_ns = Some(sample.timestamp_ns);
+        self.emit_ready()?;
         self.release();
         Ok(())
     }
@@ -82,7 +88,38 @@ impl StreamState {
             return Err(ReplayError::FrameOrder.into());
         }
         self.last_frame_ns = Some(timestamp_ns);
+        self.emit_ready()?;
         self.release();
+        Ok(())
+    }
+
+    fn emit_ready(&mut self) -> Result<(), StreamError> {
+        let Some(origin) = self.origin_ns else {
+            return Ok(());
+        };
+        let (Some(start), Some(end), Some(motion), Some(at_end)) = (
+            self.start,
+            self.end,
+            self.motion.clone(),
+            self.at_end.clone(),
+        ) else {
+            return Ok(());
+        };
+        while self.pending.first().is_some_and(|record| {
+            record
+                .as_frame()
+                .is_ok_and(|frame| frame.timestamp_ns <= end.timestamp_ns)
+        }) {
+            let record = self.pending.remove(0);
+            let frame = record.as_frame().expect("frame layout checked at parse");
+            if frame.timestamp_ns < start.timestamp_ns {
+                return Err(ReplayError::FrameOrder.into());
+            }
+            let delta = delta_at_time(&motion, &at_end, start, end, frame.timestamp_ns)?;
+            self.poses
+                .push(pose_from_delta(origin, frame.timestamp_ns, delta));
+            self.release();
+        }
         Ok(())
     }
 }
