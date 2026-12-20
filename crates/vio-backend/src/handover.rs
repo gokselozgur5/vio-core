@@ -1,9 +1,9 @@
 use vio_imu::MotionSample;
-use vio_math::Scalar;
+use vio_math::{Scalar, So3, Vec3};
 
 use crate::{
-    initialize_stationary, DynamicError, DynamicEstimate, StationaryError, StationaryEstimate,
-    StationaryThresholds,
+    initialize_dynamic, initialize_stationary, DynamicError, DynamicEstimate, DynamicInterval,
+    StationaryError, StationaryEstimate, StationaryThresholds,
 };
 
 fn stationary_open(error: StationaryError) -> bool {
@@ -60,6 +60,28 @@ impl InitializationHandover {
             }
             Err(error) if stationary_open(error) => Ok(None),
             Err(error) => Err(HandoverError::Stationary(error)),
+        }
+    }
+
+    /// Accepts an excited trajectory when scale and gravity are observable.
+    pub fn observe_dynamic(
+        &mut self,
+        positions: &[Vec3<f64>],
+        intervals: &[DynamicInterval],
+        initial_rotation: So3<f64>,
+        velocities: &mut [Vec3<f64>],
+    ) -> Result<Option<InitializationEvent>, HandoverError> {
+        if self.event.is_some() {
+            return Ok(None);
+        }
+        match initialize_dynamic(positions, intervals, initial_rotation, velocities) {
+            Ok(estimate) => {
+                let event = InitializationEvent::Dynamic(estimate);
+                self.event = Some(event);
+                Ok(Some(event))
+            }
+            Err(DynamicError::Unobservable) => Ok(None),
+            Err(error) => Err(HandoverError::Dynamic(error)),
         }
     }
 }
