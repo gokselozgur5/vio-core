@@ -174,3 +174,40 @@ fn one_event_leaves_stationary_state_while_unobservable() {
     assert_eq!(handover.event(), Some(first));
     assert_eq!(velocities, [vec3([7.0; 3]); 3]);
 }
+
+#[test]
+fn one_event_leaves_dynamic_state_while_unobservable() {
+    let (positions, intervals) = excited_dynamic();
+    let mut velocities = [vec3([0.0; 3]); 4];
+    let mut handover = InitializationHandover::new();
+    let first = handover
+        .observe(
+            &spinning::<3>(),
+            &LIMITS,
+            &positions,
+            &intervals,
+            So3::identity(),
+            &mut velocities,
+        )
+        .unwrap()
+        .unwrap();
+    let held_velocities = velocities;
+    let (short_positions, short_intervals) = short_dynamic();
+    let mut short_velocities = [vec3([3.0; 3]); 3];
+    assert_eq!(
+        handover
+            .observe(
+                &spinning::<2>(),
+                &LIMITS,
+                &short_positions,
+                &short_intervals,
+                So3::identity(),
+                &mut short_velocities,
+            )
+            .unwrap(),
+        None
+    );
+    assert_eq!(handover.event(), Some(first));
+    assert_eq!(velocities, held_velocities);
+    assert_eq!(short_velocities, [vec3([3.0; 3]); 3]);
+}
