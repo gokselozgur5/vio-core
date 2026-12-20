@@ -24,4 +24,8 @@ impl StreamState {
             Ok(())
         }
     }
+
+    pub(super) fn release(&mut self) {
+        self.resident = self.resident.saturating_sub(1);
+    }
 }

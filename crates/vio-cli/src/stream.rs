@@ -118,6 +118,7 @@ pub fn replay_stream(
     }
     let mut window = WindowState::new(max_resident);
     window.retain()?;
+    window.release();
     let _ = window.peak_resident;
     let mut state = StreamState {
         limit: max_resident,
