@@ -95,3 +95,48 @@ fn rejects_a_single_imu_sample() {
     let text = error.to_string();
     assert!(text.contains("InvalidImuSample"), "{text}");
 }
+
+#[test]
+fn rejects_invalid_imu_after_the_last_frame() {
+    let trace = "\
+imu 0 0 0 0 0 0 9.81
+imu 1000000 0 0 0 0 0 9.81
+frame 0 1 1 0
+frame 1000000 1 1 0
+imu 2000000 0 0 0 0 0 161
+imu 3000000 0 0 0 0 0 9.81
+";
+    let error = replay_stream(Cursor::new(trace.as_bytes()), 8).unwrap_err();
+    let text = error.to_string();
+    assert!(text.contains("InvalidImuSample"), "{text}");
+}
+
+#[test]
+fn rejects_nonfinite_imu_after_the_last_frame() {
+    let trace = "\
+imu 0 0 0 0 0 0 9.81
+imu 1000000 0 0 0 0 0 9.81
+frame 0 1 1 0
+frame 1000000 1 1 0
+imu 2000000 0 0 0 0 0 NaN
+imu 3000000 0 0 0 0 0 9.81
+";
+    let error = replay_stream(Cursor::new(trace.as_bytes()), 8).unwrap_err();
+    let text = error.to_string();
+    assert!(text.contains("NonFiniteInput"), "{text}");
+}
+
+#[test]
+fn rejects_overrate_gyro_after_the_last_frame() {
+    let trace = "\
+imu 0 0 0 0 0 0 9.81
+imu 1000000 0 0 0 0 0 9.81
+frame 0 1 1 0
+frame 1000000 1 1 0
+imu 2000000 40 0 0 0 0 9.81
+imu 3000000 0 0 0 0 0 9.81
+";
+    let error = replay_stream(Cursor::new(trace.as_bytes()), 8).unwrap_err();
+    let text = error.to_string();
+    assert!(text.contains("InvalidImuSample"), "{text}");
+}
