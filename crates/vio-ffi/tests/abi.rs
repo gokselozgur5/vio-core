@@ -3,11 +3,11 @@
 
 use std::{
     env, fs,
-    mem::{align_of, size_of},
+    mem::{align_of, offset_of, size_of},
     path::PathBuf,
     process::Command,
 };
-use vio_ffi::VioStatus;
+use vio_ffi::{VioInitOptions, VioStatus};
 
 struct Scratch(PathBuf);
 
@@ -89,10 +89,32 @@ fn compare_layout(stdout: &str) {
     );
 }
 
-fn layout_cases() -> [(&'static str, usize); 2] {
+fn layout_cases() -> [(&'static str, usize); 9] {
     [
         ("VioStatus.size", size_of::<VioStatus>()),
         ("VioStatus.align", align_of::<VioStatus>()),
+        ("VioInitOptions.size", size_of::<VioInitOptions>()),
+        ("VioInitOptions.align", align_of::<VioInitOptions>()),
+        (
+            "VioInitOptions.rotation",
+            offset_of!(VioInitOptions, rotation),
+        ),
+        (
+            "VioInitOptions.position",
+            offset_of!(VioInitOptions, position),
+        ),
+        (
+            "VioInitOptions.velocity",
+            offset_of!(VioInitOptions, velocity),
+        ),
+        (
+            "VioInitOptions.gyro_bias",
+            offset_of!(VioInitOptions, gyro_bias),
+        ),
+        (
+            "VioInitOptions.accel_bias",
+            offset_of!(VioInitOptions, accel_bias),
+        ),
     ]
 }
 
@@ -103,6 +125,13 @@ const LAYOUT_PROBE: &str = r#"
 int main(void) {
     ROW("VioStatus.size", sizeof(VioStatus));
     ROW("VioStatus.align", _Alignof(VioStatus));
+    ROW("VioInitOptions.size", sizeof(VioInitOptions));
+    ROW("VioInitOptions.align", _Alignof(VioInitOptions));
+    ROW("VioInitOptions.rotation", offsetof(VioInitOptions, rotation));
+    ROW("VioInitOptions.position", offsetof(VioInitOptions, position));
+    ROW("VioInitOptions.velocity", offsetof(VioInitOptions, velocity));
+    ROW("VioInitOptions.gyro_bias", offsetof(VioInitOptions, gyro_bias));
+    ROW("VioInitOptions.accel_bias", offsetof(VioInitOptions, accel_bias));
     return 0;
 }
 "#;
