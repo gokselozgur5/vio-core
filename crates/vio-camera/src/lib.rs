@@ -20,3 +20,4 @@ mod camjac;
 pub use camjac::{BearingJacobian, ProjectionJacobian};
 
 mod undistort_map;
+pub use undistort_map::{fill_undistort_map, remap_pixel, RemapSample, UndistortMap};
