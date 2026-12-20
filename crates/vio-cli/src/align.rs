@@ -147,7 +147,11 @@ fn proper_rotation(cov: [[f64; 3]; 3]) -> Result<[[f64; 3]; 3], AlignError> {
                 axis[1] -= dot * axis[0];
             }
         }
-        let norm = left.iter().map(|row| row[col] * row[col]).sum::<f64>().sqrt();
+        let norm = left
+            .iter()
+            .map(|row| row[col] * row[col])
+            .sum::<f64>()
+            .sqrt();
         if norm <= 1e-12 {
             return Err(AlignError::Unobservable);
         }
@@ -157,7 +161,11 @@ fn proper_rotation(cov: [[f64; 3]; 3]) -> Result<[[f64; 3]; 3], AlignError> {
     }
     let a = [left[0][0], left[1][0], left[2][0]];
     let b = [left[0][1], left[1][1], left[2][1]];
-    let cross = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    let cross = [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ];
     let axis = (cross[0] * cross[0] + cross[1] * cross[1] + cross[2] * cross[2]).sqrt();
     if axis <= 1e-12 {
         return Err(AlignError::Unobservable);
@@ -232,7 +240,12 @@ pub fn align_rigid(
         [target_center[1] - y],
         [target_center[2] - z],
     ]);
-    if trans.into_rows().iter().flatten().all(|value| value.is_finite()) {
+    if trans
+        .into_rows()
+        .iter()
+        .flatten()
+        .all(|value| value.is_finite())
+    {
         Ok(Se3 { rot, trans })
     } else {
         Err(AlignError::NonFiniteInput)

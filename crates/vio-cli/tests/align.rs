@@ -61,9 +61,14 @@ fn rejects_unobservable_correspondences_and_reflected_solutions() {
         .map(pose)
         .into();
     assert_eq!(align_rigid(&line, &line), Err(AlignError::Unobservable));
-    let source: Vec<_> = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
-        .map(pose)
-        .into();
+    let source: Vec<_> = [
+        [0.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        [0.0, 0.0, 1.0],
+    ]
+    .map(pose)
+    .into();
     let mirrored: Vec<_> = source
         .iter()
         .map(|sample| {
