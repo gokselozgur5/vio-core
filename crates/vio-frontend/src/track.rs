@@ -65,6 +65,18 @@ pub fn accumulate_scalar(
 }
 
 const LANES: usize = 4;
+const RADIUS: usize = 4;
+const SIDE: usize = 2 * RADIUS + 1;
+const AREA: usize = SIDE * SIDE;
+
+fn conditioned_determinant(xx: f64, xy: f64, yy: f64) -> Result<f64, TrackError> {
+    let trace = xx + yy;
+    let det = xx * yy - xy * xy;
+    if det <= trace * (0.01 * trace).max(AREA as f64) {
+        return Err(TrackError::IllConditioned);
+    }
+    Ok(det)
+}
 
 /// Accumulates Lucas-Kanade normals in four-wide lanes with a scalar tail.
 pub fn accumulate(
