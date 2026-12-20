@@ -29,6 +29,25 @@ impl<const N: usize> LandmarkWindow<N> {
             generations: [Some(0); N],
         }
     }
+
+    /// Inserts a landmark into a vacant slot or returns an error.
+    pub fn insert(
+        &mut self,
+        landmark: InverseDepthLandmark,
+    ) -> Result<LandmarkHandle, LandmarkError> {
+        for (slot, (entry, generation)) in self
+            .landmarks
+            .iter_mut()
+            .zip(self.generations.iter().copied())
+            .enumerate()
+        {
+            if let (None, Some(generation)) = (&*entry, generation) {
+                *entry = Some(landmark);
+                return Ok(LandmarkHandle { slot, generation });
+            }
+        }
+        Err(LandmarkError::Full)
+    }
 }
 
 impl<const N: usize> Default for LandmarkWindow<N> {
