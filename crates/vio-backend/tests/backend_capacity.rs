@@ -64,3 +64,29 @@ fn full_slots_refuse_insertion_without_heap_growth() {
     assert_eq!(landmarks.get(first_landmark), Ok(&feature));
     assert_eq!(landmarks.get(second_landmark), Ok(&feature));
 }
+
+#[test]
+fn eviction_restores_keyframe_and_landmark_capacity() {
+    let _guard = LOCK.lock().unwrap();
+    let (state, feature) = (frame(), landmark());
+    let mut frames = KeyframeWindow::<2>::new();
+    let mut landmarks = LandmarkWindow::<2>::new();
+    let first_frame = frames.insert(state).unwrap();
+    frames.insert(state).unwrap();
+    let first_landmark = landmarks.insert(feature).unwrap();
+    landmarks.insert(feature).unwrap();
+
+    assert_eq!(frames.remove(first_frame), Ok(state));
+    assert_eq!(landmarks.remove(first_landmark), Ok(feature));
+    let reused_frame = frames.insert(state).unwrap();
+    let reused_landmark = landmarks.insert(feature).unwrap();
+    assert_ne!(first_frame, reused_frame);
+    assert_ne!(first_landmark, reused_landmark);
+    assert_eq!(frames.get(reused_frame), Ok(&state));
+    assert_eq!(landmarks.get(reused_landmark), Ok(&feature));
+    assert_eq!(frames.get(first_frame), Err(WindowError::StaleHandle));
+    assert_eq!(
+        landmarks.get(first_landmark),
+        Err(LandmarkError::StaleHandle)
+    );
+}
