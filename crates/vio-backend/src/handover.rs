@@ -13,6 +13,15 @@ fn stationary_open(error: StationaryError) -> bool {
     )
 }
 
+fn samples_are_finite<T: Scalar + Into<f64>>(samples: &[MotionSample<T>]) -> bool {
+    samples.iter().all(|sample| {
+        [sample.acceleration, sample.angular_velocity]
+            .into_iter()
+            .flat_map(|vector| vector.into_rows())
+            .all(|[value]| value.into().is_finite())
+    })
+}
+
 /// Why an observation history could not be classified.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HandoverError {
@@ -58,7 +67,15 @@ impl InitializationHandover {
                 self.event = Some(event);
                 Ok(Some(event))
             }
-            Err(error) if stationary_open(error) => Ok(None),
+            Err(error) if stationary_open(error) => {
+                if samples_are_finite(samples) {
+                    Ok(None)
+                } else {
+                    Err(HandoverError::Stationary(
+                        StationaryError::NonFiniteMeasurement,
+                    ))
+                }
+            }
             Err(error) => Err(HandoverError::Stationary(error)),
         }
     }
