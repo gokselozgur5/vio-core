@@ -8,6 +8,7 @@ mod error;
 mod linalg;
 mod logr;
 mod matrix;
+mod ortho_fix;
 pub use error::VioError;
 pub use linalg::NormalEquations;
 pub use matrix::{Matrix, Vec3};
