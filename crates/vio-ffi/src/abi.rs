@@ -3,6 +3,11 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use crate::inject::{fire_if_armed, InjectSite};
 use crate::{VioEstimator, VioStatus};
 
+/// Catches an unwinding panic and returns [`VioStatus::Panic`].
+///
+/// Unwinding must not cross the C ABI. On targets built with `panic=abort`,
+/// unwinding is disabled and a panic terminates the process instead of
+/// returning `VioStatus::Panic` to the caller.
 pub(crate) fn guard(call: impl FnOnce() -> VioStatus) -> VioStatus {
     catch_unwind(AssertUnwindSafe(call)).unwrap_or_else(|payload| {
         if let Err(drop_panic) = catch_unwind(AssertUnwindSafe(|| drop(payload))) {
