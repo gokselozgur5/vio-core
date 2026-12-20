@@ -280,6 +280,25 @@ int main(void) {
     view.len_bytes = 4;
     if (vio_gray_image_read(&view, 0, 0, &pixel) != VIO_INVALID_PARAMETER || pixel != 40)
         return fail("image span");
+    VioImuSample sample = {1.25, {1, 2, 3}, {4, 5, 6}};
+    VioImuSample out = {9, {9, 9, 9}, {9, 9, 9}};
+    VioImuView imu = {&sample, sizeof sample, 1, sizeof sample};
+    if (vio_imu_read(&imu, 0, &out) != VIO_OK || out.timestamp_seconds != 1.25)
+        return fail("imu read");
+    if (vio_imu_read(NULL, 0, &out) != VIO_NULL_POINTER || out.timestamp_seconds != 1.25)
+        return fail("imu null view");
+    if (vio_imu_read(&imu, 0, NULL) != VIO_NULL_POINTER) return fail("imu null out");
+    if (vio_imu_read((const VioImuView *)(raw + 1), 0, &out) != VIO_MISALIGNED_POINTER ||
+        out.timestamp_seconds != 1.25)
+        return fail("imu misaligned view");
+    if (vio_imu_read(&imu, 0, (VioImuSample *)(raw + 1)) != VIO_MISALIGNED_POINTER)
+        return fail("imu misaligned out");
+    imu.data = NULL;
+    if (vio_imu_read(&imu, 0, &out) != VIO_NULL_POINTER || out.timestamp_seconds != 1.25)
+        return fail("imu null data");
+    imu.data = (const VioImuSample *)(raw + 1);
+    if (vio_imu_read(&imu, 0, &out) != VIO_MISALIGNED_POINTER || out.timestamp_seconds != 1.25)
+        return fail("imu misaligned data");
     return 0;
 }
 "#;
