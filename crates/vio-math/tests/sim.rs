@@ -74,3 +74,12 @@ fn unit_scale_matches_se3_and_nonpositive_scales_fail() {
         assert_eq!(invalid.log(), Err(VioError::InvalidParameter));
     }
 }
+
+#[test]
+fn small_log_scale_round_trip_recovers_translation() {
+    for sigma in [1e-8, 1e-16] {
+        let tangent = [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, sigma];
+        let sim = Sim3::<f64>::exp(&Matrix::from_rows(tangent.map(|x| [x]))).unwrap();
+        close(sim.log().unwrap(), tangent);
+    }
+}
