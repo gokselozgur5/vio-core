@@ -79,3 +79,29 @@ fn residual(estimated: &TimedPose, reference: &TimedPose) -> Result<f64, AteErro
         Err(AteError::NonFiniteInput)
     }
 }
+
+/// Computes translation ATE on poses that share timestamps.
+///
+/// Unmatched samples from either track are discarded. An empty match is rejected.
+pub fn absolute_trajectory_error(
+    estimated: &[TimedPose],
+    reference: &[TimedPose],
+) -> Result<AteReport, AteError> {
+    let (est_matched, ref_matched, discarded) = match_tracks(estimated, reference)?;
+    let residuals = est_matched
+        .iter()
+        .zip(ref_matched)
+        .map(|(estimated, reference)| residual(estimated, reference))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mean_square =
+        residuals.iter().map(|value| value * value).sum::<f64>() / residuals.len() as f64;
+    let rmse = mean_square.sqrt();
+    if !rmse.is_finite() {
+        return Err(AteError::NonFiniteInput);
+    }
+    Ok(AteReport {
+        rmse,
+        residuals,
+        discarded,
+    })
+}
