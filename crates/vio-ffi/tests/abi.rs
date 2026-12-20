@@ -22,6 +22,11 @@ fn c_layout_matches_rust_definitions() {
     compare_layout(&compile_and_run("layout", LAYOUT_PROBE));
 }
 
+#[test]
+fn c_lifecycle_and_boundary_errors() {
+    compile_and_run("lifecycle", LIFECYCLE);
+}
+
 fn compile_and_run(case: &str, source: &str) -> String {
     let directory = env::temp_dir().join(format!("vio-ffi-abi-{}-{case}", std::process::id()));
     fs::create_dir(&directory).unwrap();
@@ -189,6 +194,36 @@ int main(void) {
     ROW("VioImuView.len_bytes", offsetof(VioImuView, len_bytes));
     ROW("VioImuView.count", offsetof(VioImuView, count));
     ROW("VioImuView.sample_stride_bytes", offsetof(VioImuView, sample_stride_bytes));
+    return 0;
+}
+"#;
+
+const LIFECYCLE: &str = r#"
+#include "vio.h"
+#include <stdio.h>
+#include <string.h>
+
+static int fail(const char *input) {
+    fprintf(stderr, "%s\n", input);
+    return 1;
+}
+
+int main(void) {
+    VioEstimator *handle = NULL;
+    const VioInitOptions options = {.rotation = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}};
+    unsigned char raw[sizeof(void *) + 1];
+    memset(raw, 0xA5, sizeof raw);
+    if (vio_estimator_create(NULL) != VIO_NULL_POINTER) return fail("create null");
+    if (vio_estimator_create((VioEstimator **)(raw + 1)) != VIO_MISALIGNED_POINTER)
+        return fail("create misaligned");
+    for (size_t i = 0; i < sizeof raw; ++i)
+        if (raw[i] != 0xA5) return fail("create misaligned output");
+    if (vio_estimator_create(&handle) != VIO_OK || handle == NULL) return fail("create");
+    if (vio_estimator_reset(handle) != VIO_OK) return fail("reset empty");
+    if (vio_estimator_initialize(handle, &options) != VIO_OK) return fail("initialize");
+    if (vio_estimator_reset(handle) != VIO_OK) return fail("reset");
+    if (vio_estimator_initialize(handle, &options) != VIO_OK) return fail("reinitialize");
+    if (vio_estimator_destroy(handle) != VIO_OK) return fail("destroy");
     return 0;
 }
 "#;
