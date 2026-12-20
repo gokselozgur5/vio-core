@@ -34,3 +34,32 @@ fn validate_track(track: &[TimedPose]) -> Result<(), AteError> {
     }
     Ok(())
 }
+
+fn match_tracks<'a>(
+    estimated: &'a [TimedPose],
+    reference: &'a [TimedPose],
+) -> Result<(Vec<&'a TimedPose>, Vec<&'a TimedPose>, usize), AteError> {
+    validate_track(estimated)?;
+    validate_track(reference)?;
+    let mut i = 0;
+    let mut j = 0;
+    let mut est_matched = Vec::new();
+    let mut ref_matched = Vec::new();
+    while i < estimated.len() && j < reference.len() {
+        match estimated[i].timestamp_ns.cmp(&reference[j].timestamp_ns) {
+            core::cmp::Ordering::Equal => {
+                est_matched.push(&estimated[i]);
+                ref_matched.push(&reference[j]);
+                i += 1;
+                j += 1;
+            }
+            core::cmp::Ordering::Less => i += 1,
+            core::cmp::Ordering::Greater => j += 1,
+        }
+    }
+    if est_matched.is_empty() {
+        return Err(AteError::EmptyMatch);
+    }
+    let discarded = estimated.len() + reference.len() - 2 * est_matched.len();
+    Ok((est_matched, ref_matched, discarded))
+}
