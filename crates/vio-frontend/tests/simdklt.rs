@@ -150,3 +150,24 @@ fn vector_track_decisions_match_scalar_klt() {
         (vector, scalar) => assert_eq!(vector, scalar),
     }
 }
+
+fn scalar_from_samples(reference: &[PatchSample], current: &[PatchSample]) -> PatchNormal {
+    let mut acc = PatchNormal {
+        xx: 0.0,
+        xy: 0.0,
+        yy: 0.0,
+        bx: 0.0,
+        by: 0.0,
+        squared_error: 0.0,
+    };
+    for (sample, observed) in reference.iter().zip(current) {
+        let residual = sample.intensity - observed.intensity;
+        acc.squared_error += residual * residual;
+        acc.xx += observed.dx * observed.dx;
+        acc.xy += observed.dx * observed.dy;
+        acc.yy += observed.dy * observed.dy;
+        acc.bx += observed.dx * residual;
+        acc.by += observed.dy * residual;
+    }
+    acc
+}
