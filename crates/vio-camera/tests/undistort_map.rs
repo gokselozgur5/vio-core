@@ -1,0 +1,49 @@
+use vio_camera::{fill_undistort_map, CameraModel, KannalaBrandt, Pinhole, RemapSample};
+
+const WIDTH: usize = 9;
+const HEIGHT: usize = 7;
+
+fn dest() -> Pinhole<f64> {
+    Pinhole::new(8.0, 8.0, 4.0, 3.0).unwrap()
+}
+fn kb() -> KannalaBrandt<f64> {
+    KannalaBrandt::new([8.0, 8.0, 4.0, 3.0], [0.01, -0.002, 0.0, 0.0], 1.2).unwrap()
+}
+fn independent<S: CameraModel<f64>>(source: &S, column: usize, row: usize) -> RemapSample<f64> {
+    let Ok(ray) = dest().unproject(&[column as f64, row as f64]) else {
+        return RemapSample::invalid();
+    };
+    match source.project(&ray) {
+        Ok(source)
+            if source.into_iter().all(f64::is_finite)
+                && (0.0..=8.0).contains(&source[0])
+                && (0.0..=6.0).contains(&source[1]) =>
+        {
+            RemapSample {
+                source,
+                valid: true,
+            }
+        }
+        _ => RemapSample::invalid(),
+    }
+}
+fn filled<S: CameraModel<f64>>(source: &S) -> [RemapSample<f64>; WIDTH * HEIGHT] {
+    let mut table = [RemapSample::invalid(); WIDTH * HEIGHT];
+    fill_undistort_map(source, &dest(), WIDTH, HEIGHT, &mut table).unwrap();
+    table
+}
+#[test]
+fn selected_entries_match_independent_unproject_and_reproject() {
+    let source = kb();
+    let table = filled(&source);
+    for (column, row) in [(0, 0), (4, 3), (8, 6), (2, 5), (7, 1)] {
+        let expected = independent(&source, column, row);
+        let actual = table[row * WIDTH + column];
+        assert_eq!(actual.valid, expected.valid);
+        if expected.valid {
+            for (got, want) in actual.source.into_iter().zip(expected.source) {
+                assert!((got - want).abs() <= 1e-12, "{got} vs {want}");
+            }
+        }
+    }
+}
