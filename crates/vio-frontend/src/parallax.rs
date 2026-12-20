@@ -33,6 +33,54 @@ pub fn ray_parallax(pair: &BearingMatch<f64>, rotation: &So3<f64>) -> Result<f64
     checked_atan2(sine, cosine).map_err(KeyframeError::InvalidInput)
 }
 
+fn sort_ascending(values: &mut [f64]) {
+    for i in 1..values.len() {
+        let mut j = i;
+        while j > 0 && values[j] < values[j - 1] {
+            values.swap(j, j - 1);
+            j -= 1;
+        }
+    }
+}
+
+/// Writes inlier parallax into `scratch` and returns the median angle.
+///
+/// An even count averages the two central samples after a stable insertion sort.
+pub fn median_inlier_parallax(
+    matches: &[BearingMatch<f64>],
+    inliers: &[bool],
+    rotation: &So3<f64>,
+    scratch: &mut [f64],
+) -> Result<(f64, usize), KeyframeError> {
+    if matches.is_empty() {
+        return Err(KeyframeError::EmptyCorrespondences);
+    }
+    if inliers.len() < matches.len() {
+        return Err(KeyframeError::InsufficientCapacity);
+    }
+    let mut count = 0;
+    for (pair, &keep) in matches.iter().zip(inliers) {
+        if keep {
+            if count == scratch.len() {
+                return Err(KeyframeError::InsufficientCapacity);
+            }
+            scratch[count] = ray_parallax(pair, rotation)?;
+            count += 1;
+        }
+    }
+    if count == 0 {
+        return Err(KeyframeError::EmptyCorrespondences);
+    }
+    sort_ascending(&mut scratch[..count]);
+    let mid = count / 2;
+    let median = if count % 2 == 1 {
+        scratch[mid]
+    } else {
+        0.5 * (scratch[mid - 1] + scratch[mid])
+    };
+    Ok((median, count))
+}
+
 /// Inclusive inlier-count and median-parallax gates for a candidate frame.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct KeyframeConfig {
