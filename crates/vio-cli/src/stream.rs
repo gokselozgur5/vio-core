@@ -127,29 +127,17 @@ pub fn replay_stream(
         imu: Vec::new(),
     };
     for (offset, line) in input.lines().enumerate() {
-        match parse_line(&line?, offset + 1)? {
-            Some(Record::Imu(sample)) => {
-                state.retain()?;
-                window.retain()?;
-                window.push_imu(sample)?;
-                if state
-                    .last_imu_ns
-                    .is_some_and(|previous| sample.timestamp_ns <= previous)
-                {
-                    return Err(ReplayError::Imu(vio_math::VioError::NonMonotonicTimestamp).into());
-                }
-                state.last_imu_ns = Some(sample.timestamp_ns);
-                state.imu.push(sample);
-                state.release();
-            }
-            Some(Record::Frame(record)) => {
-                state.retain()?;
-                window.retain()?;
-                window.push_frame(record)?;
-                state.release();
-            }
-            None => {}
+        let Some(record) = parse_line(&line?, offset + 1)? else {
+            continue;
+        };
+        window.retain()?;
+        match record {
+            Record::Imu(sample) => window.push_imu(sample)?,
+            Record::Frame(frame) => window.push_frame(frame)?,
         }
+        state.retain()?;
+        state.release();
+        let _ = (state.last_imu_ns, state.imu.len());
     }
     window.finish()
 }
