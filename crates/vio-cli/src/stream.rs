@@ -1,4 +1,5 @@
-use crate::{RecordError, ReplayError, TimedPose};
+use crate::{parse_frame, parse_imu, FrameRecord, RecordError, ReplayError, TimedPose};
+use vio_imu::MotionSample;
 
 /// Poses from a streamed replay and the peak retained input samples.
 #[derive(Debug, Clone, PartialEq)]
@@ -51,10 +52,54 @@ impl From<std::io::Error> for StreamError {
     }
 }
 
+fn parse_line(line: &str, index: usize) -> Result<Option<Record>, StreamError> {
+    let line = line.trim();
+    if line.is_empty() {
+        return Ok(None);
+    }
+    let (tag, payload) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
+    let record = match tag {
+        "imu" => Record::Imu(
+            parse_imu(payload).map_err(|error| StreamError::Record { line: index, error })?,
+        ),
+        "frame" => {
+            let record =
+                parse_frame(payload).map_err(|error| StreamError::Record { line: index, error })?;
+            record
+                .as_frame()
+                .map_err(|error| StreamError::Record { line: index, error })?;
+            Record::Frame(record)
+        }
+        _ => {
+            return Err(StreamError::Record {
+                line: index,
+                error: RecordError::UnknownRecord,
+            })
+        }
+    };
+    Ok(Some(record))
+}
+
+enum Record {
+    Imu(MotionSample<f64>),
+    Frame(FrameRecord),
+}
+
 /// Replays timestamped records while retaining at most `max_resident` samples.
 pub fn replay_stream(
-    _input: impl std::io::BufRead,
+    input: impl std::io::BufRead,
     _max_resident: usize,
 ) -> Result<StreamReplay, StreamError> {
+    for (offset, line) in input.lines().enumerate() {
+        match parse_line(&line?, offset + 1)? {
+            Some(Record::Imu(sample)) => {
+                let _ = sample.timestamp_ns;
+            }
+            Some(Record::Frame(frame)) => {
+                let _ = frame.as_frame();
+            }
+            None => {}
+        }
+    }
     Err(StreamError::ZeroLimit)
 }
