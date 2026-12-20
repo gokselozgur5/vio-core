@@ -74,7 +74,11 @@ fn built_library() -> PathBuf {
         .map(|entry| entry.unwrap().path().join("out").join(&name))
         .filter(is_file)
         .collect();
-    assert_eq!(libraries.len(), 1, "expected one built library: {libraries:?}");
+    assert_eq!(
+        libraries.len(),
+        1,
+        "expected one built library: {libraries:?}"
+    );
     libraries.into_iter().next().unwrap()
 }
 
@@ -127,7 +131,10 @@ fn layout_cases() -> [(&'static str, usize); 27] {
             "VioGrayImageView.len_bytes",
             offset_of!(VioGrayImageView, len_bytes),
         ),
-        ("VioGrayImageView.width", offset_of!(VioGrayImageView, width)),
+        (
+            "VioGrayImageView.width",
+            offset_of!(VioGrayImageView, width),
+        ),
         (
             "VioGrayImageView.height",
             offset_of!(VioGrayImageView, height),
