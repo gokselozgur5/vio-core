@@ -84,14 +84,35 @@ where
 {
     /// Restores a proper rotation from a drifted 3-by-3 matrix.
     pub fn normalize(matrix: Matrix<T, 3, 3>) -> Result<Self, VioError> {
-        let rows = matrix.into_rows();
+        let mut rows = matrix.into_rows();
         if !rows.iter().flatten().all(|entry| entry.is_finite()) {
             return Err(VioError::NonFiniteInput);
         }
         let _ = invert(rows)?;
-        if gram_error(rows)? < T::from(1e-12) && finite(determinant(rows))? > T::ZERO {
-            return So3::from_matrix(matrix).map_err(|_| VioError::ConvergenceFailure);
+        let half = T::from(0.5);
+        let limit = T::from(1e-12);
+        if gram_error(rows)? >= T::from(1e-9) || finite(determinant(rows))? <= T::ZERO {
+            for _ in 0..12 {
+                let inv = invert(rows)?;
+                rows = core::array::from_fn(|i| {
+                    core::array::from_fn(|j| (rows[i][j] + inv[j][i]) * half)
+                });
+                if !rows.iter().flatten().all(|entry| entry.is_finite()) {
+                    return Err(VioError::NonFiniteInput);
+                }
+                if gram_error(rows)? < limit {
+                    break;
+                }
+            }
+            if finite(determinant(rows))? < T::ZERO {
+                for row in &mut rows {
+                    row[2] = T::ZERO - row[2];
+                }
+            }
         }
-        Err(VioError::ConvergenceFailure)
+        if gram_error(rows)? >= limit || finite(determinant(rows))? <= T::ZERO {
+            return Err(VioError::ConvergenceFailure);
+        }
+        So3::from_matrix(Matrix::from_rows(rows)).map_err(|_| VioError::ConvergenceFailure)
     }
 }
