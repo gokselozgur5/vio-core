@@ -1,0 +1,39 @@
+#![forbid(unsafe_code)]
+
+use std::io::Cursor;
+use vio_cli::{parse_frame, parse_imu, replay, replay_stream, FrameRecord, TimedPose};
+use vio_imu::MotionSample;
+
+fn generated_trace(samples: usize) -> String {
+    let mut trace = String::new();
+    for index in 0..samples {
+        let timestamp_ns = index as i64 * 1_000_000;
+        trace.push_str(&format!("imu {timestamp_ns} 0 0 0 0 0 9.81\n"));
+        trace.push_str(&format!("frame {timestamp_ns} 1 1 0\n"));
+    }
+    trace
+}
+
+fn in_memory(trace: &str) -> Vec<TimedPose> {
+    let mut imu = Vec::<MotionSample<f64>>::new();
+    let mut records = Vec::<FrameRecord>::new();
+    for line in trace.lines() {
+        let (tag, payload) = line.split_once(' ').unwrap();
+        match tag {
+            "imu" => imu.push(parse_imu(payload).unwrap()),
+            "frame" => records.push(parse_frame(payload).unwrap()),
+            _ => panic!("unexpected tag"),
+        }
+    }
+    let frames: Vec<_> = records.iter().map(|record| record.as_frame().unwrap()).collect();
+    replay(&imu, &frames).unwrap()
+}
+
+#[test]
+fn matches_long_trace_with_bounded_resident_records() {
+    let trace = generated_trace(64);
+    let streamed = replay_stream(Cursor::new(trace.as_bytes()), 8).unwrap();
+    assert_eq!(streamed.poses, in_memory(&trace));
+    assert!(streamed.peak_resident <= 8);
+    assert!(streamed.peak_resident < 128);
+}
