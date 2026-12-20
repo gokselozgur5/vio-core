@@ -20,10 +20,10 @@ fn tracked_matches(shift: f64) -> [BearingMatch<f64>; 16] {
     let reference = GrayImage::new(&reference, (SIDE, SIDE), SIDE).unwrap();
     let target = GrayImage::new(&target, (SIDE, SIDE), SIDE).unwrap();
     core::array::from_fn(|i| {
-        let origin = (16.0 + 8.0 * (i % 4) as f64, 16.0 + 8.0 * (i / 4) as f64);
+        let origin = (30.2 + 2.0 * (i % 4) as f64, 28.4 + 2.0 * (i / 4) as f64);
         let tracked = track(&[reference], &[target], origin, origin).unwrap();
         let ray =
-            |u: f64, v: f64| Vec3::from_rows([[(u - 33.0) / 200.0], [(v - 33.0) / 200.0], [1.0]]);
+            |u: f64, v: f64| Vec3::from_rows([[(u - 33.0) / 50.0], [(v - 33.0) / 50.0], [1.0]]);
         BearingMatch {
             source: ray(origin.0, origin.1),
             destination: ray(tracked.0, tracked.1),
@@ -48,7 +48,7 @@ fn decide(shift: f64) -> KeyframeDecision {
 
 #[test]
 fn equal_counts_split_on_median_parallax() {
-    let (low, high) = (decide(0.2), decide(4.0));
+    let (low, high) = (decide(0.2), decide(1.5));
     assert_eq!(low.inlier_count, high.inlier_count);
     assert!(low.median_parallax_rad < 0.5_f64.to_radians());
     assert!(high.median_parallax_rad > 0.5_f64.to_radians());
