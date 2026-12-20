@@ -1,6 +1,6 @@
 use vio_math::{Matrix, Sim3, So3, Vec3};
 
-fn close(actual: Matrix<f64, 3, 1>, expected: [f64; 3]) {
+fn close<const N: usize>(actual: Matrix<f64, N, 1>, expected: [f64; N]) {
     for ([actual], expected) in actual.into_rows().into_iter().zip(expected) {
         assert!((actual - expected).abs() < 1e-12, "{actual} != {expected}");
     }
@@ -42,4 +42,16 @@ fn composition_and_inverse_match_independent_actions() {
     );
     let mapped = point(independent_act(sim, sample));
     close(sim.inverse().unwrap().act(&mapped).unwrap(), sample);
+}
+
+#[test]
+fn exponential_log_round_trip_matches_independent_action() {
+    let tangent = [0.4, -0.3, 0.2, 0.1, -0.2, 0.3, core::f64::consts::LN_2];
+    let sim = Sim3::<f64>::exp(&Matrix::from_rows(tangent.map(|x| [x]))).unwrap();
+    close(sim.log().unwrap(), tangent);
+    let sample = [4.0, -1.0, 2.0];
+    close(
+        sim.act(&point(sample)).unwrap(),
+        independent_act(sim, sample),
+    );
 }
