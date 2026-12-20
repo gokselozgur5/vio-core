@@ -112,7 +112,7 @@ fn jacobi_eigen(mut gram: [[f64; 3]; 3]) -> ([[f64; 3]; 3], [f64; 3]) {
     let values = [gram[0][0], gram[1][1], gram[2][2]];
     let mut order = [0, 1, 2];
     order.sort_by(|&i, &j| values[j].total_cmp(&values[i]));
-    let sorted = core::array::from_fn(|c| core::array::from_fn(|r| vectors[r][order[c]]));
+    let sorted = core::array::from_fn(|r| core::array::from_fn(|c| vectors[r][order[c]]));
     (sorted, order.map(|i| values[i].max(0.0)))
 }
 
