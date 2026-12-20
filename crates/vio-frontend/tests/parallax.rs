@@ -1,7 +1,8 @@
 use vio_frontend::klt::track;
+use vio_frontend::parallax::{select_keyframe, KeyframeConfig, KeyframeDecision};
 use vio_frontend::pyramid::GrayImage;
 use vio_frontend::twopoint::BearingMatch;
-use vio_math::Vec3;
+use vio_math::{So3, Vec3};
 
 const SIDE: usize = 67;
 
@@ -30,7 +31,26 @@ fn tracked_matches(shift: f64) -> [BearingMatch<f64>; 16] {
     })
 }
 
+fn decide(shift: f64) -> KeyframeDecision {
+    let config = KeyframeConfig {
+        min_inliers: 12,
+        min_parallax_rad: 0.5_f64.to_radians(),
+    };
+    select_keyframe(
+        &tracked_matches(shift),
+        &[true; 16],
+        &So3::identity(),
+        config,
+        &mut [0.0; 16],
+    )
+    .unwrap()
+}
+
 #[test]
-fn controlled_sequences_keep_equal_track_counts() {
-    assert_eq!(tracked_matches(0.2).len(), tracked_matches(4.0).len());
+fn equal_counts_split_on_median_parallax() {
+    let (low, high) = (decide(0.2), decide(4.0));
+    assert_eq!(low.inlier_count, high.inlier_count);
+    assert!(low.median_parallax_rad < 0.5_f64.to_radians());
+    assert!(high.median_parallax_rad > 0.5_f64.to_radians());
+    assert!(!low.select && high.select);
 }
