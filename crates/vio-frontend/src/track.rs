@@ -66,7 +66,7 @@ pub fn accumulate_scalar(
 
 const LANES: usize = 4;
 
-/// Accumulates Lucas-Kanade normals in four-wide lanes.
+/// Accumulates Lucas-Kanade normals in four-wide lanes with a scalar tail.
 pub fn accumulate(
     reference: &[PatchSample],
     current: &[PatchSample],
@@ -74,7 +74,7 @@ pub fn accumulate(
     if reference.len() != current.len() {
         return Err(TrackError::LengthMismatch);
     }
-    if reference.len() < LANES || reference.len() % LANES != 0 {
+    if reference.len() < LANES {
         return accumulate_scalar(reference, current);
     }
     let mut acc = PatchNormal {
@@ -106,6 +106,15 @@ pub fn accumulate(
             acc.by += dy[lane] * residual[lane];
         }
         index += LANES;
+    }
+    if index < reference.len() {
+        let tail = accumulate_scalar(&reference[index..], &current[index..])?;
+        acc.xx += tail.xx;
+        acc.xy += tail.xy;
+        acc.yy += tail.yy;
+        acc.bx += tail.bx;
+        acc.by += tail.by;
+        acc.squared_error += tail.squared_error;
     }
     Ok(acc)
 }
