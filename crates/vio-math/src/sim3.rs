@@ -1,5 +1,5 @@
 use crate::{Matrix, Scalar, So3, Vec3, VioError};
-use core::ops::{Add, Div, Mul, Neg};
+use core::ops::{Add, Div, Mul, Neg, Sub};
 
 trait ScaleOps: Scalar {
     fn exp_finite(self) -> Result<Self, VioError>;
@@ -40,6 +40,53 @@ fn finite<T: Scalar>(value: T) -> Result<T, VioError> {
         .is_finite()
         .then_some(value)
         .ok_or(VioError::NonFiniteInput)
+}
+
+fn translation_map<T>(theta: &Vec3<T>, sigma: T) -> Result<Matrix<T, 3, 3>, VioError>
+where
+    T: ScaleOps
+        + From<u8>
+        + From<f32>
+        + Add<Output = T>
+        + Sub<Output = T>
+        + Mul<Output = T>
+        + Div<Output = T>
+        + Neg<Output = T>,
+{
+    if !sigma.is_finite() {
+        return Err(VioError::NonFiniteInput);
+    }
+    if sigma == T::ZERO {
+        return So3::left_jacobian(theta);
+    }
+    let scale = sigma.exp_finite()?;
+    let gain = finite((scale - T::ONE) / sigma)?;
+    let (angle, _) = So3::angle_axis(theta)?;
+    if angle == T::ZERO {
+        let rows =
+            core::array::from_fn(|i| core::array::from_fn(|j| if i == j { gain } else { T::ZERO }));
+        return Ok(Matrix::from_rows(rows));
+    }
+    let (sin, cos) = angle.sin_cos();
+    let denom = finite(sigma * sigma + angle * angle)?;
+    let skew_gain = finite((scale * (sigma * sin - angle * cos) + angle) / (denom * angle))?;
+    let int_cos = finite((scale * (sigma * cos + angle * sin) - sigma) / denom)?;
+    let square_gain = finite((gain - int_cos) / (angle * angle))?;
+    let [x, y, z] = theta.into_rows().map(|[c]| c);
+    let skew = [[T::ZERO, -z, y], [z, T::ZERO, -x], [-y, x, T::ZERO]];
+    let axis = [x, y, z];
+    let squared = x * x + y * y + z * z;
+    let rows = core::array::from_fn(|i| {
+        core::array::from_fn(|j| {
+            let id = if i == j { T::ONE } else { T::ZERO };
+            gain * id + skew_gain * skew[i][j] + square_gain * (axis[i] * axis[j] - id * squared)
+        })
+    });
+    if rows.iter().flatten().all(|v| v.is_finite()) {
+        Ok(Matrix::from_rows(rows))
+    } else {
+        Err(VioError::NonFiniteInput)
+    }
 }
 
 /// A similarity acting on column vectors as `scale * rot * point + trans`.
