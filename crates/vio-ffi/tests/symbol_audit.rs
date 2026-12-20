@@ -57,10 +57,44 @@ fn library_name() -> String {
     format!("libvio_ffi{}", env::consts::DLL_SUFFIX)
 }
 
-fn target_dir() -> PathBuf {
-    env::var_os("CARGO_TARGET_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target"))
+fn debug_library() -> PathBuf {
+    let executable = env::current_exe().unwrap();
+    let output = executable.parent().unwrap();
+    let name = library_name();
+    let is_library =
+        |path: &PathBuf| fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_file());
+
+    if output.ends_with("deps") {
+        let library = output.join(&name);
+        assert!(is_library(&library), "missing built library: {library:?}");
+        return library;
+    }
+
+    let package = output.parent().and_then(Path::parent).unwrap();
+    assert!(
+        output.ends_with("out") && package.ends_with("build/vio-ffi"),
+        "unexpected Cargo test output directory: {output:?}"
+    );
+
+    let mut libraries = Vec::new();
+    for entry in fs::read_dir(package).unwrap() {
+        let entry = entry.unwrap();
+        if entry.file_type().unwrap().is_dir() {
+            let sibling_output = entry.path().join("out");
+            let library = sibling_output.join(&name);
+            if fs::symlink_metadata(&sibling_output).is_ok_and(|metadata| metadata.is_dir())
+                && is_library(&library)
+            {
+                libraries.push(library);
+            }
+        }
+    }
+    assert_eq!(
+        libraries.len(),
+        1,
+        "expected one built library in {package:?}: {libraries:?}"
+    );
+    libraries.pop().unwrap()
 }
 
 fn release_library() -> PathBuf {
@@ -132,12 +166,7 @@ fn parses_macho_and_elf_export_lines() {
 
 #[test]
 fn debug_artifact_matches_reviewed_allowlist() {
-    let library = target_dir().join("debug").join(library_name());
-    assert!(
-        library.is_file(),
-        "missing debug library: {}",
-        library.display()
-    );
+    let library = debug_library();
     audit(&exported_names(&library)).expect("debug exports must match the allowlist");
 }
 
