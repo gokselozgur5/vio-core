@@ -78,26 +78,30 @@ impl StreamState {
             self.emit_ready()?;
             return Ok(());
         }
-        if self.end.is_some() {
-            self.advance_window()?;
+        if self.end.is_none() {
+            self.end = Some(sample);
+            self.integrate_window()?;
         }
-        self.end = Some(sample);
-        self.integrate_window()?;
         self.emit_ready()
     }
 
     fn advance_window(&mut self) -> Result<(), StreamError> {
-        self.emit_ready()?;
         self.motion = self.at_end.clone();
-        self.start = self.end;
-        self.end = None;
-        self.at_end = None;
         self.imu.remove(0);
+        self.start = self.imu.first().copied();
+        self.end = self.imu.get(1).copied();
+        self.at_end = None;
         self.release();
+        if self.end.is_some() {
+            self.integrate_window()?;
+        }
         Ok(())
     }
 
     fn integrate_window(&mut self) -> Result<(), StreamError> {
+        if self.at_end.is_some() {
+            return Ok(());
+        }
         let start = self.start.expect("window start");
         let end = self.end.expect("window end");
         let mut at_end = self.motion.clone().expect("integrator");
@@ -160,6 +164,13 @@ impl StreamState {
             self.poses
                 .push(pose_from_delta(origin, frame.timestamp_ns, delta));
             self.release();
+        }
+        if self.end.is_some_and(|end| {
+            self.last_frame_ns
+                .is_some_and(|timestamp_ns| timestamp_ns > end.timestamp_ns)
+        }) {
+            self.advance_window()?;
+            return self.emit_ready();
         }
         Ok(())
     }
