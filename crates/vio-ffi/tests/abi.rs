@@ -218,7 +218,22 @@ int main(void) {
         return fail("create misaligned");
     for (size_t i = 0; i < sizeof raw; ++i)
         if (raw[i] != 0xA5) return fail("create misaligned output");
+    if (vio_estimator_reset(NULL) != VIO_NULL_POINTER) return fail("reset null");
+    if (vio_estimator_destroy(NULL) != VIO_NULL_POINTER) return fail("destroy null");
+    if (vio_estimator_initialize(NULL, &options) != VIO_NULL_POINTER)
+        return fail("initialize null handle");
     if (vio_estimator_create(&handle) != VIO_OK || handle == NULL) return fail("create");
+    if (vio_estimator_reset((VioEstimator *)(raw + 1)) != VIO_MISALIGNED_POINTER)
+        return fail("reset misaligned");
+    if (vio_estimator_destroy((VioEstimator *)(raw + 1)) != VIO_MISALIGNED_POINTER)
+        return fail("destroy misaligned");
+    if (vio_estimator_initialize((VioEstimator *)(raw + 1), &options) != VIO_MISALIGNED_POINTER)
+        return fail("initialize misaligned handle");
+    if (vio_estimator_initialize(handle, NULL) != VIO_NULL_POINTER)
+        return fail("initialize null options");
+    if (vio_estimator_initialize(handle, (const VioInitOptions *)(raw + 1)) !=
+        VIO_MISALIGNED_POINTER)
+        return fail("initialize misaligned options");
     if (vio_estimator_reset(handle) != VIO_OK) return fail("reset empty");
     if (vio_estimator_initialize(handle, &options) != VIO_OK) return fail("initialize");
     if (vio_estimator_reset(handle) != VIO_OK) return fail("reset");
