@@ -52,7 +52,10 @@ fn discards_unmatched_samples_and_rejects_an_empty_match() {
         Err(AteError::EmptyMatch)
     );
     assert_eq!(
-        absolute_trajectory_error(&[pose(0, [f64::NAN, 0.0, 0.0])], &[pose(0, [0.0, 0.0, 0.0])]),
+        absolute_trajectory_error(
+            &[pose(0, [f64::NAN, 0.0, 0.0])],
+            &[pose(0, [0.0, 0.0, 0.0])]
+        ),
         Err(AteError::NonFiniteInput)
     );
 }
