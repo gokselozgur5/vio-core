@@ -1,6 +1,8 @@
 use vio_camera::{
     fill_undistort_map, CameraModel, DoubleSphere, KannalaBrandt, Pinhole, RemapSample,
+    UndistortMap,
 };
+use vio_math::VioError;
 
 const WIDTH: usize = 9;
 const HEIGHT: usize = 7;
@@ -54,4 +56,34 @@ fn assert_selected<S: CameraModel<f64>>(source: &S) {
             }
         }
     }
+}
+#[test]
+fn invalid_sources_stay_outside_interpolation_support() {
+    let table = filled(&ds());
+    assert!(!table[0].valid);
+    assert_eq!(table[0], RemapSample::invalid());
+    let map = UndistortMap::new(WIDTH, HEIGHT, &table).unwrap();
+    assert_eq!(
+        map.interpolate([0.0, 0.0]),
+        Err(VioError::InvalidProjection)
+    );
+    assert_eq!(
+        map.interpolate([0.25, 1.25]),
+        Err(VioError::InvalidProjection)
+    );
+    let interior = map.interpolate([4.25, 3.25]).unwrap();
+    assert!(interior.into_iter().all(f64::is_finite));
+    let wide = Pinhole::new(3.0, 3.0, 4.0, 3.0).unwrap();
+    let mut kb_table = [RemapSample::invalid(); WIDTH * HEIGHT];
+    fill_undistort_map(&kb(), &wide, WIDTH, HEIGHT, &mut kb_table).unwrap();
+    assert!(kb_table.iter().any(|sample| !sample.valid));
+    assert!(kb_table
+        .iter()
+        .filter(|sample| !sample.valid)
+        .all(|sample| { *sample == RemapSample::invalid() }));
+    let kb_map = UndistortMap::new(WIDTH, HEIGHT, &kb_table).unwrap();
+    assert_eq!(
+        kb_map.interpolate([0.0, 0.0]),
+        Err(VioError::InvalidProjection)
+    );
 }
