@@ -1,4 +1,5 @@
 use crate::TimedPose;
+use vio_math::{Se3, VioError};
 
 /// Why relative pose error could not be computed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -74,7 +75,10 @@ fn collect_pairs<'a>(
     estimated: &[&'a TimedPose],
     reference: &[&'a TimedPose],
     interval_ns: i64,
-) -> (Vec<(&'a TimedPose, &'a TimedPose, &'a TimedPose, &'a TimedPose)>, usize) {
+) -> (
+    Vec<(&'a TimedPose, &'a TimedPose, &'a TimedPose, &'a TimedPose)>,
+    usize,
+) {
     let mut pairs = Vec::new();
     let mut skipped = 0;
     for (est_from, ref_from) in estimated.iter().zip(reference) {
@@ -90,6 +94,32 @@ fn collect_pairs<'a>(
         }
     }
     (pairs, skipped)
+}
+
+fn relative_motion(from: &Se3<f64>, to: &Se3<f64>) -> Result<Se3<f64>, RpeError> {
+    from.inverse()
+        .and_then(|inverse| inverse.compose(to))
+        .map_err(|_: VioError| RpeError::NonFiniteInput)
+}
+
+fn pair_residuals(
+    estimated_from: &TimedPose,
+    estimated_to: &TimedPose,
+    reference_from: &TimedPose,
+    reference_to: &TimedPose,
+) -> Result<(f64, f64), RpeError> {
+    let estimated = relative_motion(&estimated_from.pose, &estimated_to.pose)?;
+    let reference = relative_motion(&reference_from.pose, &reference_to.pose)?;
+    let error = relative_motion(&reference, &estimated)?;
+    let [[x], [y], [z]] = error.trans.into_rows();
+    let translation = (x * x + y * y + z * z).sqrt();
+    let [[rx], [ry], [rz]] = error.rot.log().into_rows();
+    let rotation = (rx * rx + ry * ry + rz * rz).sqrt();
+    if translation.is_finite() && rotation.is_finite() {
+        Ok((translation, rotation))
+    } else {
+        Err(RpeError::NonFiniteInput)
+    }
 }
 
 /// Computes relative pose error at a fixed timestamp interval in nanoseconds.
@@ -108,6 +138,19 @@ pub fn relative_pose_error(
     if pairs.is_empty() {
         return Err(RpeError::EmptyPairs);
     }
-    let _ = (pairs, skipped);
-    Err(RpeError::EmptyPairs)
+    let mut translation_residuals = Vec::with_capacity(pairs.len());
+    let mut rotation_residuals = Vec::with_capacity(pairs.len());
+    for (estimated_from, estimated_to, reference_from, reference_to) in pairs {
+        let (translation, rotation) =
+            pair_residuals(estimated_from, estimated_to, reference_from, reference_to)?;
+        translation_residuals.push(translation);
+        rotation_residuals.push(rotation);
+    }
+    Ok(RpeReport {
+        translation_rmse: 0.0,
+        rotation_rmse: 0.0,
+        translation_residuals,
+        rotation_residuals,
+        skipped,
+    })
 }
