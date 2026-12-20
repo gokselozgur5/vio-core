@@ -4,7 +4,7 @@ use vio_math::{Scalar, VioError};
 
 use crate::CameraModel;
 
-pub(crate) trait PixelCoord: Scalar + Add<Output = Self> + Sub<Output = Self> + Mul<Output = Self> {
+pub trait PixelCoord: Scalar + Add<Output = Self> + Sub<Output = Self> + Mul<Output = Self> {
     fn from_index(index: usize) -> Self;
     fn floor_index(self) -> Option<usize>;
 }
