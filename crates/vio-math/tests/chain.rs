@@ -42,3 +42,43 @@ fn chained_high_rate_updates_stay_within_bound() {
         );
     }
 }
+
+fn frobenius_delta(actual: [[f64; 3]; 3], expected: [[f64; 3]; 3]) -> f64 {
+    actual
+        .into_iter()
+        .flatten()
+        .zip(expected.into_iter().flatten())
+        .map(|(a, e)| {
+            let delta = a - e;
+            delta * delta
+        })
+        .sum::<f64>()
+        .sqrt()
+}
+
+#[test]
+fn drifting_matrix_correction_preserves_orientation() {
+    let intended = [[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]];
+    let mut drifted = intended;
+    drifted[0][1] += 2e-8;
+    drifted[1][2] -= 3e-8;
+    drifted[2][0] += 1e-8;
+    let drift = gram_error(drifted);
+    assert!(
+        drift > 1e-9,
+        "known drift gram {drift:e} did not exceed 1e-9"
+    );
+    let restored = So3::normalize(Matrix::from_rows(drifted)).unwrap();
+    let rows = restored.matrix().into_rows();
+    let gram = gram_error(rows);
+    let det = determinant(rows);
+    let orientation = frobenius_delta(rows, intended);
+    assert!(
+        gram < 1e-12 && (det - 1.0).abs() < 1e-12 && det > 0.0,
+        "corrected gram {gram:e} det {det}"
+    );
+    assert!(
+        orientation < 1e-7,
+        "correction changed intended orientation by {orientation:e}"
+    );
+}
