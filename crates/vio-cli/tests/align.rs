@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-use vio_cli::{align_rigid, TimedPose};
+use vio_cli::{align_rigid, AlignError, TimedPose};
 use vio_math::{Se3, So3, Vec3};
 
 fn pose(xyz: [f64; 3]) -> TimedPose {
@@ -46,4 +46,28 @@ fn recovers_planted_rotation_and_translation_at_unit_scale() {
         let expected = planted.trans.into_rows()[i][0];
         assert!((actual - expected).abs() < 1e-9);
     }
+}
+
+#[test]
+fn rejects_unobservable_correspondences_and_reflected_solutions() {
+    let line: Vec<_> = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [2.0, 0.0, 0.0]]
+        .map(pose)
+        .into();
+    assert_eq!(align_rigid(&line, &line), Err(AlignError::Unobservable));
+    let source: Vec<_> = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+        .map(pose)
+        .into();
+    let mirrored: Vec<_> = source
+        .iter()
+        .map(|sample| {
+            let [[x], [y], [z]] = sample.pose.trans.into_rows();
+            pose([-x, y, z])
+        })
+        .collect();
+    let fit = align_rigid(&source, &mirrored).unwrap();
+    let rows = fit.rot.matrix().into_rows();
+    let det = rows[0][0] * (rows[1][1] * rows[2][2] - rows[1][2] * rows[2][1])
+        - rows[0][1] * (rows[1][0] * rows[2][2] - rows[1][2] * rows[2][0])
+        + rows[0][2] * (rows[1][0] * rows[2][1] - rows[1][1] * rows[2][0]);
+    assert!(det > 0.0, "{det}");
 }
