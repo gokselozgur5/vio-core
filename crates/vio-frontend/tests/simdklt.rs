@@ -1,4 +1,5 @@
-use vio_frontend::patch::PatchSample;
+use vio_frontend::patch::{sample_bilinear, sample_patch, PatchSample};
+use vio_frontend::pyramid::GrayImage;
 use vio_frontend::track::PatchNormal;
 
 const SIDE: usize = 67;
@@ -26,4 +27,47 @@ fn assert_normals_match(vector: PatchNormal, scalar: PatchNormal) {
     assert!(close(vector.xx, scalar.xx) && close(vector.xy, scalar.xy));
     assert!(close(vector.yy, scalar.yy) && close(vector.squared_error, scalar.squared_error));
     assert!(close(vector.bx, scalar.bx) && close(vector.by, scalar.by));
+}
+
+fn scalar_klt_arrays(
+    reference: GrayImage<'_>,
+    target: GrayImage<'_>,
+    (x, y): (f64, f64),
+    (u, v): (f64, f64),
+) -> ([f64; AREA], [f64; AREA], [f64; AREA], PatchNormal) {
+    let mut template = [blank_sample(); AREA];
+    sample_patch(
+        reference,
+        (x - RADIUS, y - RADIUS),
+        (WINDOW, WINDOW),
+        &mut template,
+    )
+    .unwrap();
+    let mut residuals = [0.0; AREA];
+    let mut dx = [0.0; AREA];
+    let mut dy = [0.0; AREA];
+    let mut acc = PatchNormal {
+        xx: 0.0,
+        xy: 0.0,
+        yy: 0.0,
+        bx: 0.0,
+        by: 0.0,
+        squared_error: 0.0,
+    };
+    for index in 0..AREA {
+        let i = (index % WINDOW) as f64 - RADIUS;
+        let j = (index / WINDOW) as f64 - RADIUS;
+        let current = sample_bilinear(target, (u + i, v + j)).unwrap();
+        let residual = template[index].intensity - current.intensity;
+        residuals[index] = residual;
+        dx[index] = current.dx;
+        dy[index] = current.dy;
+        acc.squared_error += residual * residual;
+        acc.xx += current.dx * current.dx;
+        acc.xy += current.dx * current.dy;
+        acc.yy += current.dy * current.dy;
+        acc.bx += current.dx * residual;
+        acc.by += current.dy * residual;
+    }
+    (residuals, dx, dy, acc)
 }
