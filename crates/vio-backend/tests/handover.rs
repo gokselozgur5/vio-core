@@ -1,5 +1,6 @@
 use vio_backend::{
-    DynamicInterval, InitializationEvent, InitializationHandover, StationaryThresholds,
+    DynamicInterval, HandoverError, InitializationEvent, InitializationHandover, StationaryError,
+    StationaryThresholds,
 };
 use vio_imu::{MotionDelta, MotionSample};
 use vio_math::{So3, Vec3};
@@ -210,4 +211,32 @@ fn one_event_leaves_dynamic_state_while_unobservable() {
     assert_eq!(handover.event(), Some(first));
     assert_eq!(velocities, held_velocities);
     assert_eq!(short_velocities, [vec3([3.0; 3]); 3]);
+}
+
+fn assert_nonfinite_blocks_dynamic(samples: &[MotionSample]) {
+    let (positions, intervals) = excited_dynamic();
+    let mut velocities = [vec3([0.0; 3]); 4];
+    let mut handover = InitializationHandover::new();
+    assert_eq!(
+        handover.observe(
+            samples,
+            &LIMITS,
+            &positions,
+            &intervals,
+            So3::identity(),
+            &mut velocities,
+        ),
+        Err(HandoverError::Stationary(
+            StationaryError::NonFiniteMeasurement
+        ))
+    );
+    assert_eq!(handover.event(), None);
+    assert_eq!(velocities, [vec3([0.0; 3]); 4]);
+}
+
+#[test]
+fn short_history_with_nan_does_not_select_dynamic() {
+    let mut samples = still::<2>();
+    samples[1].acceleration = vec3([f64::NAN, 0.0, 9.75]);
+    assert_nonfinite_blocks_dynamic(&samples);
 }
