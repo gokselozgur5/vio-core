@@ -1,10 +1,14 @@
 use super::{ReplayError, StreamError};
-use vio_imu::MotionSample;
+use vio_imu::{MotionIntegrator, MotionSample};
+use vio_math::Vec3;
 
 pub(super) struct StreamState {
     limit: usize,
     resident: usize,
     pub(super) peak_resident: usize,
+    origin_ns: Option<i64>,
+    start: Option<MotionSample<f64>>,
+    motion: Option<MotionIntegrator<f64>>,
     last_imu_ns: Option<i64>,
     last_frame_ns: Option<i64>,
 }
@@ -15,6 +19,9 @@ impl StreamState {
             limit,
             resident: 0,
             peak_resident: 0,
+            origin_ns: None,
+            start: None,
+            motion: None,
             last_imu_ns: None,
             last_frame_ns: None,
         }
@@ -40,6 +47,11 @@ impl StreamState {
             .is_some_and(|previous| sample.timestamp_ns <= previous)
         {
             return Err(ReplayError::Imu(vio_math::VioError::NonMonotonicTimestamp).into());
+        }
+        if self.origin_ns.is_none() {
+            self.origin_ns = Some(sample.timestamp_ns);
+            self.motion = Some(MotionIntegrator::<f64>::new(Vec3::zeros(), Vec3::zeros())?);
+            self.start = Some(sample);
         }
         self.last_imu_ns = Some(sample.timestamp_ns);
         self.release();
