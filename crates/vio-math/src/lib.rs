@@ -18,6 +18,7 @@ mod qr;
 pub use qr::solve_least_squares;
 mod adjpose;
 mod adjrot;
+mod frame_cov;
 mod so3;
 pub use so3::So3;
 mod se3;
