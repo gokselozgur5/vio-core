@@ -8,6 +8,7 @@ pub(super) struct StreamState {
     resident: usize,
     pub(super) peak_resident: usize,
     origin_ns: Option<i64>,
+    imu: Vec<MotionSample<f64>>,
     start: Option<MotionSample<f64>>,
     end: Option<MotionSample<f64>>,
     motion: Option<MotionIntegrator<f64>>,
@@ -27,6 +28,7 @@ impl StreamState {
             resident: 0,
             peak_resident: 0,
             origin_ns: None,
+            imu: Vec::new(),
             start: None,
             end: None,
             motion: None,
@@ -70,6 +72,7 @@ impl StreamState {
             self.motion = Some(MotionIntegrator::<f64>::new(Vec3::zeros(), Vec3::zeros())?);
         }
         self.last_imu_ns = Some(sample.timestamp_ns);
+        self.imu.push(sample);
         if self.start.is_none() {
             self.start = Some(sample);
             self.emit_ready()?;
@@ -89,6 +92,7 @@ impl StreamState {
         self.start = self.end;
         self.end = None;
         self.at_end = None;
+        self.imu.remove(0);
         self.release();
         Ok(())
     }
