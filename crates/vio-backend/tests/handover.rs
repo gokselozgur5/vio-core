@@ -1,4 +1,6 @@
-use vio_backend::{DynamicInterval, StationaryThresholds};
+use vio_backend::{
+    DynamicInterval, InitializationEvent, InitializationHandover, StationaryThresholds,
+};
 use vio_imu::{MotionDelta, MotionSample};
 use vio_math::{So3, Vec3};
 
@@ -72,4 +74,36 @@ fn excited_dynamic() -> ([Vec3<f64>; 4], [DynamicInterval; 3]) {
         }
     });
     (positions, intervals)
+}
+
+#[test]
+fn short_history_then_stationary_selects_stationary_mode() {
+    let (positions, intervals) = short_dynamic();
+    let mut velocities = [vec3([0.0; 3]); 3];
+    let mut handover = InitializationHandover::new();
+    assert_eq!(
+        handover
+            .observe(
+                &still::<2>(),
+                &LIMITS,
+                &positions,
+                &intervals,
+                So3::identity(),
+                &mut velocities,
+            )
+            .unwrap(),
+        None
+    );
+    assert_eq!(handover.event(), None);
+    let event = handover
+        .observe(
+            &still::<3>(),
+            &LIMITS,
+            &positions,
+            &intervals,
+            So3::identity(),
+            &mut velocities,
+        )
+        .unwrap();
+    assert!(matches!(event, Some(InitializationEvent::Stationary(_))));
 }
