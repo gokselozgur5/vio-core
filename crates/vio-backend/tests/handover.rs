@@ -107,3 +107,36 @@ fn short_history_then_stationary_selects_stationary_mode() {
         .unwrap();
     assert!(matches!(event, Some(InitializationEvent::Stationary(_))));
 }
+
+#[test]
+fn short_history_then_excited_selects_dynamic_mode() {
+    let (short_positions, short_intervals) = short_dynamic();
+    let mut short_velocities = [vec3([0.0; 3]); 3];
+    let mut handover = InitializationHandover::new();
+    assert_eq!(
+        handover
+            .observe(
+                &spinning::<2>(),
+                &LIMITS,
+                &short_positions,
+                &short_intervals,
+                So3::identity(),
+                &mut short_velocities,
+            )
+            .unwrap(),
+        None
+    );
+    let (positions, intervals) = excited_dynamic();
+    let mut velocities = [vec3([0.0; 3]); 4];
+    let event = handover
+        .observe(
+            &spinning::<3>(),
+            &LIMITS,
+            &positions,
+            &intervals,
+            So3::identity(),
+            &mut velocities,
+        )
+        .unwrap();
+    assert!(matches!(event, Some(InitializationEvent::Dynamic(_))));
+}
