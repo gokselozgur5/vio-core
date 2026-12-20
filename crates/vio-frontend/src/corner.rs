@@ -1,4 +1,4 @@
-use crate::fast::{self, FastCorner, FastError};
+use crate::fast;
 use crate::pyramid::GrayImage;
 
 pub use crate::fast::{FastCorner, FastError};
