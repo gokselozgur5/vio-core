@@ -54,6 +54,9 @@ pub use stationary::{initialize_stationary, StationaryEstimate};
 
 mod dynamic;
 pub use dynamic::{initialize_dynamic, DynamicError, DynamicEstimate, DynamicInterval};
+
+mod handover;
+pub use handover::{InitializationEvent, InitializationHandover};
 mod alignment;
 mod scale;
 mod velocity;
