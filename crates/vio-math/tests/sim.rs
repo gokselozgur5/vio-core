@@ -1,4 +1,4 @@
-use vio_math::{Matrix, Sim3, So3, Vec3};
+use vio_math::{Matrix, Se3, Sim3, So3, Vec3, VioError};
 
 fn close<const N: usize>(actual: Matrix<f64, N, 1>, expected: [f64; N]) {
     for ([actual], expected) in actual.into_rows().into_iter().zip(expected) {
@@ -54,4 +54,23 @@ fn exponential_log_round_trip_matches_independent_action() {
         sim.act(&point(sample)).unwrap(),
         independent_act(sim, sample),
     );
+}
+
+#[test]
+fn unit_scale_matches_se3_and_nonpositive_scales_fail() {
+    let rigid = [0.4, -0.3, 0.2, 0.1, -0.2, 0.3];
+    let pose = Se3::exp(&Matrix::from_rows(rigid.map(|x| [x]))).unwrap();
+    let tangent = [0.4, -0.3, 0.2, 0.1, -0.2, 0.3, 0.0];
+    let sim = Sim3::<f64>::exp(&Matrix::from_rows(tangent.map(|x| [x]))).unwrap();
+    let sample = point([4.0, -1.0, 2.0]);
+    let expected = pose.act(&sample).unwrap().into_rows().map(|[value]| value);
+    close(sim.act(&sample).unwrap(), expected);
+    close(sim.log().unwrap(), tangent);
+    for scale in [0.0, -1.0] {
+        let invalid = Sim3 { scale, ..sim };
+        assert_eq!(invalid.act(&sample), Err(VioError::InvalidParameter));
+        assert_eq!(invalid.compose(&sim), Err(VioError::InvalidParameter));
+        assert_eq!(invalid.inverse(), Err(VioError::InvalidParameter));
+        assert_eq!(invalid.log(), Err(VioError::InvalidParameter));
+    }
 }
