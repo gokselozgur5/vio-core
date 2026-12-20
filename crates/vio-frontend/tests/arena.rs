@@ -2,6 +2,7 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
+use vio_frontend::klt::track;
 use vio_frontend::pyramid::{build_pyramid, pyramid_len, GrayImage};
 
 // Target: aarch64-apple-darwin. Compiler recorded at measurement time.
@@ -11,6 +12,8 @@ const MAX_WIDTH: usize = 752;
 const MAX_HEIGHT: usize = 480;
 const MAX_SIZE: (usize, usize) = (MAX_WIDTH, MAX_HEIGHT);
 const LEVELS: usize = 3;
+const WARMUP: usize = 4;
+const SAMPLES: usize = 16;
 const SHIFT: (f64, f64) = (1.35, -0.65);
 
 fn texture(x: f64, y: f64) -> f64 {
@@ -35,6 +38,20 @@ fn pack_levels<'a>(image: GrayImage<'_>, storage: &'a mut [u8]) -> [GrayImage<'a
         *slot = built.next().unwrap();
     }
     levels
+}
+
+fn track_pair(
+    reference: &[u8],
+    target: &[u8],
+    reference_storage: &mut [u8],
+    target_storage: &mut [u8],
+) {
+    let reference = GrayImage::new(reference, MAX_SIZE, MAX_WIDTH).unwrap();
+    let target = GrayImage::new(target, MAX_SIZE, MAX_WIDTH).unwrap();
+    let reference_levels = pack_levels(reference, reference_storage);
+    let target_levels = pack_levels(target, target_storage);
+    let feature = (MAX_WIDTH as f64 * 0.5, MAX_HEIGHT as f64 * 0.5);
+    track(&reference_levels, &target_levels, feature, feature).unwrap();
 }
 
 struct CountingAlloc;
@@ -100,4 +117,34 @@ fn reused_storage_rebuilds_reference_and_target_pyramids() {
     assert_eq!(second[LEVELS - 1].size(), (188, 120));
     let again = pack_levels(reference_image, &mut reference_storage);
     assert_eq!(again[0].row(0), Some(first_row.as_slice()));
+}
+
+#[test]
+fn steady_state_pyramid_and_optical_flow_allocate_nothing_after_warmup() {
+    let _guard = LOCK.lock().unwrap();
+    let bytes = pyramid_len(MAX_SIZE, LEVELS).unwrap();
+    let mut reference = vec![0u8; MAX_WIDTH * MAX_HEIGHT];
+    let mut target = vec![0u8; MAX_WIDTH * MAX_HEIGHT];
+    let mut reference_storage = vec![0u8; bytes];
+    let mut target_storage = vec![0u8; bytes];
+    paint(&mut reference, MAX_SIZE, (0.0, 0.0));
+    paint(&mut target, MAX_SIZE, SHIFT);
+    for _ in 0..WARMUP {
+        track_pair(
+            &reference,
+            &target,
+            &mut reference_storage,
+            &mut target_storage,
+        );
+    }
+    let before = ALLOCATIONS.load(Ordering::SeqCst);
+    for _ in 0..SAMPLES {
+        track_pair(
+            &reference,
+            &target,
+            &mut reference_storage,
+            &mut target_storage,
+        );
+    }
+    assert_eq!(ALLOCATIONS.load(Ordering::SeqCst), before);
 }
