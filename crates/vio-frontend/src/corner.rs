@@ -70,3 +70,28 @@ pub fn detect_corners_scalar(
 ) -> Result<usize, FastError> {
     fast::detect_corners(image, threshold, output)
 }
+
+fn retain_corner(
+    image: GrayImage<'_>,
+    x: usize,
+    y: usize,
+    score: u8,
+    threshold: u8,
+    output: &mut [FastCorner],
+    count: &mut usize,
+) -> Result<(), FastError> {
+    if score <= threshold {
+        return Ok(());
+    }
+    let suppressed = (y - 1..=y + 1).any(|ny| {
+        (x - 1..=x + 1).any(|nx| {
+            let neighbor = corner_score(image, nx, ny);
+            neighbor > score || (neighbor == score && (ny, nx) < (y, x))
+        })
+    });
+    if !suppressed {
+        *output.get_mut(*count).ok_or(FastError::OutputTooShort)? = FastCorner { x, y, score };
+        *count += 1;
+    }
+    Ok(())
+}
