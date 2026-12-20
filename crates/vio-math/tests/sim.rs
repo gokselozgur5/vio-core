@@ -1,0 +1,45 @@
+use vio_math::{Matrix, Sim3, So3, Vec3};
+
+fn close(actual: Matrix<f64, 3, 1>, expected: [f64; 3]) {
+    for ([actual], expected) in actual.into_rows().into_iter().zip(expected) {
+        assert!((actual - expected).abs() < 1e-12, "{actual} != {expected}");
+    }
+}
+
+fn point(values: [f64; 3]) -> Vec3<f64> {
+    Vec3::from_rows(values.map(|x| [x]))
+}
+
+fn independent_act(sim: Sim3<f64>, sample: [f64; 3]) -> [f64; 3] {
+    let r = sim.rot.matrix().into_rows();
+    let t = sim.trans.into_rows();
+    core::array::from_fn(|i| {
+        sim.scale * (r[i][0] * sample[0] + r[i][1] * sample[1] + r[i][2] * sample[2]) + t[i][0]
+    })
+}
+
+#[test]
+fn composition_and_inverse_match_independent_actions() {
+    let sim = Sim3 {
+        scale: 2.0,
+        rot: So3::exp(&point([0.0, 0.0, core::f64::consts::FRAC_PI_2])).unwrap(),
+        trans: point([1.0, 2.0, 3.0]),
+    };
+    let sample = [4.0, -1.0, 2.0];
+    close(
+        sim.act(&point(sample)).unwrap(),
+        independent_act(sim, sample),
+    );
+    let shift = Sim3 {
+        scale: 0.5,
+        rot: So3::identity(),
+        trans: point([2.0, -1.0, 4.0]),
+    };
+    let composed = sim.compose(&shift).unwrap().act(&point(sample)).unwrap();
+    close(
+        composed,
+        independent_act(sim, independent_act(shift, sample)),
+    );
+    let mapped = point(independent_act(sim, sample));
+    close(sim.inverse().unwrap().act(&mapped).unwrap(), sample);
+}
