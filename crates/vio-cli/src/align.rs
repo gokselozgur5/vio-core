@@ -136,6 +136,12 @@ fn proper_rotation(cov: [[f64; 3]; 3]) -> Result<[[f64; 3]; 3], AlignError> {
         }
     }
     for col in 0..2 {
+        if col == 1 {
+            let dot = (0..3).map(|row| left[row][1] * left[row][0]).sum::<f64>();
+            for row in 0..3 {
+                left[row][1] -= dot * left[row][0];
+            }
+        }
         let norm = (0..3).map(|row| left[row][col] * left[row][col]).sum::<f64>().sqrt();
         if !(norm > 1e-12) {
             return Err(AlignError::Unobservable);
