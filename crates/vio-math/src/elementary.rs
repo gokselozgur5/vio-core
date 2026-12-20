@@ -208,3 +208,40 @@ pub(crate) fn exp(value: f64) -> f64 {
     }
     times_pow2(sum, n)
 }
+
+/// Computes the natural logarithm of a positive value.
+pub(crate) fn ln(value: f64) -> f64 {
+    if value.is_nan() || value < 0.0 {
+        return f64::NAN;
+    }
+    if value == 0.0 {
+        return f64::NEG_INFINITY;
+    }
+    if value == f64::INFINITY {
+        return f64::INFINITY;
+    }
+
+    let mut bits = value.to_bits();
+    let mut exponent_adjust = 0_i32;
+    if value < f64::MIN_POSITIVE {
+        bits = (value * 18_014_398_509_481_984.0).to_bits();
+        exponent_adjust = -54;
+    }
+    let mut exponent = ((bits >> 52) as i32) - 1023 + exponent_adjust;
+    let mut mantissa = f64::from_bits((bits & 0x000f_ffff_ffff_ffff) | 0x3ff0_0000_0000_0000);
+    if mantissa > core::f64::consts::SQRT_2 {
+        mantissa *= 0.5;
+        exponent += 1;
+    }
+    let scaled = (mantissa - 1.0) / (mantissa + 1.0);
+    let square = scaled * scaled;
+    let mut term = scaled;
+    let mut sum = scaled;
+    let mut denom = 3;
+    while denom <= 25 {
+        term *= square;
+        sum += term / f64::from(denom);
+        denom += 2;
+    }
+    (sum + sum) + f64::from(exponent) * core::f64::consts::LN_2
+}
