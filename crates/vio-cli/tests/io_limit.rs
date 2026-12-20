@@ -87,3 +87,11 @@ frame 1000000 1 1 0
     let text = error.to_string();
     assert!(text.contains("InvalidImuSample"), "{text}");
 }
+
+#[test]
+fn rejects_a_single_imu_sample() {
+    let trace = "imu 0 0 0 0 0 0 9.81\nframe 0 1 1 0\n";
+    let error = replay_stream(Cursor::new(trace.as_bytes()), 8).unwrap_err();
+    let text = error.to_string();
+    assert!(text.contains("InvalidImuSample"), "{text}");
+}
