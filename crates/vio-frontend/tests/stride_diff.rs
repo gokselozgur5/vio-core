@@ -1,7 +1,11 @@
 use vio_frontend::corner::{detect_corners, detect_corners_scalar, FastCorner};
+use vio_frontend::klt;
 use vio_frontend::pyramid::GrayImage;
+use vio_frontend::track;
 
 const SCORE_TOLERANCE: u8 = 0;
+const TRACK_AGREE_TOLERANCE: f64 = 1e-6;
+const TRACK_RECOVERY_TOLERANCE: f64 = 0.01;
 const PAD: u8 = 0xA5;
 const EMPTY: FastCorner = FastCorner {
     x: 0,
@@ -12,6 +16,10 @@ const FAST_THRESHOLD: u8 = 12;
 const FAST_W: usize = 21;
 const FAST_H: usize = 17;
 const FAST_LAYOUTS: [(usize, usize); 4] = [(0, 21), (1, 22), (3, 25), (7, 29)];
+const KLT_W: usize = 24;
+const KLT_H: usize = 24;
+const FEATURE: (f64, f64) = (11.2, 12.4);
+const SHIFT: (f64, f64) = (1.0, -0.5);
 const RING: [(isize, isize); 16] = [
     (0, -3),
     (1, -3),
@@ -40,6 +48,18 @@ fn paint_fast_crop(crop: &mut [u8]) {
     crop[4 * FAST_W + 5] = 240;
     crop[4 * FAST_W + 6] = 240;
     crop[9 * FAST_W + 14] = 20;
+}
+
+fn texture(x: f64, y: f64) -> f64 {
+    115.0 + 28.0 * (0.24 * x).sin() + 31.0 * (0.19 * y).cos() + 19.0 * (0.14 * (x + y)).sin()
+}
+
+fn paint_klt_crop(crop: &mut [u8], dx: f64, dy: f64) {
+    for y in 0..KLT_H {
+        for x in 0..KLT_W {
+            crop[y * KLT_W + x] = texture(x as f64 - dx, y as f64 - dy).round() as u8;
+        }
+    }
 }
 
 fn view(buffer: &[u8], width: usize, height: usize, base: usize, stride: usize) -> GrayImage<'_> {
@@ -101,6 +121,16 @@ fn independent_corners(
 
 fn scores_match(actual: u8, expected: u8) -> bool {
     actual.abs_diff(expected) == SCORE_TOLERANCE
+}
+
+fn tracks_agree(actual: (f64, f64), expected: (f64, f64)) -> bool {
+    (actual.0 - expected.0).abs() <= TRACK_AGREE_TOLERANCE
+        && (actual.1 - expected.1).abs() <= TRACK_AGREE_TOLERANCE
+}
+
+fn tracks_recover(actual: (f64, f64), expected: (f64, f64)) -> bool {
+    (actual.0 - expected.0).abs() <= TRACK_RECOVERY_TOLERANCE
+        && (actual.1 - expected.1).abs() <= TRACK_RECOVERY_TOLERANCE
 }
 
 fn place_crop(
@@ -203,4 +233,20 @@ fn replay_identical_crops_at_several_offsets_and_strides() {
         }
         assert!(padding_untouched(&buffer, FAST_W, FAST_H, base, stride));
     }
+}
+
+#[test]
+fn packed_tracks_recover_the_independent_shift() {
+    let mut reference_crop = [0; KLT_W * KLT_H];
+    let mut target_crop = [0; KLT_W * KLT_H];
+    paint_klt_crop(&mut reference_crop, 0.0, 0.0);
+    paint_klt_crop(&mut target_crop, SHIFT.0, SHIFT.1);
+    let expected = (FEATURE.0 + SHIFT.0, FEATURE.1 + SHIFT.1);
+    let reference = GrayImage::new(&reference_crop, (KLT_W, KLT_H), KLT_W).unwrap();
+    let target = GrayImage::new(&target_crop, (KLT_W, KLT_H), KLT_W).unwrap();
+    let vector = track::track(&[reference], &[target], FEATURE, FEATURE).unwrap();
+    let scalar = klt::track(&[reference], &[target], FEATURE, FEATURE).unwrap();
+    assert!(tracks_recover(vector, expected));
+    assert!(tracks_recover(scalar, expected));
+    assert!(tracks_agree(vector, scalar));
 }
