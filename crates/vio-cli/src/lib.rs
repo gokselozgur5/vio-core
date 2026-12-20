@@ -9,7 +9,7 @@ mod output;
 mod replay;
 
 pub use align::{align_rigid, AlignError};
-pub use ate::{AteError, AteReport};
+pub use ate::{absolute_trajectory_error, AteError, AteReport};
 pub use events::{validate_timeline, Frame, ReplayError};
 pub use input::{parse_frame, parse_imu, FrameRecord, RecordError};
 pub use output::write_poses;
