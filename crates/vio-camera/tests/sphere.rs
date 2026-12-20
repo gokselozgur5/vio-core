@@ -17,7 +17,7 @@ fn assert_close<const N: usize>(actual: [f64; N], expected: [f64; N], tolerance:
 #[test]
 fn off_axis_rays_round_trip_and_match_derivatives() {
     let model = DoubleSphere::new([300.0, 240.0, 320.0, 200.0], -0.2, 0.6).unwrap();
-    let h = 1e-7;
+    let h = 1e-6;
     for point in [[0.35, -0.55, 1.1], [0.4, -0.3, -0.2], [-0.8, 0.5, 0.9]] {
         let [x, y, z] = point;
         let pixel = CameraModel::project(&model, &ray(x, y, z)).unwrap();
