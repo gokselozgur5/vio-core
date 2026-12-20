@@ -61,6 +61,46 @@ fn covariance(
     Ok(cov)
 }
 
+fn jacobi_eigen(mut gram: [[f64; 3]; 3]) -> ([[f64; 3]; 3], [f64; 3]) {
+    let mut vectors =
+        core::array::from_fn(|i| core::array::from_fn(|j| if i == j { 1.0 } else { 0.0 }));
+    for _ in 0..32 {
+        let (p, q) = [(0, 1), (0, 2), (1, 2)]
+            .into_iter()
+            .max_by(|&(i, j), &(k, l)| gram[i][j].abs().total_cmp(&gram[k][l].abs()))
+            .unwrap();
+        if gram[p][q].abs() < 1e-18 {
+            break;
+        }
+        let (app, aqq, apq) = (gram[p][p], gram[q][q], gram[p][q]);
+        let tau = (aqq - app) / (2.0 * apq);
+        let step = tau.signum() / (tau.abs() + (1.0 + tau * tau).sqrt());
+        let cosine = 1.0 / (1.0 + step * step).sqrt();
+        let sine = step * cosine;
+        for k in 0..3 {
+            if k != p && k != q {
+                let (aik, akq) = (gram[k][p], gram[k][q]);
+                gram[k][p] = cosine * aik - sine * akq;
+                gram[p][k] = gram[k][p];
+                gram[k][q] = sine * aik + cosine * akq;
+                gram[q][k] = gram[k][q];
+            }
+            let (vkp, vkq) = (vectors[k][p], vectors[k][q]);
+            vectors[k][p] = cosine * vkp - sine * vkq;
+            vectors[k][q] = sine * vkp + cosine * vkq;
+        }
+        gram[p][p] = cosine * cosine * app - 2.0 * sine * cosine * apq + sine * sine * aqq;
+        gram[q][q] = sine * sine * app + 2.0 * sine * cosine * apq + cosine * cosine * aqq;
+        gram[p][q] = 0.0;
+        gram[q][p] = 0.0;
+    }
+    let values = [gram[0][0], gram[1][1], gram[2][2]];
+    let mut order = [0, 1, 2];
+    order.sort_by(|&i, &j| values[j].total_cmp(&values[i]));
+    let sorted = core::array::from_fn(|c| core::array::from_fn(|r| vectors[r][order[c]]));
+    (sorted, order.map(|i| values[i].max(0.0)))
+}
+
 /// Fits a rigid transform from estimated pose translations onto the reference.
 ///
 /// Correspondences follow input order. Scale is held at one.
@@ -89,6 +129,13 @@ pub fn align_rigid(
     }
     let cov = covariance(&source, &target, source_center, target_center)?;
     if cov.iter().flatten().all(|entry| *entry == 0.0) {
+        return Err(AlignError::Unobservable);
+    }
+    let gram = core::array::from_fn(|i| {
+        core::array::from_fn(|j| (0..3).map(|k| cov[k][i] * cov[k][j]).sum::<f64>())
+    });
+    let (_vectors, values) = jacobi_eigen(gram);
+    if values[0] <= 0.0 {
         return Err(AlignError::Unobservable);
     }
     Err(AlignError::Unobservable)
