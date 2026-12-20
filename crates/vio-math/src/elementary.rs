@@ -209,6 +209,31 @@ pub(crate) fn exp(value: f64) -> f64 {
     times_pow2(sum, n)
 }
 
+/// Computes e^value - 1 without cancellation near zero.
+pub(crate) fn expm1(value: f64) -> f64 {
+    if !value.is_finite() {
+        return if value.is_nan() {
+            f64::NAN
+        } else if value.is_sign_positive() {
+            f64::INFINITY
+        } else {
+            -1.0
+        };
+    }
+    if value.abs() < 0.5 {
+        let mut term = value;
+        let mut sum = value;
+        let mut k = 2;
+        while k <= 20 {
+            term *= value / f64::from(k);
+            sum += term;
+            k += 1;
+        }
+        return sum;
+    }
+    exp(value) - 1.0
+}
+
 /// Computes the natural logarithm of a positive value.
 pub(crate) fn ln(value: f64) -> f64 {
     if value.is_nan() || value < 0.0 {
