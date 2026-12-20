@@ -183,3 +183,31 @@ fn serial_handles_initialize_independently() {
         assert_eq!(vio_estimator_destroy(second), VioStatus::Ok);
     }
 }
+
+#[test]
+fn serial_recordings_match_independent_expected() {
+    let left = process(&LEFT);
+    let right = process(&RIGHT);
+    let left_expected = Trace {
+        statuses: [VioStatus::Ok; 10],
+        samples: [
+            VioImuSample {
+                timestamp_seconds: 1.0,
+                gyro_rad_per_sec: [0.1, 0.2, 0.3],
+                accel_m_per_sec2: [0.4, 0.5, 9.81],
+            },
+            VioImuSample {
+                timestamp_seconds: 2.0,
+                gyro_rad_per_sec: [0.0, 0.1, 0.0],
+                accel_m_per_sec2: [0.0, 0.0, 9.81],
+            },
+        ],
+        pixels: [10, 20, 30, 40],
+    };
+    if let Some(item) = first_mismatch(&left, &left_expected) {
+        panic!("left {item}");
+    }
+    if let Some(item) = first_mismatch(&right, &expected(&RIGHT)) {
+        panic!("right {item}");
+    }
+}
