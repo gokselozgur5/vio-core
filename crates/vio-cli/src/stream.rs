@@ -90,6 +90,7 @@ struct StreamState {
     resident: usize,
     peak_resident: usize,
     last_imu_ns: Option<i64>,
+    last_frame_ns: Option<i64>,
 }
 
 impl StreamState {
@@ -101,6 +102,10 @@ impl StreamState {
         } else {
             Ok(())
         }
+    }
+
+    fn release(&mut self) {
+        self.resident = self.resident.saturating_sub(1);
     }
 }
 
@@ -117,6 +122,7 @@ pub fn replay_stream(
         resident: 0,
         peak_resident: 0,
         last_imu_ns: None,
+        last_frame_ns: None,
     };
     for (offset, line) in input.lines().enumerate() {
         match parse_line(&line?, offset + 1)? {
@@ -129,10 +135,19 @@ pub fn replay_stream(
                     return Err(ReplayError::Imu(vio_math::VioError::NonMonotonicTimestamp).into());
                 }
                 state.last_imu_ns = Some(sample.timestamp_ns);
+                state.release();
             }
-            Some(Record::Frame(frame)) => {
+            Some(Record::Frame(record)) => {
                 state.retain()?;
-                let _ = frame.as_frame();
+                let frame = record.as_frame().expect("frame layout checked at parse");
+                if state
+                    .last_frame_ns
+                    .is_some_and(|previous| frame.timestamp_ns < previous)
+                {
+                    return Err(ReplayError::FrameOrder.into());
+                }
+                state.last_frame_ns = Some(frame.timestamp_ns);
+                state.release();
             }
             None => {}
         }
