@@ -2,7 +2,10 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
-use vio_backend::{InertialFactor, NavigationState, NormalEquations, RobustLoss};
+use vio_backend::{
+    FrameHandle, InertialFactor, KeyframeWindow, LmOptions, NavigationState, NormalEquations,
+    RobustLoss,
+};
 use vio_imu::{ImuNoise, MotionSample};
 use vio_math::{Matrix, Se3, Vec3};
 
@@ -111,4 +114,37 @@ fn inertial_equations_are_finite_at_the_identity_state() {
     let equations = inertial_equations(&integrate(), &state(), &state());
     assert!(equations.cost.is_finite());
     assert!(equations.gradient.iter().all(|value| value.is_finite()));
+}
+
+fn solve(window: &mut KeyframeWindow<2>, frames: [FrameHandle; 2]) {
+    let factor = integrate();
+    window
+        .optimize_lm(
+            &[frames[1]],
+            LmOptions {
+                max_trials: 2,
+                ..LmOptions::default()
+            },
+            |window| {
+                Ok(inertial_equations(
+                    &factor,
+                    window.get(frames[0]).unwrap(),
+                    window.get(frames[1]).unwrap(),
+                ))
+            },
+            |_| {},
+        )
+        .unwrap();
+}
+
+#[test]
+fn two_frame_inertial_solve_keeps_both_residents() {
+    let mut window = KeyframeWindow::<2>::new();
+    let frames = [
+        window.insert(state()).unwrap(),
+        window.insert(state()).unwrap(),
+    ];
+    solve(&mut window, frames);
+    assert_eq!(window.get(frames[0]), Ok(&state()));
+    assert!(window.get(frames[1]).is_ok());
 }
