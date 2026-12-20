@@ -52,6 +52,10 @@ dependencies = [
 [[package]]
 name = "vio-loop"
 version = "0.1.0"
+dependencies = [
+ "vio-frontend",
+ "vio-math",
+]
 
 [[package]]
 name = "vio-math"
