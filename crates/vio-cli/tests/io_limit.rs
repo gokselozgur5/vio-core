@@ -37,3 +37,22 @@ fn matches_long_trace_with_bounded_resident_records() {
     assert!(streamed.peak_resident <= 8);
     assert!(streamed.peak_resident < 128);
 }
+
+#[test]
+fn measures_peak_resident_and_returns_first_order_error() {
+    let trace = generated_trace(32);
+    let streamed = replay_stream(Cursor::new(trace.as_bytes()), 8).unwrap();
+    assert!(streamed.peak_resident >= 2);
+    assert!(streamed.peak_resident <= 8);
+
+    let disordered = "\
+imu 0 0 0 0 0 0 9.81
+imu 2000000 0 0 0 0 0 9.81
+imu 1000000 0 0 0 0 0 9.81
+imu 3000000 0 0 0 0 0 9.81
+frame 0 1 1 0
+";
+    let error = replay_stream(Cursor::new(disordered.as_bytes()), 8).unwrap_err();
+    let text = error.to_string();
+    assert!(text.contains("NonMonotonicTimestamp"), "{text}");
+}
