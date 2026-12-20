@@ -1,6 +1,10 @@
 #![forbid(unsafe_code)]
 
-use vio_cli::{parse_frame, parse_imu, replay, TimedPose};
+use vio_cli::{
+    absolute_trajectory_error, parse_frame, parse_imu, relative_pose_error, replay, Alignment,
+    SequenceMetrics, TimedPose,
+};
+use vio_math::{Se3, So3, Vec3};
 
 const RECORDING: &str = "imu 0 0 0 0 0 0 9.81\nframe 0 1 1 0\nimu 500000000 0 0 0 0 0 9.81\nframe 500000000 1 1 1\nimu 1000000000 0.5 0 0 0 0 9.81\nframe 1000000000 1 1 2\nimu 1500000000 0 0 0 0 0 9.81\nframe 1500000000 1 1 3\nimu 2000000000 0 0 0 0 0 9.81\nframe 2000000000 1 1 4";
 
@@ -48,4 +52,35 @@ fn repeated_replay_matches_canonical_pose_checksums() {
         );
     }
     assert_eq!(checksum(&first), checksum(&second));
+    assert_eq!(evaluate(&first), evaluate(&second));
+}
+
+fn reference() -> Vec<TimedPose> {
+    (0..5)
+        .map(|index| TimedPose {
+            timestamp_ns: index * 500_000_000,
+            pose: Se3 {
+                rot: So3::identity(),
+                trans: Vec3::from_rows([[index as f64], [0.0], [0.0]]),
+            },
+        })
+        .collect()
+}
+
+fn evaluate(estimated: &[TimedPose]) -> SequenceMetrics {
+    let reference = reference();
+    let ate = absolute_trajectory_error(estimated, &reference).unwrap();
+    let rpe = relative_pose_error(estimated, &reference, 500_000_000).unwrap();
+    SequenceMetrics {
+        sequence: "synthetic".to_string(),
+        matched: ate.residuals.len(),
+        discarded: ate.discarded,
+        skipped: rpe.skipped,
+        alignment: Alignment::Se3,
+        scale: 1.0,
+        ate_rmse_m: ate.rmse,
+        rpe_translation_rmse_m: rpe.translation_rmse,
+        rpe_rotation_rmse_rad: rpe.rotation_rmse,
+        rpe_interval_ns: 500_000_000,
+    }
 }
