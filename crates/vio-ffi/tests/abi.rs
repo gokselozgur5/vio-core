@@ -12,6 +12,11 @@ impl Drop for Scratch {
     }
 }
 
+#[test]
+fn c_layout_matches_rust_definitions() {
+    compare_layout(&compile_and_run("layout", LAYOUT_PROBE));
+}
+
 fn compile_and_run(case: &str, source: &str) -> String {
     let directory = env::temp_dir().join(format!("vio-ffi-abi-{}-{case}", std::process::id()));
     fs::create_dir(&directory).unwrap();
@@ -62,3 +67,17 @@ fn built_library() -> PathBuf {
     assert_eq!(libraries.len(), 1, "expected one built library: {libraries:?}");
     libraries.into_iter().next().unwrap()
 }
+
+fn compare_layout(stdout: &str) {
+    let expected = format!("VioStatus.size {}\n", size_of::<VioStatus>());
+    assert_eq!(stdout, expected, "first failing layout input: VioStatus.size");
+}
+
+const LAYOUT_PROBE: &str = r#"
+#include "vio.h"
+#include <stdio.h>
+int main(void) {
+    printf("VioStatus.size %zu\n", sizeof(VioStatus));
+    return 0;
+}
+"#;
