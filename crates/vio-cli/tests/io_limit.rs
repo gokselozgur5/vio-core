@@ -25,7 +25,10 @@ fn in_memory(trace: &str) -> Vec<TimedPose> {
             _ => panic!("unexpected tag"),
         }
     }
-    let frames: Vec<_> = records.iter().map(|record| record.as_frame().unwrap()).collect();
+    let frames: Vec<_> = records
+        .iter()
+        .map(|record| record.as_frame().unwrap())
+        .collect();
     replay(&imu, &frames).unwrap()
 }
 
