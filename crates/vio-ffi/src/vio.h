@@ -19,6 +19,11 @@ enum {
     VIO_PANIC = 5
 };
 
+/* Each exported entry catches unwinding panics and returns VIO_PANIC so that
+ * no unwind crosses the ABI. Hosts must be built with panic=unwind for that
+ * status to be observable. Targets built with panic=abort terminate the
+ * process on panic and never return VIO_PANIC. */
+
 typedef struct {
     double rotation[3][3]; /* Row-major body-to-world proper rotation. */
     double position[3];    /* Body origin in world coordinates, meters. */
