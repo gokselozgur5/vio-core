@@ -1,6 +1,7 @@
 use vio_ffi::{
     vio_estimator_create, vio_estimator_destroy, vio_estimator_initialize, vio_estimator_reset,
-    vio_imu_read, VioEstimator, VioImuSample, VioImuView, VioInitOptions, VioStatus,
+    vio_gray_image_read, vio_imu_read, VioEstimator, VioGrayImageView, VioImuSample, VioImuView,
+    VioInitOptions, VioStatus,
 };
 
 const ZERO_SAMPLE: VioImuSample = VioImuSample {
@@ -11,8 +12,9 @@ const ZERO_SAMPLE: VioImuSample = VioImuSample {
 
 #[derive(Debug, PartialEq)]
 struct Trace {
-    statuses: [VioStatus; 6],
+    statuses: [VioStatus; 10],
     samples: [VioImuSample; 2],
+    pixels: [u8; 4],
 }
 
 #[derive(Clone, Copy)]
@@ -81,13 +83,21 @@ fn options(position: [f64; 3]) -> VioInitOptions {
 fn process(recording: &Recording) -> Trace {
     let mut handle = std::ptr::null_mut();
     let mut samples = [ZERO_SAMPLE; 2];
+    let mut pixels = [0; 4];
     let imu = VioImuView {
         data: recording.samples.as_ptr(),
         len_bytes: std::mem::size_of_val(&recording.samples),
         count: 2,
         sample_stride_bytes: std::mem::size_of::<VioImuSample>(),
     };
-    // SAFETY: Handle slot, IMU view, and sample outputs are live and exclusive.
+    let image = VioGrayImageView {
+        data: recording.pixels.as_ptr(),
+        len_bytes: 4,
+        width: 2,
+        height: 2,
+        row_stride_bytes: 2,
+    };
+    // SAFETY: Handle slot, views, and outputs are live and exclusive.
     let statuses = unsafe {
         let created = vio_estimator_create(&mut handle);
         [
@@ -95,11 +105,19 @@ fn process(recording: &Recording) -> Trace {
             vio_estimator_initialize(handle, &recording.options),
             vio_imu_read(&imu, 0, &mut samples[0]),
             vio_imu_read(&imu, 1, &mut samples[1]),
+            vio_gray_image_read(&image, 0, 0, &mut pixels[0]),
+            vio_gray_image_read(&image, 1, 0, &mut pixels[1]),
+            vio_gray_image_read(&image, 0, 1, &mut pixels[2]),
+            vio_gray_image_read(&image, 1, 1, &mut pixels[3]),
             vio_estimator_reset(handle),
             vio_estimator_destroy(handle),
         ]
     };
-    Trace { statuses, samples }
+    Trace {
+        statuses,
+        samples,
+        pixels,
+    }
 }
 
 fn create_handle() -> *mut VioEstimator {
@@ -123,8 +141,9 @@ fn serial_handles_initialize_independently() {
     assert_eq!(RIGHT.samples[1].timestamp_seconds, 4.5);
     assert_eq!(RIGHT.pixels, [50, 60, 70, 80]);
     let left_trace = process(&LEFT);
-    assert_eq!(left_trace.statuses, [VioStatus::Ok; 6]);
+    assert_eq!(left_trace.statuses, [VioStatus::Ok; 10]);
     assert_eq!(left_trace.samples, LEFT.samples);
+    assert_eq!(left_trace.pixels, LEFT.pixels);
     // SAFETY: Each handle is live and exclusively owned until its destroy call.
     unsafe {
         assert_eq!(vio_estimator_initialize(first, &left), VioStatus::Ok);
