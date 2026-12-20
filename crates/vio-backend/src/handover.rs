@@ -1,4 +1,17 @@
-use crate::{DynamicError, DynamicEstimate, StationaryError, StationaryEstimate};
+use vio_imu::MotionSample;
+use vio_math::Scalar;
+
+use crate::{
+    initialize_stationary, DynamicError, DynamicEstimate, StationaryError, StationaryEstimate,
+    StationaryThresholds,
+};
+
+fn stationary_open(error: StationaryError) -> bool {
+    matches!(
+        error,
+        StationaryError::InsufficientSupport | StationaryError::MotionDetected
+    )
+}
 
 /// Why an observation history could not be classified.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,5 +41,25 @@ impl InitializationHandover {
     /// Returns the selected initialization, if one has already been accepted.
     pub const fn event(&self) -> Option<InitializationEvent> {
         self.event
+    }
+
+    /// Accepts a stationary interval when the history is long enough and still.
+    pub fn observe_stationary<T: Scalar + Into<f64>>(
+        &mut self,
+        samples: &[MotionSample<T>],
+        limits: &StationaryThresholds,
+    ) -> Result<Option<InitializationEvent>, HandoverError> {
+        if self.event.is_some() {
+            return Ok(None);
+        }
+        match initialize_stationary(samples, limits) {
+            Ok(estimate) => {
+                let event = InitializationEvent::Stationary(estimate);
+                self.event = Some(event);
+                Ok(Some(event))
+            }
+            Err(error) if stationary_open(error) => Ok(None),
+            Err(error) => Err(HandoverError::Stationary(error)),
+        }
     }
 }
