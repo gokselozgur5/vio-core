@@ -2,6 +2,9 @@
 #![cfg(all(not(miri), any(target_os = "linux", target_os = "macos")))]
 
 use std::collections::BTreeSet;
+use std::env;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 
 /// Reviewed public C entry points from the current header.
 const ALLOWLIST: [&str; 6] = [
@@ -26,6 +29,37 @@ fn audit(exported: &BTreeSet<String>) -> Result<(), String> {
         return Err(format!("missing export: {name}"));
     }
     Ok(())
+}
+
+fn exported_names(library: &Path) -> BTreeSet<String> {
+    let mut command = Command::new("nm");
+    if cfg!(target_os = "macos") {
+        command.args(["-gU"]);
+    } else {
+        command.args(["-D", "--defined-only"]);
+    }
+    let output = command.arg(library).output().expect("run nm");
+    assert!(
+        output.status.success(),
+        "nm failed for {}: {}",
+        library.display(),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout)
+        .expect("nm output is utf-8")
+        .lines()
+        .filter_map(parse_global_name)
+        .collect()
+}
+
+fn library_name() -> String {
+    format!("libvio_ffi{}", env::consts::DLL_SUFFIX)
+}
+
+fn target_dir() -> PathBuf {
+    env::var_os("CARGO_TARGET_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target"))
 }
 
 fn parse_global_name(line: &str) -> Option<String> {
@@ -76,4 +110,15 @@ fn parses_macho_and_elf_export_lines() {
         parse_global_name("000000000002a204 t _rust_eh_personality"),
         None
     );
+}
+
+#[test]
+fn debug_artifact_matches_reviewed_allowlist() {
+    let library = target_dir().join("debug").join(library_name());
+    assert!(
+        library.is_file(),
+        "missing debug library: {}",
+        library.display()
+    );
+    audit(&exported_names(&library)).expect("debug exports must match the allowlist");
 }
