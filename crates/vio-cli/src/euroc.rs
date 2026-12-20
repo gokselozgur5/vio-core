@@ -34,3 +34,35 @@ pub enum EurocError {
         error: VioError,
     },
 }
+
+impl std::fmt::Display for EurocError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Io { path, source } => write!(f, "{}: {source}", path.display()),
+            Self::MissingFile { path } => write!(f, "missing file {}", path.display()),
+            Self::InvalidRecord { path, line } => {
+                write!(f, "{}:{line}: invalid record", path.display())
+            }
+            Self::InvalidNumber { path, line, error } => {
+                write!(f, "{}:{line}: {error:?}", path.display())
+            }
+            Self::UnorderedImu { path, line } => {
+                write!(f, "{}:{line}: unordered inertial sample", path.display())
+            }
+            Self::UnpairedView {
+                path,
+                line,
+                timestamp_ns,
+            } => write!(
+                f,
+                "{}:{line}: unpaired camera view at {timestamp_ns}",
+                path.display()
+            ),
+            Self::InvalidCalibration { path, error } => {
+                write!(f, "{}: {error:?}", path.display())
+            }
+        }
+    }
+}
+
+impl std::error::Error for EurocError {}
