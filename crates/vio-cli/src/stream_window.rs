@@ -8,7 +8,9 @@ pub(super) struct StreamState {
     pub(super) peak_resident: usize,
     origin_ns: Option<i64>,
     start: Option<MotionSample<f64>>,
+    end: Option<MotionSample<f64>>,
     motion: Option<MotionIntegrator<f64>>,
+    at_end: Option<MotionIntegrator<f64>>,
     last_imu_ns: Option<i64>,
     last_frame_ns: Option<i64>,
 }
@@ -21,7 +23,9 @@ impl StreamState {
             peak_resident: 0,
             origin_ns: None,
             start: None,
+            end: None,
             motion: None,
+            at_end: None,
             last_imu_ns: None,
             last_frame_ns: None,
         }
@@ -52,9 +56,21 @@ impl StreamState {
             self.origin_ns = Some(sample.timestamp_ns);
             self.motion = Some(MotionIntegrator::<f64>::new(Vec3::zeros(), Vec3::zeros())?);
             self.start = Some(sample);
+        } else {
+            self.end = Some(sample);
+            self.integrate_window()?;
         }
         self.last_imu_ns = Some(sample.timestamp_ns);
         self.release();
+        Ok(())
+    }
+
+    fn integrate_window(&mut self) -> Result<(), StreamError> {
+        let start = self.start.expect("window start");
+        let end = self.end.expect("window end");
+        let mut at_end = self.motion.clone().expect("integrator");
+        at_end.integrate(&[start, end])?;
+        self.at_end = Some(at_end);
         Ok(())
     }
 
