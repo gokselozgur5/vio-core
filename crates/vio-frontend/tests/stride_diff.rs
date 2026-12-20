@@ -18,6 +18,7 @@ const FAST_H: usize = 17;
 const FAST_LAYOUTS: [(usize, usize); 4] = [(0, 21), (1, 22), (3, 25), (7, 29)];
 const KLT_W: usize = 24;
 const KLT_H: usize = 24;
+const KLT_LAYOUTS: [(usize, usize); 4] = [(0, 24), (2, 27), (5, 31), (1, 25)];
 const FEATURE: (f64, f64) = (11.2, 12.4);
 const SHIFT: (f64, f64) = (1.0, -0.5);
 const RING: [(isize, isize); 16] = [
@@ -249,4 +250,47 @@ fn packed_tracks_recover_the_independent_shift() {
     assert!(tracks_recover(vector, expected));
     assert!(tracks_recover(scalar, expected));
     assert!(tracks_agree(vector, scalar));
+}
+
+#[test]
+fn padded_klt_layouts_recover_tracks_and_keep_padding() {
+    let mut reference_crop = [0; KLT_W * KLT_H];
+    let mut target_crop = [0; KLT_W * KLT_H];
+    paint_klt_crop(&mut reference_crop, 0.0, 0.0);
+    paint_klt_crop(&mut target_crop, SHIFT.0, SHIFT.1);
+    let expected = (FEATURE.0 + SHIFT.0, FEATURE.1 + SHIFT.1);
+    for (base, stride) in KLT_LAYOUTS {
+        let mut reference_buffer = [0; 5 + KLT_H * 31];
+        let mut target_buffer = [0; 5 + KLT_H * 31];
+        place_crop(
+            &mut reference_buffer,
+            &reference_crop,
+            KLT_W,
+            KLT_H,
+            base,
+            stride,
+        );
+        place_crop(&mut target_buffer, &target_crop, KLT_W, KLT_H, base, stride);
+        let reference = view(&reference_buffer, KLT_W, KLT_H, base, stride);
+        let target = view(&target_buffer, KLT_W, KLT_H, base, stride);
+        let vector = track::track(&[reference], &[target], FEATURE, FEATURE).unwrap();
+        let scalar = klt::track(&[reference], &[target], FEATURE, FEATURE).unwrap();
+        assert!(tracks_recover(vector, expected));
+        assert!(tracks_recover(scalar, expected));
+        assert!(tracks_agree(vector, scalar));
+        assert!(padding_untouched(
+            &reference_buffer,
+            KLT_W,
+            KLT_H,
+            base,
+            stride
+        ));
+        assert!(padding_untouched(
+            &target_buffer,
+            KLT_W,
+            KLT_H,
+            base,
+            stride
+        ));
+    }
 }
