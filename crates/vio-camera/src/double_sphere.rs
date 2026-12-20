@@ -2,7 +2,7 @@ use core::ops::{Add, Div, Mul, Sub};
 
 use vio_math::{checked_sqrt, Matrix, Scalar, Vec3, VioError};
 
-use crate::Pinhole;
+use crate::{CameraModel, Pinhole};
 
 /// Omnidirectional camera with double-sphere parameters `xi` and `alpha`.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -145,5 +145,31 @@ where
             return Err(VioError::NonFiniteInput);
         }
         Ok(Matrix::from_rows(rows))
+    }
+}
+
+impl<T> CameraModel<T> for DoubleSphere<T>
+where
+    T: Scalar
+        + Send
+        + Sync
+        + Add<Output = T>
+        + Sub<Output = T>
+        + Mul<Output = T>
+        + Div<Output = T>,
+{
+    fn project(&self, point: &Vec3<T>) -> Result<[T; 2], VioError> {
+        DoubleSphere::project(self, point)
+    }
+
+    fn project_with_jacobian(
+        &self,
+        point: &Vec3<T>,
+    ) -> Result<([T; 2], Matrix<T, 2, 3>), VioError> {
+        DoubleSphere::project_with_jacobian(self, point)
+    }
+
+    fn unproject(&self, pixel: &[T; 2]) -> Result<Vec3<T>, VioError> {
+        DoubleSphere::unproject(self, pixel)
     }
 }
