@@ -1,5 +1,5 @@
 use crate::{Matrix, Scalar, So3, Vec3, VioError};
-use core::ops::{Add, Mul};
+use core::ops::{Add, Div, Mul, Neg};
 
 /// A similarity acting on column vectors as `scale * rot * point + trans`.
 ///
@@ -59,5 +59,28 @@ impl<T: Scalar + Add<Output = T> + Mul<Output = T>> Sim3<T> {
             rot: self.rot.compose(&rhs.rot)?,
             trans: self.act(&rhs.trans)?,
         })
+    }
+}
+
+impl<T: Scalar + Add<Output = T> + Mul<Output = T> + Div<Output = T> + Neg<Output = T>> Sim3<T> {
+    /// Returns the similarity that reverses this transform.
+    /// Returns `InvalidParameter` for a nonpositive scale and `NonFiniteInput` for overflow.
+    pub fn inverse(&self) -> Result<Self, VioError> {
+        let scale = T::ONE / checked_scale(self.scale)?;
+        if !scale.is_finite() {
+            return Err(VioError::NonFiniteInput);
+        }
+        let rot = self.rot.inverse();
+        let mapped = rot.act(&self.trans)?.into_rows();
+        let trans = mapped.map(|[value]| [-scale * value]);
+        if trans.iter().flatten().all(|value| value.is_finite()) {
+            Ok(Self {
+                scale,
+                rot,
+                trans: Matrix::from_rows(trans),
+            })
+        } else {
+            Err(VioError::NonFiniteInput)
+        }
     }
 }
