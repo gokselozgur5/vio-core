@@ -197,4 +197,49 @@ where
             trans: checked_apply(&translation_map(&theta, sigma[0])?, &rho)?,
         })
     }
+
+    /// Returns the tangent with the principal rotation vector from [`So3::log`].
+    /// Returns `InvalidParameter` for a nonpositive scale and `NonFiniteInput` for overflow.
+    pub fn log(&self) -> Result<Matrix<T, 7, 1>, VioError> {
+        let sigma = self.scale.ln_positive()?;
+        let theta = self.rot.log();
+        let rho = checked_apply(&invert_map(&translation_map(&theta, sigma)?)?, &self.trans)?;
+        let [x, y, z] = rho.into_rows();
+        let [a, b, c] = theta.into_rows();
+        Ok(Matrix::from_rows([x, y, z, a, b, c, [sigma]]))
+    }
+}
+
+fn invert_map<T>(map: &Matrix<T, 3, 3>) -> Result<Matrix<T, 3, 3>, VioError>
+where
+    T: Scalar + Add<Output = T> + Sub<Output = T> + Mul<Output = T> + Div<Output = T>,
+{
+    let [[a, b, c], [d, e, f], [g, h, i]] = map.into_rows();
+    let det = finite(a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g))?;
+    if det == T::ZERO {
+        return Err(VioError::SingularMatrix);
+    }
+    let inv = finite(T::ONE / det)?;
+    let rows = [
+        [
+            (e * i - f * h) * inv,
+            (c * h - b * i) * inv,
+            (b * f - c * e) * inv,
+        ],
+        [
+            (f * g - d * i) * inv,
+            (a * i - c * g) * inv,
+            (c * d - a * f) * inv,
+        ],
+        [
+            (d * h - e * g) * inv,
+            (b * g - a * h) * inv,
+            (a * e - b * d) * inv,
+        ],
+    ];
+    if rows.iter().flatten().all(|value| value.is_finite()) {
+        Ok(Matrix::from_rows(rows))
+    } else {
+        Err(VioError::NonFiniteInput)
+    }
 }
