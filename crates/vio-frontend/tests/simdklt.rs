@@ -213,3 +213,21 @@ fn unaligned_rows_and_vector_tails_match_scalar_reference_patches() {
         .any(|sample| sample.dx != 0.0 || sample.dy != 0.0));
     assert_normals_match(accumulate(&reference[..5], &current[..5]).unwrap(), tail);
 }
+
+#[test]
+fn weak_texture_rejection_matches_scalar_klt() {
+    let flat = [60u8; SIDE * SIDE];
+    let weak = GrayImage::new(&flat, (SIDE, SIDE), SIDE).unwrap();
+    let textured_pixels: [u8; SIDE * SIDE] =
+        core::array::from_fn(|i| texture((i % SIDE) as f64, (i / SIDE) as f64).round() as u8);
+    let textured = GrayImage::new(&textured_pixels, (SIDE, SIDE), SIDE).unwrap();
+    let center = (33.5, 33.5);
+    assert_eq!(
+        track(&[weak], &[textured], center, center),
+        Err(TrackError::IllConditioned)
+    );
+    assert_eq!(
+        map_klt(klt::track(&[weak], &[textured], center, center)),
+        Err(TrackError::IllConditioned)
+    );
+}
