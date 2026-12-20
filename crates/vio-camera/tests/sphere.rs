@@ -1,5 +1,5 @@
 use vio_camera::{CameraModel, DoubleSphere};
-use vio_math::Vec3;
+use vio_math::{Vec3, VioError};
 
 fn ray(x: f64, y: f64, z: f64) -> Vec3<f64> {
     Vec3::from_rows([[x], [y], [z]])
@@ -41,4 +41,24 @@ fn off_axis_rays_round_trip_and_match_derivatives() {
             assert_close(numerical, [du[column], dv[column]], 1e-6);
         }
     }
+}
+
+#[test]
+fn rejects_invalid_sqrt_domains_and_singular_denominators() {
+    let wide = DoubleSphere::new([1.0, 1.0, 0.0, 0.0], -0.2, 0.6).unwrap();
+    assert_eq!(wide.unproject(&[3.0, 0.0]), Err(VioError::InvalidParameter));
+    let inverted = DoubleSphere::new([1.0, 1.0, 0.0, 0.0], 2.0, 0.0).unwrap();
+    assert_eq!(
+        inverted.unproject(&[2.0, 0.0]),
+        Err(VioError::InvalidParameter)
+    );
+    let unified = DoubleSphere::new([1.0, 1.0, 0.0, 0.0], -1.0, 0.0).unwrap();
+    assert_eq!(
+        unified.project(&ray(0.0, 0.0, 1.0)),
+        Err(VioError::SingularMatrix)
+    );
+    assert_eq!(
+        unified.project_with_jacobian(&ray(0.0, 0.0, 1.0)),
+        Err(VioError::SingularMatrix)
+    );
 }
