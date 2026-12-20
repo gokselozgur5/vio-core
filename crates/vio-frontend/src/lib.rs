@@ -14,4 +14,5 @@ pub mod pyramid;
 pub mod ransac;
 pub mod sampling;
 mod scoring;
+pub mod track;
 pub mod twopoint;
