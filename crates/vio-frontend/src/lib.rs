@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 mod consensus;
+pub mod corner;
 mod elimination;
 mod essential;
 pub mod fast;
