@@ -125,7 +125,11 @@ where
         let z = point.into_rows()[2][0];
         let k = self.xi * d1 + z;
         let dd1 = [x / d1, y / d1, z / d1];
-        let dk = [self.xi * dd1[0], self.xi * dd1[1], self.xi * dd1[2] + T::ONE];
+        let dk = [
+            self.xi * dd1[0],
+            self.xi * dd1[1],
+            self.xi * dd1[2] + T::ONE,
+        ];
         let dd2 = [(x + k * dk[0]) / d2, (y + k * dk[1]) / d2, (k * dk[2]) / d2];
         let rest = T::ONE - self.alpha;
         let ddenom = [
@@ -136,10 +140,18 @@ where
         let denom2 = denom * denom;
         let [fx, fy, _, _] = self.intrinsics.intrinsics();
         let rows = [
-            [denom - x * ddenom[0], T::ZERO - x * ddenom[1], T::ZERO - x * ddenom[2]]
-                .map(|value| fx * value / denom2),
-            [T::ZERO - y * ddenom[0], denom - y * ddenom[1], T::ZERO - y * ddenom[2]]
-                .map(|value| fy * value / denom2),
+            [
+                denom - x * ddenom[0],
+                T::ZERO - x * ddenom[1],
+                T::ZERO - x * ddenom[2],
+            ]
+            .map(|value| fx * value / denom2),
+            [
+                T::ZERO - y * ddenom[0],
+                denom - y * ddenom[1],
+                T::ZERO - y * ddenom[2],
+            ]
+            .map(|value| fy * value / denom2),
         ];
         if !rows.into_iter().flatten().all(Scalar::is_finite) {
             return Err(VioError::NonFiniteInput);
@@ -150,13 +162,7 @@ where
 
 impl<T> CameraModel<T> for DoubleSphere<T>
 where
-    T: Scalar
-        + Send
-        + Sync
-        + Add<Output = T>
-        + Sub<Output = T>
-        + Mul<Output = T>
-        + Div<Output = T>,
+    T: Scalar + Send + Sync + Add<Output = T> + Sub<Output = T> + Mul<Output = T> + Div<Output = T>,
 {
     fn project(&self, point: &Vec3<T>) -> Result<[T; 2], VioError> {
         DoubleSphere::project(self, point)
