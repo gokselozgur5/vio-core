@@ -140,3 +140,37 @@ fn short_history_then_excited_selects_dynamic_mode() {
         .unwrap();
     assert!(matches!(event, Some(InitializationEvent::Dynamic(_))));
 }
+
+#[test]
+fn one_event_leaves_stationary_state_while_unobservable() {
+    let (positions, intervals) = short_dynamic();
+    let mut velocities = [vec3([7.0; 3]); 3];
+    let mut handover = InitializationHandover::new();
+    let first = handover
+        .observe(
+            &still::<3>(),
+            &LIMITS,
+            &positions,
+            &intervals,
+            So3::identity(),
+            &mut velocities,
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(handover.event(), Some(first));
+    assert_eq!(
+        handover
+            .observe(
+                &spinning::<2>(),
+                &LIMITS,
+                &positions,
+                &intervals,
+                So3::identity(),
+                &mut velocities,
+            )
+            .unwrap(),
+        None
+    );
+    assert_eq!(handover.event(), Some(first));
+    assert_eq!(velocities, [vec3([7.0; 3]); 3]);
+}
