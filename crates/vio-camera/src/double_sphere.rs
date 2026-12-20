@@ -1,6 +1,6 @@
 use core::ops::{Add, Div, Mul, Sub};
 
-use vio_math::{checked_sqrt, Scalar, VioError};
+use vio_math::{checked_sqrt, Scalar, Vec3, VioError};
 
 use crate::Pinhole;
 
@@ -43,5 +43,40 @@ where
             alpha,
             w2,
         })
+    }
+
+    fn geometry(&self, point: &Vec3<T>) -> Result<(T, T, T, T, T), VioError> {
+        let [[x], [y], [z]] = point.into_rows();
+        if ![x, y, z].into_iter().all(Scalar::is_finite) {
+            return Err(VioError::NonFiniteInput);
+        }
+        let d1 = checked_sqrt(x * x + y * y + z * z)?;
+        if d1 == T::ZERO || z <= (T::ZERO - self.w2) * d1 {
+            return Err(VioError::InvalidProjection);
+        }
+        let k = self.xi * d1 + z;
+        let d2 = checked_sqrt(x * x + y * y + k * k)?;
+        let denom = self.alpha * d2 + (T::ONE - self.alpha) * k;
+        if !denom.is_finite() {
+            return Err(VioError::NonFiniteInput);
+        }
+        if denom == T::ZERO {
+            return Err(VioError::SingularMatrix);
+        }
+        if denom < T::ZERO {
+            return Err(VioError::InvalidProjection);
+        }
+        Ok((x, y, d1, d2, denom))
+    }
+
+    /// Projects a finite point inside the double-sphere field of view.
+    pub fn project(&self, point: &Vec3<T>) -> Result<[T; 2], VioError> {
+        let (x, y, _, _, denom) = self.geometry(point)?;
+        let [fx, fy, cx, cy] = self.intrinsics.intrinsics();
+        let pixel = [fx * (x / denom) + cx, fy * (y / denom) + cy];
+        if !pixel.into_iter().all(Scalar::is_finite) {
+            return Err(VioError::NonFiniteInput);
+        }
+        Ok(pixel)
     }
 }
