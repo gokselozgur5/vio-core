@@ -54,3 +54,49 @@ fn equal_counts_split_on_median_parallax() {
     assert!(high.median_parallax_rad > 0.5_f64.to_radians());
     assert!(!low.select && high.select);
 }
+
+fn ray(point: [f64; 3]) -> Vec3<f64> {
+    Vec3::from_rows(point.map(|value| [value]))
+}
+
+fn angled(degrees: f64) -> [BearingMatch<f64>; 13] {
+    let angle = degrees.to_radians();
+    [BearingMatch {
+        source: ray([0.0, 0.0, 1.0]),
+        destination: ray([angle.sin(), 0.0, angle.cos()]),
+    }; 13]
+}
+
+#[test]
+fn rejects_invalid_sets_and_keeps_threshold_equality() {
+    use vio_frontend::parallax::KeyframeError;
+    use vio_math::VioError;
+
+    let probe = KeyframeConfig {
+        min_inliers: 12,
+        min_parallax_rad: 1e-9,
+    };
+    let rotation = So3::<f64>::identity();
+    let inliers = [true; 13];
+    let mut scratch = [0.0; 13];
+    assert_eq!(
+        select_keyframe(&[], &[], &rotation, probe, &mut scratch),
+        Err(KeyframeError::EmptyCorrespondences)
+    );
+    let mut matches = angled(0.5);
+    matches[0].source = ray([0.0, f64::NAN, 1.0]);
+    assert_eq!(
+        select_keyframe(&matches, &inliers, &rotation, probe, &mut scratch),
+        Err(KeyframeError::InvalidInput(VioError::NonFiniteInput))
+    );
+    let matches = angled(0.5);
+    let measured = select_keyframe(&matches, &inliers, &rotation, probe, &mut scratch).unwrap();
+    let equal = KeyframeConfig {
+        min_parallax_rad: measured.median_parallax_rad,
+        ..probe
+    };
+    let first = select_keyframe(&matches, &inliers, &rotation, equal, &mut scratch).unwrap();
+    let second = select_keyframe(&matches, &inliers, &rotation, equal, &mut scratch).unwrap();
+    assert_eq!(first, second);
+    assert!(first.select);
+}
