@@ -112,3 +112,46 @@ fn csv_document(records: &[SequenceMetrics]) -> Result<String, MetricsError> {
     }
     Ok(out)
 }
+
+fn json_string(value: &str) -> String {
+    let mut out = String::from("\"");
+    for ch in value.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            c if c.is_control() => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+fn json_object(record: &SequenceMetrics) -> String {
+    format!(
+        "{{\"sequence\":{},\"matched\":{},\"discarded\":{},\"skipped\":{},\"alignment\":{},\"scale\":{},\"translation_unit\":\"m\",\"rotation_unit\":\"rad\",\"ate_rmse_m\":{},\"rpe_translation_rmse_m\":{},\"rpe_rotation_rmse_rad\":{},\"rpe_interval_ns\":{}}}",
+        json_string(&record.sequence),
+        record.matched,
+        record.discarded,
+        record.skipped,
+        json_string(record.alignment.as_str()),
+        record.scale,
+        record.ate_rmse_m,
+        record.rpe_translation_rmse_m,
+        record.rpe_rotation_rmse_rad,
+        record.rpe_interval_ns
+    )
+}
+
+fn json_document(records: &[SequenceMetrics]) -> Result<String, MetricsError> {
+    let mut out = String::from("[");
+    for (index, record) in records.iter().enumerate() {
+        validate_metrics(record)?;
+        if index > 0 {
+            out.push(',');
+        }
+        out.push_str(&json_object(record));
+    }
+    out.push(']');
+    Ok(out)
+}
