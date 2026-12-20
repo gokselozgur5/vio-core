@@ -282,3 +282,26 @@ fn yaml_numbers(path: &Path, text: &str, key: &str, count: usize) -> Result<Vec<
     }
     Ok(values)
 }
+
+fn yaml_token<'a>(path: &Path, text: &'a str, key: &str) -> Result<&'a str, EurocError> {
+    yaml_after_key(text, key)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .ok_or(EurocError::InvalidCalibration {
+            path: path.to_path_buf(),
+            error: VioError::InvalidParameter,
+        })
+}
+
+fn matrix4(values: &[f64]) -> [[f64; 4]; 4] {
+    [
+        [values[0], values[1], values[2], values[3]],
+        [values[4], values[5], values[6], values[7]],
+        [values[8], values[9], values[10], values[11]],
+        [values[12], values[13], values[14], values[15]],
+    ]
+}
+
+fn load_t_bs(path: &Path, text: &str) -> Result<[[f64; 4]; 4], EurocError> {
+    Ok(matrix4(&yaml_numbers(path, text, "data", 16)?))
+}
