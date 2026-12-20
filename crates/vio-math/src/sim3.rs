@@ -200,6 +200,46 @@ impl Sim3<f64> {
     }
 }
 
+fn exp_tangent<T>(tangent: &Matrix<T, 7, 1>) -> Result<Sim3<T>, VioError>
+where
+    T: ScaleOps
+        + From<f32>
+        + From<u8>
+        + Add<Output = T>
+        + Sub<Output = T>
+        + Mul<Output = T>
+        + Div<Output = T>
+        + Neg<Output = T>,
+{
+    let [x, y, z, wx, wy, wz, sigma] = tangent.into_rows();
+    let rho = Vec3::from_rows([x, y, z]);
+    let theta = Vec3::from_rows([wx, wy, wz]);
+    Ok(Sim3 {
+        scale: sigma[0].exp_finite()?,
+        rot: So3::exp(&theta)?,
+        trans: checked_apply(&translation_map(&theta, sigma[0])?, &rho)?,
+    })
+}
+
+fn log_tangent<T>(sim: &Sim3<T>) -> Result<Matrix<T, 7, 1>, VioError>
+where
+    T: ScaleOps
+        + From<f32>
+        + From<u8>
+        + Add<Output = T>
+        + Sub<Output = T>
+        + Mul<Output = T>
+        + Div<Output = T>
+        + Neg<Output = T>,
+{
+    let sigma = sim.scale.ln_positive()?;
+    let theta = sim.rot.log();
+    let rho = checked_apply(&invert_map(&translation_map(&theta, sigma)?)?, &sim.trans)?;
+    let [x, y, z] = rho.into_rows();
+    let [a, b, c] = theta.into_rows();
+    Ok(Matrix::from_rows([x, y, z, a, b, c, [sigma]]))
+}
+
 fn invert_map<T>(map: &Matrix<T, 3, 3>) -> Result<Matrix<T, 3, 3>, VioError>
 where
     T: Scalar + Add<Output = T> + Sub<Output = T> + Mul<Output = T> + Div<Output = T>,
