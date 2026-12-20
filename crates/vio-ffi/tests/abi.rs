@@ -200,6 +200,7 @@ int main(void) {
 
 const LIFECYCLE: &str = r#"
 #include "vio.h"
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -210,7 +211,7 @@ static int fail(const char *input) {
 
 int main(void) {
     VioEstimator *handle = NULL;
-    const VioInitOptions options = {.rotation = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}};
+    VioInitOptions options = {.rotation = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}};
     unsigned char raw[sizeof(void *) + 1];
     memset(raw, 0xA5, sizeof raw);
     if (vio_estimator_create(NULL) != VIO_NULL_POINTER) return fail("create null");
@@ -236,6 +237,19 @@ int main(void) {
         return fail("initialize misaligned options");
     if (vio_estimator_reset(handle) != VIO_OK) return fail("reset empty");
     if (vio_estimator_initialize(handle, &options) != VIO_OK) return fail("initialize");
+    options.gyro_bias[0] = NAN;
+    if (vio_estimator_initialize(handle, &options) != VIO_NON_FINITE_INPUT)
+        return fail("initialize nan");
+    options.gyro_bias[0] = 0;
+    options.velocity[1] = INFINITY;
+    if (vio_estimator_initialize(handle, &options) != VIO_NON_FINITE_INPUT)
+        return fail("initialize inf");
+    options.velocity[1] = 0;
+    options.rotation[0][0] = -1;
+    if (vio_estimator_initialize(handle, &options) != VIO_INVALID_PARAMETER)
+        return fail("initialize reflection");
+    options.rotation[0][0] = 1;
+    if (vio_estimator_initialize(handle, &options) != VIO_OK) return fail("initialize after error");
     if (vio_estimator_reset(handle) != VIO_OK) return fail("reset");
     if (vio_estimator_initialize(handle, &options) != VIO_OK) return fail("reinitialize");
     if (vio_estimator_destroy(handle) != VIO_OK) return fail("destroy");
