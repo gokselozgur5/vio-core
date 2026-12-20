@@ -41,3 +41,12 @@ fn reused_caller_buffer_matches_owned_frames() {
     assert_eq!(reused_a, FRAME_A);
     assert_eq!(reused_b, FRAME_B);
 }
+
+#[test]
+fn published_outputs_survive_caller_overwrite() {
+    let mut caller = FRAME_A;
+    let published = read_pixels(&caller);
+    caller.fill(0);
+    assert_eq!(published, FRAME_A);
+    assert_eq!(read_pixels(&caller), [0; 4]);
+}
