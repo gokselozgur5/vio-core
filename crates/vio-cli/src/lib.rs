@@ -9,6 +9,7 @@ mod output;
 
 mod replay;
 mod rpe;
+mod stream;
 
 pub use align::{align_rigid, AlignError};
 pub use ate::{absolute_trajectory_error, AteError, AteReport};
@@ -21,3 +22,4 @@ pub use metrics::{
 pub use output::write_poses;
 pub use replay::{replay, TimedPose};
 pub use rpe::{relative_pose_error, RpeError, RpeReport};
+pub use stream::{StreamError, StreamReplay};
