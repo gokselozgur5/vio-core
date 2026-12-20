@@ -19,14 +19,33 @@ fn replay_once() -> Vec<TimedPose> {
     replay(&imu, &frames).unwrap()
 }
 
+fn pose_words(sample: &TimedPose) -> Vec<u64> {
+    let trans = sample.pose.trans.into_rows().into_iter().flatten();
+    let rot = sample.pose.rot.matrix().into_rows().into_iter().flatten();
+    core::iter::once(sample.timestamp_ns as u64)
+        .chain(trans.chain(rot).map(f64::to_bits))
+        .collect()
+}
+
+fn checksum(poses: &[TimedPose]) -> u64 {
+    poses
+        .iter()
+        .flat_map(pose_words)
+        .fold(0xcbf29ce484222325, |hash, word| {
+            (hash ^ word).wrapping_mul(0x100000001b3)
+        })
+}
+
 #[test]
-fn repeated_replay_keeps_sample_timestamps() {
+fn repeated_replay_matches_canonical_pose_checksums() {
     let (first, second) = (replay_once(), replay_once());
     assert_eq!(first.len(), second.len());
     for (index, (left, right)) in first.iter().zip(&second).enumerate() {
         assert_eq!(
-            left.timestamp_ns, right.timestamp_ns,
+            pose_words(left),
+            pose_words(right),
             "first failing input: {index}"
         );
     }
+    assert_eq!(checksum(&first), checksum(&second));
 }
