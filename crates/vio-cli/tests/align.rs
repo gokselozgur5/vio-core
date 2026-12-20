@@ -36,15 +36,22 @@ fn recovers_planted_rotation_and_translation_at_unit_scale() {
         })
         .collect();
     let fit = align_rigid(&source, &reference).unwrap();
-    for i in 0..3 {
-        for j in 0..3 {
-            let actual = fit.rot.matrix().into_rows()[i][j];
-            let expected = planted.rot.matrix().into_rows()[i][j];
-            assert!((actual - expected).abs() < 1e-9);
-        }
-        let actual = fit.trans.into_rows()[i][0];
-        let expected = planted.trans.into_rows()[i][0];
-        assert!((actual - expected).abs() < 1e-9);
+    let recovered = fit.rot.matrix().into_rows();
+    let expected = planted.rot.matrix().into_rows();
+    for (actual, wanted) in recovered
+        .into_iter()
+        .flatten()
+        .zip(expected.into_iter().flatten())
+    {
+        assert!((actual - wanted).abs() < 1e-9);
+    }
+    for ([actual], [wanted]) in fit
+        .trans
+        .into_rows()
+        .into_iter()
+        .zip(planted.trans.into_rows())
+    {
+        assert!((actual - wanted).abs() < 1e-9);
     }
 }
 
