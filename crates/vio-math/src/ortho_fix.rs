@@ -1,5 +1,5 @@
 use crate::{Matrix, Scalar, So3, VioError};
-use core::ops::{Add, Div, Mul, Sub};
+use core::ops::{Add, Div, Mul, Neg, Sub};
 
 fn finite<T: Scalar>(value: T) -> Result<T, VioError> {
     value
@@ -55,9 +55,32 @@ where
     ])
 }
 
+fn gram_error<T>(r: [[T; 3]; 3]) -> Result<T, VioError>
+where
+    T: Scalar + Add<Output = T> + Sub<Output = T> + Mul<Output = T>,
+{
+    let mut sum = T::ZERO;
+    for i in 0..3 {
+        for j in 0..3 {
+            let dot = finite(r[0][i] * r[0][j] + r[1][i] * r[1][j] + r[2][i] * r[2][j])?;
+            let expected = if i == j { T::ONE } else { T::ZERO };
+            let delta = finite(dot - expected)?;
+            sum = finite(sum + delta * delta)?;
+        }
+    }
+    finite(sum.sqrt())
+}
+
 impl<T> So3<T>
 where
-    T: Scalar + Add<Output = T> + Sub<Output = T> + Mul<Output = T> + Div<Output = T>,
+    T: Scalar
+        + From<f32>
+        + From<u8>
+        + Add<Output = T>
+        + Sub<Output = T>
+        + Mul<Output = T>
+        + Div<Output = T>
+        + Neg<Output = T>,
 {
     /// Restores a proper rotation from a drifted 3-by-3 matrix.
     pub fn normalize(matrix: Matrix<T, 3, 3>) -> Result<Self, VioError> {
@@ -66,6 +89,9 @@ where
             return Err(VioError::NonFiniteInput);
         }
         let _ = invert(rows)?;
+        if gram_error(rows)? < T::from(1e-12) && finite(determinant(rows))? > T::ZERO {
+            return So3::from_matrix(matrix).map_err(|_| VioError::ConvergenceFailure);
+        }
         Err(VioError::ConvergenceFailure)
     }
 }
