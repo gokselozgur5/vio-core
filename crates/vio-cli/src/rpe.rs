@@ -63,6 +63,35 @@ fn match_tracks<'a>(
     (est_matched, ref_matched)
 }
 
+fn pose_at<'a>(track: &[&'a TimedPose], timestamp_ns: i64) -> Option<&'a TimedPose> {
+    track
+        .binary_search_by_key(&timestamp_ns, |pose| pose.timestamp_ns)
+        .ok()
+        .map(|index| track[index])
+}
+
+fn collect_pairs<'a>(
+    estimated: &[&'a TimedPose],
+    reference: &[&'a TimedPose],
+    interval_ns: i64,
+) -> (Vec<(&'a TimedPose, &'a TimedPose, &'a TimedPose, &'a TimedPose)>, usize) {
+    let mut pairs = Vec::new();
+    let mut skipped = 0;
+    for (est_from, ref_from) in estimated.iter().zip(reference) {
+        let Some(end_ns) = est_from.timestamp_ns.checked_add(interval_ns) else {
+            skipped += 1;
+            continue;
+        };
+        match (pose_at(estimated, end_ns), pose_at(reference, end_ns)) {
+            (Some(est_to), Some(ref_to)) => {
+                pairs.push((*est_from, est_to, *ref_from, ref_to));
+            }
+            _ => skipped += 1,
+        }
+    }
+    (pairs, skipped)
+}
+
 /// Computes relative pose error at a fixed timestamp interval in nanoseconds.
 pub fn relative_pose_error(
     estimated: &[TimedPose],
@@ -74,9 +103,11 @@ pub fn relative_pose_error(
     }
     validate_track(estimated)?;
     validate_track(reference)?;
-    let (est_matched, _) = match_tracks(estimated, reference);
-    if est_matched.is_empty() {
+    let (est_matched, ref_matched) = match_tracks(estimated, reference);
+    let (pairs, skipped) = collect_pairs(&est_matched, &ref_matched, interval_ns);
+    if pairs.is_empty() {
         return Err(RpeError::EmptyPairs);
     }
+    let _ = (pairs, skipped);
     Err(RpeError::EmptyPairs)
 }
