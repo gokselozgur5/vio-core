@@ -178,25 +178,13 @@ impl Sim3<f64> {
     /// Exponentiates a tangent ordered as translation, rotation, then log scale.
     /// Returns `NonFiniteInput` for non-finite coordinates or overflow.
     pub fn exp(tangent: &Matrix<f64, 7, 1>) -> Result<Self, VioError> {
-        let [x, y, z, wx, wy, wz, sigma] = tangent.into_rows();
-        let rho = Vec3::from_rows([x, y, z]);
-        let theta = Vec3::from_rows([wx, wy, wz]);
-        Ok(Self {
-            scale: sigma[0].exp_finite()?,
-            rot: So3::exp(&theta)?,
-            trans: checked_apply(&translation_map(&theta, sigma[0])?, &rho)?,
-        })
+        exp_tangent(tangent)
     }
 
     /// Returns the tangent with the principal rotation vector from [`So3::log`].
     /// Returns `InvalidParameter` for a nonpositive scale and `NonFiniteInput` for overflow.
     pub fn log(&self) -> Result<Matrix<f64, 7, 1>, VioError> {
-        let sigma = self.scale.ln_positive()?;
-        let theta = self.rot.log();
-        let rho = checked_apply(&invert_map(&translation_map(&theta, sigma)?)?, &self.trans)?;
-        let [x, y, z] = rho.into_rows();
-        let [a, b, c] = theta.into_rows();
-        Ok(Matrix::from_rows([x, y, z, a, b, c, [sigma]]))
+        log_tangent(self)
     }
 }
 
