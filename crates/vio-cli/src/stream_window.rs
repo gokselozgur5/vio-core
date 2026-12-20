@@ -14,6 +14,7 @@ pub(super) struct StreamState {
     at_end: Option<MotionIntegrator<f64>>,
     last_imu_ns: Option<i64>,
     last_frame_ns: Option<i64>,
+    image_size: Option<(usize, usize)>,
     saw_frame: bool,
     pending: Vec<FrameRecord>,
     poses: Vec<TimedPose>,
@@ -32,6 +33,7 @@ impl StreamState {
             at_end: None,
             last_imu_ns: None,
             last_frame_ns: None,
+            image_size: None,
             saw_frame: false,
             pending: Vec::new(),
             poses: Vec::new(),
@@ -100,18 +102,25 @@ impl StreamState {
         Ok(())
     }
 
-    pub(super) fn push_frame(&mut self, timestamp_ns: i64) -> Result<(), StreamError> {
+    pub(super) fn push_frame(&mut self, record: FrameRecord) -> Result<(), StreamError> {
+        let frame = record.as_frame().expect("frame layout checked at parse");
         if self
             .last_frame_ns
-            .is_some_and(|previous| timestamp_ns < previous)
+            .is_some_and(|previous| frame.timestamp_ns < previous)
         {
             return Err(ReplayError::FrameOrder.into());
         }
-        self.last_frame_ns = Some(timestamp_ns);
+        match self.image_size {
+            Some(size) if frame.image.size() != size => {
+                return Err(ReplayError::InconsistentImageSize.into());
+            }
+            None => self.image_size = Some(frame.image.size()),
+            Some(_) => {}
+        }
+        self.last_frame_ns = Some(frame.timestamp_ns);
         self.saw_frame = true;
-        self.emit_ready()?;
-        self.release();
-        Ok(())
+        self.pending.push(record);
+        self.emit_ready()
     }
 
     fn emit_ready(&mut self) -> Result<(), StreamError> {

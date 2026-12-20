@@ -91,9 +91,7 @@ struct StreamState {
     resident: usize,
     peak_resident: usize,
     last_imu_ns: Option<i64>,
-    last_frame_ns: Option<i64>,
     imu: Vec<MotionSample<f64>>,
-    frames: Vec<FrameRecord>,
 }
 
 impl StreamState {
@@ -126,9 +124,7 @@ pub fn replay_stream(
         resident: 0,
         peak_resident: 0,
         last_imu_ns: None,
-        last_frame_ns: None,
         imu: Vec::new(),
-        frames: Vec::new(),
     };
     for (offset, line) in input.lines().enumerate() {
         match parse_line(&line?, offset + 1)? {
@@ -149,26 +145,11 @@ pub fn replay_stream(
             Some(Record::Frame(record)) => {
                 state.retain()?;
                 window.retain()?;
-                let frame = record.as_frame().expect("frame layout checked at parse");
-                window.push_frame(frame.timestamp_ns)?;
-                if state
-                    .last_frame_ns
-                    .is_some_and(|previous| frame.timestamp_ns < previous)
-                {
-                    return Err(ReplayError::FrameOrder.into());
-                }
-                state.last_frame_ns = Some(frame.timestamp_ns);
-                state.frames.push(record);
+                window.push_frame(record)?;
                 state.release();
             }
             None => {}
         }
     }
-    let frames = state
-        .frames
-        .iter()
-        .map(|record| record.as_frame().expect("frame layout checked at parse"))
-        .collect::<Vec<_>>();
-    let _ = crate::replay(&state.imu, &frames)?;
     window.finish()
 }
