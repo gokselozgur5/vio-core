@@ -86,8 +86,14 @@ fn small_log_scale_round_trip_recovers_translation() {
 
 #[test]
 fn small_angle_small_scale_round_trip_recovers_tangent() {
-    for angle in [1e-8, 1e-6, 1e-5] {
-        let tangent = [0.4, -0.3, 0.2, angle, 0.0, 0.0, 1e-16];
+    for (angle, sigma) in [
+        (1e-8, 1e-16),
+        (1e-6, 1e-16),
+        (1e-5, 1e-16),
+        (9.99e-4, 1e-4),
+        (1e-3, 1e-4),
+    ] {
+        let tangent = [0.4, -0.3, 0.2, angle, 0.0, 0.0, sigma];
         let sim = Sim3::<f64>::exp(&Matrix::from_rows(tangent.map(|x| [x]))).unwrap();
         close(sim.log().unwrap(), tangent);
     }
