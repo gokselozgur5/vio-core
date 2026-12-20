@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use vio_imu::MotionSample;
 use vio_math::VioError;
 
@@ -101,4 +101,45 @@ pub struct EurocSequence {
     pub cam0: CameraCalibration,
     pub cam1: CameraCalibration,
     pub imu_t_bs: [[f64; 4]; 4],
+}
+
+fn io_error(path: &Path, source: std::io::Error) -> EurocError {
+    if source.kind() == std::io::ErrorKind::NotFound {
+        EurocError::MissingFile {
+            path: path.to_path_buf(),
+        }
+    } else {
+        EurocError::Io {
+            path: path.to_path_buf(),
+            source,
+        }
+    }
+}
+
+fn csv_rows(path: &Path) -> Result<Vec<(usize, String)>, EurocError> {
+    let text = std::fs::read_to_string(path).map_err(|source| io_error(path, source))?;
+    Ok(text
+        .lines()
+        .enumerate()
+        .filter_map(|(index, line)| {
+            let line = line.trim();
+            (!line.is_empty() && !line.starts_with('#')).then(|| (index + 1, line.to_string()))
+        })
+        .collect())
+}
+
+fn parse_f64(path: &Path, line: usize, field: &str) -> Result<f64, EurocError> {
+    let value: f64 = field.parse().map_err(|_| EurocError::InvalidRecord {
+        path: path.to_path_buf(),
+        line,
+    })?;
+    if value.is_finite() {
+        Ok(value)
+    } else {
+        Err(EurocError::InvalidNumber {
+            path: path.to_path_buf(),
+            line,
+            error: VioError::NonFiniteInput,
+        })
+    }
 }
