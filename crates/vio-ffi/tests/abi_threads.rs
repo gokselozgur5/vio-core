@@ -227,3 +227,27 @@ fn serial_recordings_match_independent_expected() {
         panic!("right {item}");
     }
 }
+
+#[test]
+fn concurrent_recordings_match_serial_execution() {
+    let serial_left = process(&LEFT);
+    let serial_right = process(&RIGHT);
+    let barrier = std::sync::Arc::new(std::sync::Barrier::new(2));
+    let left_barrier = std::sync::Arc::clone(&barrier);
+    let left = std::thread::spawn(move || {
+        left_barrier.wait();
+        process(&LEFT)
+    });
+    let right = std::thread::spawn(move || {
+        barrier.wait();
+        process(&RIGHT)
+    });
+    let concurrent_left = left.join().expect("left worker");
+    let concurrent_right = right.join().expect("right worker");
+    if let Some(item) = first_mismatch(&concurrent_left, &serial_left) {
+        panic!("left {item}");
+    }
+    if let Some(item) = first_mismatch(&concurrent_right, &serial_right) {
+        panic!("right {item}");
+    }
+}
