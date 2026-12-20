@@ -221,3 +221,21 @@ fn read_image(dir: &Path, filename: &str) -> Result<Vec<u8>, EurocError> {
     let path = dir.join(filename);
     std::fs::read(&path).map_err(|source| io_error(&path, source))
 }
+
+fn yaml_text(path: &Path) -> Result<String, EurocError> {
+    std::fs::read_to_string(path).map_err(|source| io_error(path, source))
+}
+
+fn yaml_after_key<'a>(text: &'a str, key: &str) -> Option<&'a str> {
+    let mut search = text;
+    while let Some(index) = search.find(key) {
+        let before = search[..index].chars().last();
+        let after = &search[index + key.len()..];
+        let keyed = after.trim_start().strip_prefix(':');
+        if keyed.is_some() && !before.is_some_and(|ch| ch.is_ascii_alphanumeric() || ch == '_') {
+            return keyed;
+        }
+        search = &search[index + key.len()..];
+    }
+    None
+}
