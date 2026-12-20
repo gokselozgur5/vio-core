@@ -57,20 +57,46 @@ fn finite<T: Scalar>(value: T) -> Result<T, VioError> {
 
 fn scale_gain<T>(sigma: T) -> Result<T, VioError>
 where
-    T: ScaleOps + From<u8> + From<f32> + Add<Output = T> + Mul<Output = T> + Div<Output = T>,
+    T: ScaleOps
+        + From<u8>
+        + From<f32>
+        + Add<Output = T>
+        + Sub<Output = T>
+        + Mul<Output = T>
+        + Div<Output = T>,
+{
+    moment(sigma, 0)
+}
+
+fn moment<T>(sigma: T, order: u8) -> Result<T, VioError>
+where
+    T: ScaleOps
+        + From<u8>
+        + From<f32>
+        + Add<Output = T>
+        + Sub<Output = T>
+        + Mul<Output = T>
+        + Div<Output = T>,
 {
     if sigma.abs() < T::from(1.0e-4_f32) {
-        let mut term = T::ONE;
-        let mut gain = T::ONE;
+        let mut power = T::ONE;
+        let mut value = T::ONE / T::from(order + 1);
         let mut k = 1_u8;
         while k < 8 {
-            term = term * sigma / T::from(k + 1);
-            gain = gain + term;
+            power = power * sigma / T::from(k);
+            value = value + power / T::from(order + k + 1);
             k += 1;
         }
-        return finite(gain);
+        return finite(value);
     }
-    finite(sigma.expm1_finite()? / sigma)
+    let mut value = finite(sigma.expm1_finite()? / sigma)?;
+    let raised = sigma.exp_finite()?;
+    let mut n = 1_u8;
+    while n <= order {
+        value = finite((raised - T::from(n) * value) / sigma)?;
+        n += 1;
+    }
+    Ok(value)
 }
 
 fn translation_map<T>(theta: &Vec3<T>, sigma: T) -> Result<Matrix<T, 3, 3>, VioError>
