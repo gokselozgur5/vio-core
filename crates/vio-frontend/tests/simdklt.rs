@@ -171,3 +171,45 @@ fn scalar_from_samples(reference: &[PatchSample], current: &[PatchSample]) -> Pa
     }
     acc
 }
+
+#[test]
+fn unaligned_rows_and_vector_tails_match_scalar_reference_patches() {
+    let stride = SIDE + 3;
+    let mut packed = [0u8; (SIDE + 3) * SIDE];
+    for y in 0..SIDE {
+        for x in 0..SIDE {
+            packed[y * stride + x] = texture(x as f64, y as f64).round() as u8;
+        }
+    }
+    let image = GrayImage::new(&packed, (SIDE, SIDE), stride).unwrap();
+    let feature = (32.25, 33.5);
+    let estimate = (33.6, 32.85);
+    let (residuals, dx, dy, scalar) = scalar_klt_arrays(image, image, feature, estimate);
+    let mut reference = [blank_sample(); AREA];
+    let mut current = [blank_sample(); AREA];
+    sample_patch(
+        image,
+        (feature.0 - RADIUS, feature.1 - RADIUS),
+        (WINDOW, WINDOW),
+        &mut reference,
+    )
+    .unwrap();
+    sample_patch(
+        image,
+        (estimate.0 - RADIUS, estimate.1 - RADIUS),
+        (WINDOW, WINDOW),
+        &mut current,
+    )
+    .unwrap();
+    assert_eq!(AREA % 4, 1);
+    assert_vector_matches_klt_arrays(&reference, &current, &residuals, &dx, &dy, scalar);
+    let tail = scalar_from_samples(&reference[..5], &current[..5]);
+    assert!(reference[..5]
+        .iter()
+        .zip(&current[..5])
+        .any(|(a, b)| a.intensity != b.intensity));
+    assert!(current[..5]
+        .iter()
+        .any(|sample| sample.dx != 0.0 || sample.dy != 0.0));
+    assert_normals_match(accumulate(&reference[..5], &current[..5]).unwrap(), tail);
+}
