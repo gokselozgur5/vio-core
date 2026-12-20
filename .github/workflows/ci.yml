@@ -19,6 +19,8 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
+      - name: Audit public C symbols across build profiles
+        run: cargo test --locked -p vio-ffi --test symbol_audit
       - run: cargo check --locked -p vio-math --no-default-features --target thumbv7em-none-eabihf
       - name: Check normal dependencies
         run: |
