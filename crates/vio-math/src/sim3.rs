@@ -4,6 +4,7 @@ use core::ops::{Add, Div, Mul, Neg, Sub};
 
 trait ScaleOps: Scalar {
     fn exp_finite(self) -> Result<Self, VioError>;
+    fn expm1_finite(self) -> Result<Self, VioError>;
     fn ln_positive(self) -> Result<Self, VioError>;
 }
 
@@ -15,6 +16,17 @@ macro_rules! impl_scale_ops {
                     return Err(VioError::NonFiniteInput);
                 }
                 let value = crate::elementary::exp(f64::from(self)) as Self;
+                value
+                    .is_finite()
+                    .then_some(value)
+                    .ok_or(VioError::NonFiniteInput)
+            }
+
+            fn expm1_finite(self) -> Result<Self, VioError> {
+                if !self.is_finite() {
+                    return Err(VioError::NonFiniteInput);
+                }
+                let value = crate::elementary::expm1(f64::from(self)) as Self;
                 value
                     .is_finite()
                     .then_some(value)
@@ -61,7 +73,7 @@ where
         return So3::left_jacobian(theta);
     }
     let scale = sigma.exp_finite()?;
-    let gain = finite((scale - T::ONE) / sigma)?;
+    let gain = finite(sigma.expm1_finite()? / sigma)?;
     let (angle, _) = So3::angle_axis(theta)?;
     if angle == T::ZERO {
         let rows =
