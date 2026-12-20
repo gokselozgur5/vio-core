@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 use vio_frontend::klt::track;
-use vio_frontend::pyramid::{build_pyramid, pyramid_len, GrayImage};
+use vio_frontend::pyramid::{build_pyramid, pyramid_len, GrayImage, PyramidError};
 
 // Target: aarch64-apple-darwin. Compiler recorded at measurement time.
 // Workload: 752x480 grayscale, three pyramid levels, one KLT track.
@@ -89,6 +89,7 @@ fn counting_allocator_observes_setup_heap_growth() {
 
 #[test]
 fn maximum_frame_pyramid_fits_in_preallocated_storage() {
+    let _guard = LOCK.lock().unwrap();
     let bytes = pyramid_len(MAX_SIZE, LEVELS).unwrap();
     let pixels = vec![7u8; MAX_WIDTH * MAX_HEIGHT];
     let mut storage = vec![0u8; bytes];
@@ -99,6 +100,7 @@ fn maximum_frame_pyramid_fits_in_preallocated_storage() {
 
 #[test]
 fn reused_storage_rebuilds_reference_and_target_pyramids() {
+    let _guard = LOCK.lock().unwrap();
     let bytes = pyramid_len(MAX_SIZE, LEVELS).unwrap();
     let mut reference = vec![0u8; MAX_WIDTH * MAX_HEIGHT];
     let mut target = vec![0u8; MAX_WIDTH * MAX_HEIGHT];
@@ -147,4 +149,33 @@ fn steady_state_pyramid_and_optical_flow_allocate_nothing_after_warmup() {
         );
     }
     assert_eq!(ALLOCATIONS.load(Ordering::SeqCst), before);
+}
+
+#[test]
+fn larger_than_maximum_frame_is_rejected_without_workspace_growth() {
+    let _guard = LOCK.lock().unwrap();
+    let bytes = pyramid_len(MAX_SIZE, LEVELS).unwrap();
+    let mut storage = vec![239u8; bytes];
+    let max_pixels = vec![7u8; MAX_WIDTH * MAX_HEIGHT];
+    let max_image = GrayImage::new(&max_pixels, MAX_SIZE, MAX_WIDTH).unwrap();
+    {
+        let mut built = build_pyramid(max_image, LEVELS, &mut storage).unwrap();
+        assert_eq!(built.next().unwrap().size(), MAX_SIZE);
+    }
+
+    for size in [(MAX_WIDTH + 1, MAX_HEIGHT), (MAX_WIDTH, MAX_HEIGHT + 1)] {
+        let pixels = vec![7u8; size.0 * size.1];
+        let image = GrayImage::new(&pixels, size, size.0).unwrap();
+        let capacity = storage.capacity();
+        let before_bytes = storage.clone();
+        let before = ALLOCATIONS.load(Ordering::SeqCst);
+        assert_eq!(
+            build_pyramid(image, LEVELS, &mut storage).err(),
+            Some(PyramidError::OutputTooShort)
+        );
+        assert_eq!(ALLOCATIONS.load(Ordering::SeqCst), before);
+        assert_eq!(storage.capacity(), capacity);
+        assert_eq!(storage.len(), bytes);
+        assert_eq!(storage, before_bytes);
+    }
 }
