@@ -104,3 +104,35 @@ where
     }
     Ok(())
 }
+
+/// Row-major view of a filled remapping table.
+#[derive(Debug, Clone, Copy)]
+pub struct UndistortMap<'a, T: Scalar> {
+    width: usize,
+    height: usize,
+    samples: &'a [RemapSample<T>],
+}
+
+impl<'a, T: Scalar> UndistortMap<'a, T> {
+    /// Binds a filled table after checking its bounded layout.
+    pub fn new(
+        width: usize,
+        height: usize,
+        samples: &'a [RemapSample<T>],
+    ) -> Result<Self, VioError> {
+        table_len(width, height, samples.len())?;
+        Ok(Self {
+            width,
+            height,
+            samples,
+        })
+    }
+
+    /// Returns the stored source sample for one destination pixel.
+    pub fn sample_at(&self, column: usize, row: usize) -> Result<RemapSample<T>, VioError> {
+        if column >= self.width || row >= self.height {
+            return Err(VioError::InvalidParameter);
+        }
+        Ok(self.samples[row * self.width + column])
+    }
+}
