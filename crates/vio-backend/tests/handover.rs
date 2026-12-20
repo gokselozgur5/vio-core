@@ -240,3 +240,26 @@ fn short_history_with_nan_does_not_select_dynamic() {
     samples[1].acceleration = vec3([f64::NAN, 0.0, 9.75]);
     assert_nonfinite_blocks_dynamic(&samples);
 }
+
+#[test]
+fn gapped_history_with_nan_does_not_select_dynamic() {
+    let mut samples = still::<3>();
+    samples[2].timestamp_ns = 30_000_000;
+    samples[2].acceleration = vec3([f64::NAN, 0.0, 9.75]);
+    assert_nonfinite_blocks_dynamic(&samples);
+}
+
+#[test]
+fn spinning_history_with_nan_or_inf_does_not_select_dynamic() {
+    let mut nan_accel = spinning::<3>();
+    nan_accel[1].acceleration = vec3([f64::NAN, 0.0, 9.75]);
+    assert_nonfinite_blocks_dynamic(&nan_accel);
+
+    let mut nan_gyro = spinning::<3>();
+    nan_gyro[2].angular_velocity = vec3([0.0, 0.0, f64::NAN]);
+    assert_nonfinite_blocks_dynamic(&nan_gyro);
+
+    let mut inf_accel = spinning::<3>();
+    inf_accel[2].acceleration = vec3([f64::INFINITY, 0.0, 9.75]);
+    assert_nonfinite_blocks_dynamic(&inf_accel);
+}
