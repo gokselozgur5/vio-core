@@ -187,3 +187,37 @@ fn load_imu(path: &Path) -> Result<Vec<MotionSample<f64>>, EurocError> {
     }
     Ok(samples)
 }
+
+fn load_camera_csv(path: &Path) -> Result<Vec<(usize, i64, String)>, EurocError> {
+    let mut rows = Vec::new();
+    for (line, row) in csv_rows(path)? {
+        let (stamp, filename) = row.split_once(',').ok_or(EurocError::InvalidRecord {
+            path: path.to_path_buf(),
+            line,
+        })?;
+        let timestamp_ns = parse_i64(path, line, stamp.trim())?;
+        let filename = filename.trim();
+        if filename.is_empty() || filename.contains('/') || filename.contains('\\') {
+            return Err(EurocError::InvalidRecord {
+                path: path.to_path_buf(),
+                line,
+            });
+        }
+        if rows
+            .last()
+            .is_some_and(|prev: &(usize, i64, String)| timestamp_ns <= prev.1)
+        {
+            return Err(EurocError::InvalidRecord {
+                path: path.to_path_buf(),
+                line,
+            });
+        }
+        rows.push((line, timestamp_ns, filename.to_string()));
+    }
+    Ok(rows)
+}
+
+fn read_image(dir: &Path, filename: &str) -> Result<Vec<u8>, EurocError> {
+    let path = dir.join(filename);
+    std::fs::read(&path).map_err(|source| io_error(&path, source))
+}
