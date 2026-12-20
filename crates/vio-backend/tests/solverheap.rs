@@ -2,7 +2,7 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
-use vio_backend::{InertialFactor, NavigationState};
+use vio_backend::{InertialFactor, NavigationState, NormalEquations, RobustLoss};
 use vio_imu::{ImuNoise, MotionSample};
 use vio_math::{Matrix, Se3, Vec3};
 
@@ -75,4 +75,40 @@ fn inertial_integration_produces_a_finite_residual() {
         .residual(&state(), &state(), SPAN, Vec3::zeros())
         .unwrap();
     assert!(residual.iter().all(|value| value.is_finite()));
+}
+
+const LOSS: RobustLoss = RobustLoss::Huber { scale: 100.0 };
+
+fn inertial_equations(
+    factor: &InertialFactor,
+    host: &NavigationState,
+    target: &NavigationState,
+) -> NormalEquations<15> {
+    let residual = |end: &NavigationState| factor.residual(host, end, SPAN, Vec3::zeros()).unwrap();
+    let mut jacobian = [[0.0; 15]; 15];
+    let step = 1e-5;
+    for column in 0..15 {
+        let [plus, minus] = [step, -step].map(|shift| {
+            let mut changed = *target;
+            let mut delta = [0.0; 15];
+            delta[column] = shift;
+            changed.apply_increment(&delta).unwrap();
+            residual(&changed)
+        });
+        for (row, (a, b)) in jacobian.iter_mut().zip(plus.into_iter().zip(minus)) {
+            row[column] = (a - b) / (2.0 * step);
+        }
+    }
+    let mut equations = NormalEquations::default();
+    equations
+        .add_block(LOSS, &residual(target), &jacobian)
+        .unwrap();
+    equations
+}
+
+#[test]
+fn inertial_equations_are_finite_at_the_identity_state() {
+    let equations = inertial_equations(&integrate(), &state(), &state());
+    assert!(equations.cost.is_finite());
+    assert!(equations.gradient.iter().all(|value| value.is_finite()));
 }
