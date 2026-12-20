@@ -94,7 +94,7 @@ pub struct StereoView {
 }
 
 /// Image, calibration and inertial records loaded from an EuRoC directory.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct EurocSequence {
     pub imu: Vec<MotionSample<f64>>,
     pub views: Vec<StereoView>,
