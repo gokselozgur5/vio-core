@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-use vio_cli::{relative_pose_error, TimedPose};
+use vio_cli::{relative_pose_error, RpeError, TimedPose};
 use vio_math::{Se3, So3, Vec3};
 
 fn pose(timestamp_ns: i64, xyz: [f64; 3], rotvec: [f64; 3]) -> TimedPose {
@@ -44,4 +44,21 @@ fn matches_known_pair_errors_and_stays_invariant_to_a_rigid_transform() {
     let transformed = relative_pose_error(&moved, &reference, 1).unwrap();
     assert!((transformed.translation_residuals[0] - 0.5).abs() < 1e-9);
     assert!((transformed.rotation_residuals[0] - 0.2).abs() < 1e-9);
+}
+
+#[test]
+fn rejects_a_zero_interval_and_skips_missing_measurements() {
+    let track = [
+        pose(0, [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]),
+        pose(1, [1.0, 0.0, 0.0], [0.0, 0.0, 0.0]),
+        pose(3, [3.0, 0.0, 0.0], [0.0, 0.0, 0.0]),
+    ];
+    assert_eq!(
+        relative_pose_error(&track, &track, 0),
+        Err(RpeError::ZeroInterval)
+    );
+    let report = relative_pose_error(&track, &track, 1).unwrap();
+    assert_eq!(report.translation_residuals, vec![0.0]);
+    assert_eq!(report.rotation_residuals, vec![0.0]);
+    assert_eq!(report.skipped, 2);
 }
