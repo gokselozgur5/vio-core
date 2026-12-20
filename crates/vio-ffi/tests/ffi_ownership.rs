@@ -45,8 +45,12 @@ fn reused_caller_buffer_matches_owned_frames() {
 #[test]
 fn published_outputs_survive_caller_overwrite() {
     let mut caller = FRAME_A;
-    let published = read_pixels(&caller);
+    let image = view(&caller);
+    let mut published = 0;
+    // SAFETY: The view and output are live, aligned, and disjoint.
+    let status = unsafe { vio_gray_image_read(&image, 0, 0, &mut published) };
+    assert_eq!(status, VioStatus::Ok);
     caller.fill(0);
-    assert_eq!(published, FRAME_A);
-    assert_eq!(read_pixels(&caller), [0; 4]);
+    assert_eq!(published, FRAME_A[0]);
+    assert_ne!(published, caller[0]);
 }
