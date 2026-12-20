@@ -1,7 +1,19 @@
 use vio_ffi::{
-    vio_estimator_create, vio_estimator_destroy, vio_estimator_initialize, VioEstimator,
-    VioImuSample, VioInitOptions, VioStatus,
+    vio_estimator_create, vio_estimator_destroy, vio_estimator_initialize, vio_estimator_reset,
+    vio_imu_read, VioEstimator, VioImuSample, VioImuView, VioInitOptions, VioStatus,
 };
+
+const ZERO_SAMPLE: VioImuSample = VioImuSample {
+    timestamp_seconds: 0.,
+    gyro_rad_per_sec: [0.; 3],
+    accel_m_per_sec2: [0.; 3],
+};
+
+#[derive(Debug, PartialEq)]
+struct Trace {
+    statuses: [VioStatus; 6],
+    samples: [VioImuSample; 2],
+}
 
 #[derive(Clone, Copy)]
 struct Recording {
@@ -66,6 +78,30 @@ fn options(position: [f64; 3]) -> VioInitOptions {
     }
 }
 
+fn process(recording: &Recording) -> Trace {
+    let mut handle = std::ptr::null_mut();
+    let mut samples = [ZERO_SAMPLE; 2];
+    let imu = VioImuView {
+        data: recording.samples.as_ptr(),
+        len_bytes: std::mem::size_of_val(&recording.samples),
+        count: 2,
+        sample_stride_bytes: std::mem::size_of::<VioImuSample>(),
+    };
+    // SAFETY: Handle slot, IMU view, and sample outputs are live and exclusive.
+    let statuses = unsafe {
+        let created = vio_estimator_create(&mut handle);
+        [
+            created,
+            vio_estimator_initialize(handle, &recording.options),
+            vio_imu_read(&imu, 0, &mut samples[0]),
+            vio_imu_read(&imu, 1, &mut samples[1]),
+            vio_estimator_reset(handle),
+            vio_estimator_destroy(handle),
+        ]
+    };
+    Trace { statuses, samples }
+}
+
 fn create_handle() -> *mut VioEstimator {
     let mut handle = std::ptr::null_mut();
     // SAFETY: The output is a live exclusive pointer slot.
@@ -86,6 +122,9 @@ fn serial_handles_initialize_independently() {
     assert_eq!(RIGHT.options.position, right.position);
     assert_eq!(RIGHT.samples[1].timestamp_seconds, 4.5);
     assert_eq!(RIGHT.pixels, [50, 60, 70, 80]);
+    let left_trace = process(&LEFT);
+    assert_eq!(left_trace.statuses, [VioStatus::Ok; 6]);
+    assert_eq!(left_trace.samples, LEFT.samples);
     // SAFETY: Each handle is live and exclusively owned until its destroy call.
     unsafe {
         assert_eq!(vio_estimator_initialize(first, &left), VioStatus::Ok);
