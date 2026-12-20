@@ -4,7 +4,7 @@ use vio_math::{Scalar, VioError};
 
 use crate::CameraModel;
 
-trait PixelCoord: Scalar + Add<Output = Self> + Sub<Output = Self> + Mul<Output = Self> {
+pub(crate) trait PixelCoord: Scalar + Add<Output = Self> + Sub<Output = Self> + Mul<Output = Self> {
     fn from_index(index: usize) -> Self;
     fn floor_index(self) -> Option<usize>;
 }
@@ -62,7 +62,7 @@ fn inside_image<T: PixelCoord>([x, y]: [T; 2], width: usize, height: usize) -> b
 }
 
 /// Maps one destination pixel through unprojection and source projection.
-pub fn remap_pixel<T, S, D>(
+pub(crate) fn remap_pixel<T, S, D>(
     source: &S,
     dest: &D,
     column: usize,
