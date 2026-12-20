@@ -106,6 +106,10 @@ impl StreamState {
             Ok(())
         }
     }
+
+    fn release(&mut self) {
+        self.resident = self.resident.saturating_sub(1);
+    }
 }
 
 /// Replays timestamped records while retaining at most `max_resident` samples.
@@ -140,6 +144,7 @@ pub fn replay_stream(
                 }
                 state.last_imu_ns = Some(sample.timestamp_ns);
                 state.imu.push(sample);
+                state.release();
             }
             Some(Record::Frame(record)) => {
                 state.retain()?;
@@ -154,6 +159,7 @@ pub fn replay_stream(
                 }
                 state.last_frame_ns = Some(frame.timestamp_ns);
                 state.frames.push(record);
+                state.release();
             }
             None => {}
         }
@@ -165,6 +171,6 @@ pub fn replay_stream(
         .collect::<Vec<_>>();
     Ok(StreamReplay {
         poses: crate::replay(&state.imu, &frames)?,
-        peak_resident: state.peak_resident,
+        peak_resident: window.peak_resident,
     })
 }
