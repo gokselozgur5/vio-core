@@ -1,3 +1,4 @@
+use crate::stream_window::StreamState as WindowState;
 use crate::{parse_frame, parse_imu, FrameRecord, RecordError, ReplayError, TimedPose};
 use vio_imu::MotionSample;
 
@@ -115,6 +116,9 @@ pub fn replay_stream(
     if max_resident == 0 {
         return Err(StreamError::ZeroLimit);
     }
+    let mut window = WindowState::new(max_resident);
+    window.retain()?;
+    let _ = window.peak_resident;
     let mut state = StreamState {
         limit: max_resident,
         resident: 0,
