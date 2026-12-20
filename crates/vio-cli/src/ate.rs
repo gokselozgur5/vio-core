@@ -63,3 +63,19 @@ fn match_tracks<'a>(
     let discarded = estimated.len() + reference.len() - 2 * est_matched.len();
     Ok((est_matched, ref_matched, discarded))
 }
+
+fn residual(estimated: &TimedPose, reference: &TimedPose) -> Result<f64, AteError> {
+    let source = translation(estimated)?;
+    let target = translation(reference)?;
+    let squared = source
+        .iter()
+        .zip(target)
+        .map(|(left, right)| (left - right).powi(2))
+        .sum::<f64>();
+    let value = squared.sqrt();
+    if value.is_finite() {
+        Ok(value)
+    } else {
+        Err(AteError::NonFiniteInput)
+    }
+}
