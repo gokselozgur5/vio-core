@@ -84,4 +84,23 @@ impl InitializationHandover {
             Err(error) => Err(HandoverError::Dynamic(error)),
         }
     }
+
+    /// Tries stationary alignment first, then excited metric alignment.
+    pub fn observe<T: Scalar + Into<f64>>(
+        &mut self,
+        samples: &[MotionSample<T>],
+        limits: &StationaryThresholds,
+        positions: &[Vec3<f64>],
+        intervals: &[DynamicInterval],
+        initial_rotation: So3<f64>,
+        velocities: &mut [Vec3<f64>],
+    ) -> Result<Option<InitializationEvent>, HandoverError> {
+        if let Some(event) = self.observe_stationary(samples, limits)? {
+            return Ok(Some(event));
+        }
+        if self.event.is_some() {
+            return Ok(None);
+        }
+        self.observe_dynamic(positions, intervals, initial_rotation, velocities)
+    }
 }
