@@ -79,4 +79,36 @@ where
         }
         Ok(pixel)
     }
+
+    /// Recovers a unit camera-frame ray from a pixel in the invertible domain.
+    pub fn unproject(&self, &[u, v]: &[T; 2]) -> Result<Vec3<T>, VioError> {
+        let [fx, fy, cx, cy] = self.intrinsics.intrinsics();
+        let [mx, my] = [(u - cx) / fx, (v - cy) / fy];
+        if ![mx, my].into_iter().all(Scalar::is_finite) {
+            return Err(VioError::NonFiniteInput);
+        }
+        let r2 = mx * mx + my * my;
+        let root = checked_sqrt(T::ONE - (self.alpha + self.alpha - T::ONE) * r2)?;
+        let mz_denom = self.alpha * root + (T::ONE - self.alpha);
+        if mz_denom == T::ZERO {
+            return Err(VioError::SingularMatrix);
+        }
+        let mz = (T::ONE - self.alpha * self.alpha * r2) / mz_denom;
+        let second = mz * mz + (T::ONE - self.xi * self.xi) * r2;
+        let scale_denom = mz * mz + r2;
+        if scale_denom == T::ZERO {
+            return Err(VioError::SingularMatrix);
+        }
+        let scale = (mz * self.xi + checked_sqrt(second)?) / scale_denom;
+        let ray = [scale * mx, scale * my, scale * mz - self.xi];
+        let norm = checked_sqrt(ray[0] * ray[0] + ray[1] * ray[1] + ray[2] * ray[2])?;
+        if norm == T::ZERO {
+            return Err(VioError::InvalidProjection);
+        }
+        let unit = ray.map(|value| value / norm);
+        if !unit.into_iter().all(Scalar::is_finite) {
+            return Err(VioError::NonFiniteInput);
+        }
+        Ok(Vec3::from_rows(unit.map(|value| [value])))
+    }
 }
