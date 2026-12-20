@@ -81,6 +81,38 @@ pub fn median_inlier_parallax(
     Ok((median, count))
 }
 
+fn validate_config(config: KeyframeConfig) -> Result<(), KeyframeError> {
+    if !config.min_parallax_rad.is_finite() {
+        return Err(KeyframeError::InvalidInput(VioError::NonFiniteInput));
+    }
+    if config.min_inliers == 0 || config.min_parallax_rad <= 0.0 {
+        return Err(KeyframeError::InvalidInput(VioError::InvalidParameter));
+    }
+    Ok(())
+}
+
+/// Selects a keyframe when track health and median parallax both meet the gates.
+///
+/// Equality with either threshold selects the frame. Pure rotation stays below
+/// the documented 0.5 degree median-parallax floor when correspondences agree.
+pub fn select_keyframe(
+    matches: &[BearingMatch<f64>],
+    inliers: &[bool],
+    rotation: &So3<f64>,
+    config: KeyframeConfig,
+    scratch: &mut [f64],
+) -> Result<KeyframeDecision, KeyframeError> {
+    validate_config(config)?;
+    let (median_parallax_rad, inlier_count) =
+        median_inlier_parallax(matches, inliers, rotation, scratch)?;
+    Ok(KeyframeDecision {
+        select: inlier_count >= config.min_inliers
+            && median_parallax_rad >= config.min_parallax_rad,
+        median_parallax_rad,
+        inlier_count,
+    })
+}
+
 /// Inclusive inlier-count and median-parallax gates for a candidate frame.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct KeyframeConfig {
