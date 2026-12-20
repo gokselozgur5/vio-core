@@ -48,8 +48,19 @@ impl<T: Scalar> RemapSample<T> {
     }
 }
 
+fn inside_image<T: PixelCoord>([x, y]: [T; 2], width: usize, height: usize) -> bool {
+    x >= T::ZERO && y >= T::ZERO && x <= T::from_index(width - 1) && y <= T::from_index(height - 1)
+}
+
 /// Maps one destination pixel through unprojection and source projection.
-pub fn remap_pixel<T, S, D>(source: &S, dest: &D, column: usize, row: usize) -> RemapSample<T>
+pub fn remap_pixel<T, S, D>(
+    source: &S,
+    dest: &D,
+    column: usize,
+    row: usize,
+    width: usize,
+    height: usize,
+) -> RemapSample<T>
 where
     T: PixelCoord,
     S: CameraModel<T>,
@@ -60,20 +71,36 @@ where
         return RemapSample::invalid();
     };
     match source.project(&ray) {
-        Ok(source) if source.into_iter().all(Scalar::is_finite) => RemapSample {
-            source,
-            valid: true,
-        },
+        Ok(source)
+            if source.into_iter().all(Scalar::is_finite) && inside_image(source, width, height) =>
+        {
+            RemapSample {
+                source,
+                valid: true,
+            }
+        }
         _ => RemapSample::invalid(),
     }
 }
 
-/// Validates remapping storage before any destination pixel is written.
-pub fn fill_undistort_map<T: Scalar>(
+/// Fills a row-major table from destination unprojection and source projection.
+pub fn fill_undistort_map<T, S, D>(
+    source: &S,
+    dest: &D,
     width: usize,
     height: usize,
     output: &mut [RemapSample<T>],
-) -> Result<(), VioError> {
+) -> Result<(), VioError>
+where
+    T: PixelCoord,
+    S: CameraModel<T>,
+    D: CameraModel<T>,
+{
     table_len(width, height, output.len())?;
+    for row in 0..height {
+        for column in 0..width {
+            output[row * width + column] = remap_pixel(source, dest, column, row, width, height);
+        }
+    }
     Ok(())
 }
