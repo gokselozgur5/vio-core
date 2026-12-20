@@ -1,6 +1,47 @@
 use crate::{Matrix, Scalar, So3, Vec3, VioError};
 use core::ops::{Add, Div, Mul, Neg};
 
+trait ScaleOps: Scalar {
+    fn exp_finite(self) -> Result<Self, VioError>;
+    fn ln_positive(self) -> Result<Self, VioError>;
+}
+
+macro_rules! impl_scale_ops {
+    ($scalar:ty) => {
+        impl ScaleOps for $scalar {
+            fn exp_finite(self) -> Result<Self, VioError> {
+                if !self.is_finite() {
+                    return Err(VioError::NonFiniteInput);
+                }
+                let value = crate::elementary::exp(f64::from(self)) as Self;
+                value
+                    .is_finite()
+                    .then_some(value)
+                    .ok_or(VioError::NonFiniteInput)
+            }
+
+            fn ln_positive(self) -> Result<Self, VioError> {
+                let scale = checked_scale(self)?;
+                let value = crate::elementary::ln(f64::from(scale)) as Self;
+                value
+                    .is_finite()
+                    .then_some(value)
+                    .ok_or(VioError::NonFiniteInput)
+            }
+        }
+    };
+}
+
+impl_scale_ops!(f32);
+impl_scale_ops!(f64);
+
+fn finite<T: Scalar>(value: T) -> Result<T, VioError> {
+    value
+        .is_finite()
+        .then_some(value)
+        .ok_or(VioError::NonFiniteInput)
+}
+
 /// A similarity acting on column vectors as `scale * rot * point + trans`.
 ///
 /// Apply a right perturbation as `sim.compose(&Sim3::exp(&delta)?)`, where
