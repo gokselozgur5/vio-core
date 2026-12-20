@@ -39,6 +39,18 @@ impl From<ReplayError> for StreamError {
     }
 }
 
+impl From<vio_math::VioError> for StreamError {
+    fn from(error: vio_math::VioError) -> Self {
+        Self::Replay(error.into())
+    }
+}
+
+impl From<std::io::Error> for StreamError {
+    fn from(error: std::io::Error) -> Self {
+        Self::Io(error)
+    }
+}
+
 /// Replays timestamped records while retaining at most `max_resident` samples.
 pub fn replay_stream(
     _input: impl std::io::BufRead,
