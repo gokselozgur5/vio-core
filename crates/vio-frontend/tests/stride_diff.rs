@@ -1,6 +1,7 @@
-use vio_frontend::corner::{detect_corners_scalar, FastCorner};
+use vio_frontend::corner::{detect_corners, detect_corners_scalar, FastCorner};
 use vio_frontend::pyramid::GrayImage;
 
+const SCORE_TOLERANCE: u8 = 0;
 const PAD: u8 = 0xA5;
 const EMPTY: FastCorner = FastCorner {
     x: 0,
@@ -98,6 +99,10 @@ fn independent_corners(
     (output, count)
 }
 
+fn scores_match(actual: u8, expected: u8) -> bool {
+    actual.abs_diff(expected) == SCORE_TOLERANCE
+}
+
 fn place_crop(
     buffer: &mut [u8],
     crop: &[u8],
@@ -170,4 +175,32 @@ fn packed_scalar_corners_match_the_independent_crop_result() {
     let count = detect_corners_scalar(packed, FAST_THRESHOLD, &mut scalar).unwrap();
     assert_eq!(count, expected_count);
     assert_eq!(&scalar[..count], &expected[..expected_count]);
+}
+
+#[test]
+fn replay_identical_crops_at_several_offsets_and_strides() {
+    let mut crop = [0; FAST_W * FAST_H];
+    paint_fast_crop(&mut crop);
+    let (expected, expected_count) = independent_corners(&crop, FAST_W, FAST_H, FAST_THRESHOLD);
+    assert!(expected_count > 0);
+    for (base, stride) in FAST_LAYOUTS {
+        let mut buffer = [0; 7 + FAST_H * 29];
+        place_crop(&mut buffer, &crop, FAST_W, FAST_H, base, stride);
+        let image = view(&buffer, FAST_W, FAST_H, base, stride);
+        let mut vector = [EMPTY; 64];
+        let mut scalar = [EMPTY; 64];
+        let vector_count = detect_corners(image, FAST_THRESHOLD, &mut vector).unwrap();
+        let scalar_count = detect_corners_scalar(image, FAST_THRESHOLD, &mut scalar).unwrap();
+        assert_eq!(vector_count, expected_count);
+        assert_eq!(scalar_count, expected_count);
+        for index in 0..expected_count {
+            assert_eq!(
+                (vector[index].x, vector[index].y),
+                (expected[index].x, expected[index].y)
+            );
+            assert!(scores_match(vector[index].score, expected[index].score));
+            assert!(scores_match(scalar[index].score, expected[index].score));
+        }
+        assert!(padding_untouched(&buffer, FAST_W, FAST_H, base, stride));
+    }
 }
