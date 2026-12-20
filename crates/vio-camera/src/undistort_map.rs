@@ -1,20 +1,29 @@
+use core::ops::{Add, Mul, Sub};
+
 use vio_math::{Scalar, VioError};
 
 use crate::CameraModel;
 
-trait PixelCoord: Scalar {
+trait PixelCoord: Scalar + Add<Output = Self> + Sub<Output = Self> + Mul<Output = Self> {
     fn from_index(index: usize) -> Self;
+    fn floor_index(self) -> Option<usize>;
 }
 
 impl PixelCoord for f32 {
     fn from_index(index: usize) -> Self {
         index as f32
     }
+    fn floor_index(self) -> Option<usize> {
+        (self.is_finite() && self >= 0.0).then_some(self as usize)
+    }
 }
 
 impl PixelCoord for f64 {
     fn from_index(index: usize) -> Self {
         index as f64
+    }
+    fn floor_index(self) -> Option<usize> {
+        (self.is_finite() && self >= 0.0).then_some(self as usize)
     }
 }
 
@@ -134,5 +143,37 @@ impl<'a, T: Scalar> UndistortMap<'a, T> {
             return Err(VioError::InvalidParameter);
         }
         Ok(self.samples[row * self.width + column])
+    }
+}
+
+impl<'a, T: PixelCoord> UndistortMap<'a, T> {
+    /// Interpolates a source location only when all four neighbors are valid.
+    pub fn interpolate(&self, [x, y]: [T; 2]) -> Result<[T; 2], VioError> {
+        if !x.is_finite() || !y.is_finite() {
+            return Err(VioError::NonFiniteInput);
+        }
+        let ix = x.floor_index().ok_or(VioError::InvalidProjection)?;
+        let iy = y.floor_index().ok_or(VioError::InvalidProjection)?;
+        if ix + 1 >= self.width || iy + 1 >= self.height {
+            return Err(VioError::InvalidProjection);
+        }
+        let corners = [
+            self.sample_at(ix, iy)?,
+            self.sample_at(ix + 1, iy)?,
+            self.sample_at(ix, iy + 1)?,
+            self.sample_at(ix + 1, iy + 1)?,
+        ];
+        if corners.iter().any(|sample| !sample.valid) {
+            return Err(VioError::InvalidProjection);
+        }
+        let u = x - T::from_index(ix);
+        let v = y - T::from_index(iy);
+        Ok(core::array::from_fn(|axis| {
+            let top = corners[0].source[axis]
+                + u * (corners[1].source[axis] - corners[0].source[axis]);
+            let bottom = corners[2].source[axis]
+                + u * (corners[3].source[axis] - corners[2].source[axis]);
+            top + v * (bottom - top)
+        }))
     }
 }
