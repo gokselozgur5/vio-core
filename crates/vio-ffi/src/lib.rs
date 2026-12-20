@@ -3,6 +3,10 @@
 mod handle;
 pub use handle::VioEstimator;
 
+mod inject;
+#[doc(hidden)]
+pub use inject::{arm_injected_panic, InjectSite};
+
 mod abi;
 mod status;
 pub use abi::{
