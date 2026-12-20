@@ -1,5 +1,23 @@
 use vio_math::{Scalar, VioError};
 
+use crate::CameraModel;
+
+trait PixelCoord: Scalar {
+    fn from_index(index: usize) -> Self;
+}
+
+impl PixelCoord for f32 {
+    fn from_index(index: usize) -> Self {
+        index as f32
+    }
+}
+
+impl PixelCoord for f64 {
+    fn from_index(index: usize) -> Self {
+        index as f64
+    }
+}
+
 fn table_len(width: usize, height: usize, output_len: usize) -> Result<usize, VioError> {
     if width == 0 || height == 0 {
         return Err(VioError::InvalidParameter);
@@ -27,6 +45,26 @@ impl<T: Scalar> RemapSample<T> {
             source: [T::ZERO, T::ZERO],
             valid: false,
         }
+    }
+}
+
+/// Maps one destination pixel through unprojection and source projection.
+pub fn remap_pixel<T, S, D>(source: &S, dest: &D, column: usize, row: usize) -> RemapSample<T>
+where
+    T: PixelCoord,
+    S: CameraModel<T>,
+    D: CameraModel<T>,
+{
+    let pixel = [T::from_index(column), T::from_index(row)];
+    let Ok(ray) = dest.unproject(&pixel) else {
+        return RemapSample::invalid();
+    };
+    match source.project(&ray) {
+        Ok(source) if source.into_iter().all(Scalar::is_finite) => RemapSample {
+            source,
+            valid: true,
+        },
+        _ => RemapSample::invalid(),
     }
 }
 
