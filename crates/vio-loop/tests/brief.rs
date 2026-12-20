@@ -1,5 +1,5 @@
 use vio_frontend::pyramid::GrayImage;
-use vio_loop::descriptor::{extract_brief, BriefDescriptor};
+use vio_loop::descriptor::{extract_brief, BriefDescriptor, BriefError};
 use vio_math::checked_sin_cos;
 
 fn ramp_pixels() -> Vec<u8> {
@@ -46,4 +46,10 @@ fn rotated_patch_matches_known_sample_pair_comparisons() {
     let upright = extract_brief(image, (8.0, 8.0), 0.0).unwrap();
     assert_eq!(upright.bytes, [expected_bits(image, (8.0, 8.0), 0.0)]);
     assert_eq!(upright, BriefDescriptor { bytes: [0x3f] });
+
+    let angle = core::f64::consts::FRAC_PI_2;
+    let turned = extract_brief(image, (8.0, 8.0), angle).unwrap();
+    assert_eq!(turned.bytes, [expected_bits(image, (8.0, 8.0), angle)]);
+    assert_eq!(turned, BriefDescriptor { bytes: [0x89] });
+    assert_ne!(upright, turned);
 }
