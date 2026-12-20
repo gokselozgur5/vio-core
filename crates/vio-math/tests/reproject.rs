@@ -40,3 +40,35 @@ fn nearly_singular_matrix_returns_typed_failure() {
     let singular = Matrix::from_rows([[1.0_f64, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 1.0, 0.0]]);
     assert_eq!(So3::normalize(singular), Err(VioError::SingularMatrix));
 }
+
+#[test]
+fn polar_projection_recovers_one_micro_drift() {
+    let rotation = So3::exp(&Vec3::from_rows([[0.3], [-0.5], [0.7]])).unwrap();
+    let mut drifted = rotation.matrix().into_rows();
+    drifted[0][1] += 1e-6;
+    assert!(frobenius_gram_error(drifted) > 1e-9);
+    let restored = So3::normalize(Matrix::from_rows(drifted)).unwrap();
+    let rows = restored.matrix().into_rows();
+    assert!(determinant(rows) > 0.0);
+    assert!(frobenius_gram_error(rows) < 1e-12);
+}
+
+#[test]
+fn polar_projection_recovers_mid_band_drift() {
+    let rotation = So3::exp(&Vec3::from_rows([[0.3], [-0.5], [0.7]])).unwrap();
+    let mut drifted = rotation.matrix().into_rows();
+    drifted[0][1] += 5e-10;
+    let gram = frobenius_gram_error(drifted);
+    assert!(gram > 1e-12 && gram < 1e-9);
+    let restored = So3::normalize(Matrix::from_rows(drifted)).unwrap();
+    let rows = restored.matrix().into_rows();
+    assert!(determinant(rows) > 0.0);
+    assert!(frobenius_gram_error(rows) < 1e-12);
+}
+
+#[test]
+fn f32_normalize_accepts_exponential_rotation() {
+    let rotation = So3::<f32>::exp(&Vec3::from_rows([[0.3], [-0.5], [0.7]])).unwrap();
+    let restored = So3::normalize(rotation.matrix()).unwrap();
+    So3::from_matrix(restored.matrix()).unwrap();
+}
