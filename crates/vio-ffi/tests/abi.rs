@@ -12,6 +12,36 @@ impl Drop for Scratch {
     }
 }
 
+fn compile_and_run(case: &str, source: &str) -> String {
+    let directory = env::temp_dir().join(format!("vio-ffi-abi-{}-{case}", std::process::id()));
+    fs::create_dir(&directory).unwrap();
+    let scratch = Scratch(directory);
+    let source_path = scratch.0.join("caller.c");
+    let executable = scratch.0.join("caller");
+    fs::write(&source_path, source).unwrap();
+    let library = built_library();
+    let library_dir = library.parent().unwrap();
+    let built = Command::new("cc")
+        .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/src"))
+        .args(["-std=c11", "-I", "."])
+        .arg(&source_path)
+        .arg(&library)
+        .args(["-Xlinker", "-rpath", "-Xlinker"])
+        .arg(library_dir)
+        .arg("-o")
+        .arg(&executable)
+        .status()
+        .unwrap();
+    assert!(built.success());
+    let output = Command::new(&executable).output().unwrap();
+    assert!(
+        output.status.success(),
+        "first failing input: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout).unwrap()
+}
+
 fn built_library() -> PathBuf {
     let executable = env::current_exe().unwrap();
     let output = executable.parent().unwrap();
