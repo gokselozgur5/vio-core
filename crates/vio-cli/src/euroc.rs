@@ -285,6 +285,7 @@ fn yaml_numbers(path: &Path, text: &str, key: &str, count: usize) -> Result<Vec<
 
 fn yaml_token<'a>(path: &Path, text: &'a str, key: &str) -> Result<&'a str, EurocError> {
     yaml_after_key(text, key)
+        .and_then(|value| value.lines().next())
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .ok_or(EurocError::InvalidCalibration {
