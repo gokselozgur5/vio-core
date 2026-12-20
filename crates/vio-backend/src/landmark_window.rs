@@ -57,6 +57,19 @@ impl<const N: usize> LandmarkWindow<N> {
             .ok_or(LandmarkError::StaleHandle)
     }
 
+    /// Removes a landmark and invalidates its handle. Exhausted slots are retired.
+    pub fn remove(
+        &mut self,
+        handle: LandmarkHandle,
+    ) -> Result<InverseDepthLandmark, LandmarkError> {
+        self.live_slot(handle)?;
+        let landmark = self.landmarks[handle.slot]
+            .take()
+            .ok_or(LandmarkError::StaleHandle)?;
+        self.generations[handle.slot] = handle.generation.checked_add(1);
+        Ok(landmark)
+    }
+
     fn live_slot(&self, handle: LandmarkHandle) -> Result<(), LandmarkError> {
         if self.generations.get(handle.slot) == Some(&Some(handle.generation)) {
             Ok(())
