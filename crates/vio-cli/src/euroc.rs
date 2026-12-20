@@ -128,6 +128,13 @@ fn csv_rows(path: &Path) -> Result<Vec<(usize, String)>, EurocError> {
         .collect())
 }
 
+fn parse_i64(path: &Path, line: usize, field: &str) -> Result<i64, EurocError> {
+    field.parse().map_err(|_| EurocError::InvalidRecord {
+        path: path.to_path_buf(),
+        line,
+    })
+}
+
 fn parse_f64(path: &Path, line: usize, field: &str) -> Result<f64, EurocError> {
     let value: f64 = field.parse().map_err(|_| EurocError::InvalidRecord {
         path: path.to_path_buf(),
@@ -142,4 +149,41 @@ fn parse_f64(path: &Path, line: usize, field: &str) -> Result<f64, EurocError> {
             error: VioError::NonFiniteInput,
         })
     }
+}
+
+fn load_imu(path: &Path) -> Result<Vec<MotionSample<f64>>, EurocError> {
+    let mut samples = Vec::new();
+    for (line, row) in csv_rows(path)? {
+        let fields: Vec<_> = row.split(',').map(str::trim).collect();
+        if fields.len() != 7 {
+            return Err(EurocError::InvalidRecord {
+                path: path.to_path_buf(),
+                line,
+            });
+        }
+        let timestamp_ns = parse_i64(path, line, fields[0])?;
+        if samples
+            .last()
+            .is_some_and(|prev: &MotionSample<f64>| timestamp_ns <= prev.timestamp_ns)
+        {
+            return Err(EurocError::UnorderedImu {
+                path: path.to_path_buf(),
+                line,
+            });
+        }
+        samples.push(MotionSample {
+            timestamp_ns,
+            angular_velocity: vio_math::Vec3::from_rows([
+                [parse_f64(path, line, fields[1])?],
+                [parse_f64(path, line, fields[2])?],
+                [parse_f64(path, line, fields[3])?],
+            ]),
+            acceleration: vio_math::Vec3::from_rows([
+                [parse_f64(path, line, fields[4])?],
+                [parse_f64(path, line, fields[5])?],
+                [parse_f64(path, line, fields[6])?],
+            ]),
+        });
+    }
+    Ok(samples)
 }
