@@ -124,7 +124,7 @@ where
             core::array::from_fn(|i| core::array::from_fn(|j| if i == j { gain } else { T::ZERO }));
         return Ok(Matrix::from_rows(rows));
     }
-    if angle < T::ONE / T::from(10_000_000.0_f32) {
+    if angle < T::ONE / T::from(1_000.0_f32) {
         return small_angle_map(theta, sigma);
     }
     let (sin, cos) = angle.sin_cos();
