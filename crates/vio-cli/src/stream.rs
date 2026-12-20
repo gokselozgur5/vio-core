@@ -86,30 +86,6 @@ enum Record {
     Frame(FrameRecord),
 }
 
-struct StreamState {
-    limit: usize,
-    resident: usize,
-    peak_resident: usize,
-    last_imu_ns: Option<i64>,
-    imu: Vec<MotionSample<f64>>,
-}
-
-impl StreamState {
-    fn retain(&mut self) -> Result<(), StreamError> {
-        self.resident += 1;
-        self.peak_resident = self.peak_resident.max(self.resident);
-        if self.resident > self.limit {
-            Err(StreamError::ResidentLimit { limit: self.limit })
-        } else {
-            Ok(())
-        }
-    }
-
-    fn release(&mut self) {
-        self.resident = self.resident.saturating_sub(1);
-    }
-}
-
 /// Replays timestamped records while retaining at most `max_resident` samples.
 pub fn replay_stream(
     input: impl std::io::BufRead,
@@ -118,26 +94,16 @@ pub fn replay_stream(
     if max_resident == 0 {
         return Err(StreamError::ZeroLimit);
     }
-    let mut window = WindowState::new(max_resident);
-    let mut state = StreamState {
-        limit: max_resident,
-        resident: 0,
-        peak_resident: 0,
-        last_imu_ns: None,
-        imu: Vec::new(),
-    };
+    let mut state = WindowState::new(max_resident);
     for (offset, line) in input.lines().enumerate() {
         let Some(record) = parse_line(&line?, offset + 1)? else {
             continue;
         };
-        window.retain()?;
-        match record {
-            Record::Imu(sample) => window.push_imu(sample)?,
-            Record::Frame(frame) => window.push_frame(frame)?,
-        }
         state.retain()?;
-        state.release();
-        let _ = (state.last_imu_ns, state.imu.len());
+        match record {
+            Record::Imu(sample) => state.push_imu(sample)?,
+            Record::Frame(frame) => state.push_frame(frame)?,
+        }
     }
-    window.finish()
+    state.finish()
 }
