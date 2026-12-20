@@ -63,3 +63,32 @@ macro_rules! inverse_recovery {
 
 inverse_recovery!(inverse_recovery_f32, f32, 2e-5);
 inverse_recovery!(inverse_recovery_f64, f64, 1e-12);
+
+macro_rules! invalid_transport {
+    ($name:ident, $scalar:ty) => {
+        #[test]
+        fn $name() {
+            use vio_math::VioError;
+
+            let pose = Se3::<$scalar>::identity();
+            let mut nan = Matrix::<$scalar, 6, 6>::identity().into_rows();
+            nan[0][0] = <$scalar>::NAN;
+            assert_eq!(
+                pose.transport_covariance(&Matrix::from_rows(nan)),
+                Err(VioError::NonFiniteInput)
+            );
+
+            let overflow = Se3::<$scalar> {
+                trans: Vec3::from_rows([[<$scalar>::MAX], [<$scalar>::MAX], [0.0]]),
+                ..Se3::identity()
+            };
+            assert_eq!(
+                overflow.transport_covariance(&Matrix::identity()),
+                Err(VioError::NonFiniteInput)
+            );
+        }
+    };
+}
+
+invalid_transport!(invalid_transport_f32, f32);
+invalid_transport!(invalid_transport_f64, f64);
