@@ -78,11 +78,11 @@ where
         + Mul<Output = T>
         + Div<Output = T>,
 {
-    if sigma.abs() < T::from(1.0e-4_f32) {
+    if sigma.abs() < T::from(1.0e-3_f32) {
         let mut power = T::ONE;
         let mut value = T::ONE / T::from(order + 1);
         let mut k = 1_u8;
-        while k < 8 {
+        while k < 12 {
             power = power * sigma / T::from(k);
             value = value + power / T::from(order + k + 1);
             k += 1;
@@ -124,7 +124,7 @@ where
             core::array::from_fn(|i| core::array::from_fn(|j| if i == j { gain } else { T::ZERO }));
         return Ok(Matrix::from_rows(rows));
     }
-    if angle < T::ONE / T::from(1_000.0_f32) {
+    if angle <= T::ONE / T::from(1_000.0_f32) {
         return small_angle_map(theta, sigma);
     }
     let (sin, cos) = angle.sin_cos();
