@@ -239,3 +239,46 @@ fn yaml_after_key<'a>(text: &'a str, key: &str) -> Option<&'a str> {
     }
     None
 }
+
+fn yaml_numbers(path: &Path, text: &str, key: &str, count: usize) -> Result<Vec<f64>, EurocError> {
+    let rest = yaml_after_key(text, key).ok_or(EurocError::InvalidCalibration {
+        path: path.to_path_buf(),
+        error: VioError::InvalidParameter,
+    })?;
+    let start = rest.find('[').ok_or(EurocError::InvalidCalibration {
+        path: path.to_path_buf(),
+        error: VioError::InvalidParameter,
+    })?;
+    let end = rest[start..]
+        .find(']')
+        .ok_or(EurocError::InvalidCalibration {
+            path: path.to_path_buf(),
+            error: VioError::InvalidParameter,
+        })?;
+    let body = &rest[start + 1..start + end];
+    let mut values = Vec::new();
+    for field in body.split(',') {
+        let field = field.trim();
+        if field.is_empty() {
+            continue;
+        }
+        let value: f64 = field.parse().map_err(|_| EurocError::InvalidCalibration {
+            path: path.to_path_buf(),
+            error: VioError::InvalidParameter,
+        })?;
+        if !value.is_finite() {
+            return Err(EurocError::InvalidCalibration {
+                path: path.to_path_buf(),
+                error: VioError::NonFiniteInput,
+            });
+        }
+        values.push(value);
+    }
+    if values.len() != count {
+        return Err(EurocError::InvalidCalibration {
+            path: path.to_path_buf(),
+            error: VioError::InvalidParameter,
+        });
+    }
+    Ok(values)
+}
