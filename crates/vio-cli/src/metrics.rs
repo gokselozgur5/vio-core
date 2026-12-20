@@ -43,3 +43,32 @@ impl From<io::Error> for MetricsError {
         Self::Io(error)
     }
 }
+
+fn finite_non_negative(value: f64) -> bool {
+    value.is_finite() && value >= 0.0
+}
+
+/// Rejects empty names, a zero RPE interval, and non-finite or negative errors.
+pub fn validate_metrics(record: &SequenceMetrics) -> Result<(), MetricsError> {
+    if record.sequence.is_empty() {
+        return Err(MetricsError::EmptySequence);
+    }
+    if record.matched == 0 || record.rpe_interval_ns == 0 {
+        return Err(MetricsError::InvalidValue);
+    }
+    if record.scale != 1.0 || !record.scale.is_finite() {
+        return Err(MetricsError::InvalidValue);
+    }
+    if [
+        record.ate_rmse_m,
+        record.rpe_translation_rmse_m,
+        record.rpe_rotation_rmse_rad,
+    ]
+    .into_iter()
+    .all(finite_non_negative)
+    {
+        Ok(())
+    } else {
+        Err(MetricsError::InvalidValue)
+    }
+}
