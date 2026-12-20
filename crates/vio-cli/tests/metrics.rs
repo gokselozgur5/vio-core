@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
-use vio_cli::{write_metrics_csv, write_metrics_json, Alignment, SequenceMetrics};
+use std::io::{self, Write};
+use vio_cli::{write_metrics_csv, write_metrics_json, Alignment, MetricsError, SequenceMetrics};
 
 fn sample() -> SequenceMetrics {
     SequenceMetrics {
@@ -37,4 +38,39 @@ fn csv_and_json_share_counts_units_alignment_and_errors() {
     assert!(json.contains("\"translation_unit\":\"m\""));
     assert!(json.contains("\"rotation_unit\":\"rad\""));
     assert!(json.contains("\"alignment\":\"se3\""));
+}
+
+struct FailWriter;
+
+impl Write for FailWriter {
+    fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+        Err(io::Error::other("write failed"))
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn rejects_invalid_values_and_failed_writes() {
+    let mut bad = sample();
+    bad.ate_rmse_m = f64::NAN;
+    let mut csv = Vec::new();
+    assert!(matches!(
+        write_metrics_csv(&mut csv, &[bad]),
+        Err(MetricsError::InvalidValue)
+    ));
+    assert!(csv.is_empty());
+    let records = [sample()];
+    assert!(matches!(
+        write_metrics_json(FailWriter, &records),
+        Err(MetricsError::Io(_))
+    ));
+    let mut empty = sample();
+    empty.sequence.clear();
+    assert!(matches!(
+        write_metrics_csv(&mut Vec::new(), &[empty]),
+        Err(MetricsError::EmptySequence)
+    ));
 }
