@@ -48,6 +48,22 @@ impl<const N: usize> LandmarkWindow<N> {
         }
         Err(LandmarkError::Full)
     }
+
+    /// Returns the resident landmark identified by a live handle.
+    pub fn get(&self, handle: LandmarkHandle) -> Result<&InverseDepthLandmark, LandmarkError> {
+        self.live_slot(handle)?;
+        self.landmarks[handle.slot]
+            .as_ref()
+            .ok_or(LandmarkError::StaleHandle)
+    }
+
+    fn live_slot(&self, handle: LandmarkHandle) -> Result<(), LandmarkError> {
+        if self.generations.get(handle.slot) == Some(&Some(handle.generation)) {
+            Ok(())
+        } else {
+            Err(LandmarkError::StaleHandle)
+        }
+    }
 }
 
 impl<const N: usize> Default for LandmarkWindow<N> {
