@@ -117,9 +117,6 @@ pub fn replay_stream(
         return Err(StreamError::ZeroLimit);
     }
     let mut window = WindowState::new(max_resident);
-    window.retain()?;
-    window.release();
-    let _ = window.peak_resident;
     let mut state = StreamState {
         limit: max_resident,
         resident: 0,
@@ -133,6 +130,8 @@ pub fn replay_stream(
         match parse_line(&line?, offset + 1)? {
             Some(Record::Imu(sample)) => {
                 state.retain()?;
+                window.retain()?;
+                window.push_imu(sample)?;
                 if state
                     .last_imu_ns
                     .is_some_and(|previous| sample.timestamp_ns <= previous)
@@ -144,7 +143,9 @@ pub fn replay_stream(
             }
             Some(Record::Frame(record)) => {
                 state.retain()?;
+                window.retain()?;
                 let frame = record.as_frame().expect("frame layout checked at parse");
+                window.push_frame(frame.timestamp_ns)?;
                 if state
                     .last_frame_ns
                     .is_some_and(|previous| frame.timestamp_ns < previous)
