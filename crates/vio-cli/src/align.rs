@@ -77,7 +77,7 @@ fn covariance(
 }
 
 fn jacobi_eigen(mut gram: [[f64; 3]; 3]) -> ([[f64; 3]; 3], [f64; 3]) {
-    let mut vectors =
+    let mut vectors: [[f64; 3]; 3] =
         core::array::from_fn(|i| core::array::from_fn(|j| if i == j { 1.0 } else { 0.0 }));
     for _ in 0..32 {
         let (p, q) = [(0, 1), (0, 2), (1, 2)]
