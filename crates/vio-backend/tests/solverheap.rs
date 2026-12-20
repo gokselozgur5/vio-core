@@ -1,7 +1,6 @@
 use std::alloc::{GlobalAlloc, Layout, System};
+use std::cell::Cell;
 use std::hint::black_box;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Mutex;
 
 use vio_backend::{
     DensePrior, FrameHandle, InertialFactor, KeyframeWindow, LmOptions, NavigationState,
@@ -11,12 +10,33 @@ use vio_imu::{ImuNoise, MotionSample};
 use vio_math::{Matrix, Se3, Vec3};
 
 struct CountingAlloc;
-static ALLOCATIONS: AtomicUsize = AtomicUsize::new(0);
-static LOCK: Mutex<()> = Mutex::new(());
+
+thread_local! {
+    static ALLOCATIONS: Cell<usize> = const { Cell::new(0) };
+    static TRACKING: Cell<bool> = const { Cell::new(false) };
+}
+
+fn count_allocation() {
+    let _ = TRACKING.try_with(|tracking| {
+        if tracking.get() {
+            let _ = ALLOCATIONS.try_with(|count| count.set(count.get() + 1));
+        }
+    });
+}
+
+fn start_tracking() {
+    ALLOCATIONS.with(|count| count.set(0));
+    TRACKING.with(|tracking| tracking.set(true));
+}
+
+fn stop_tracking() -> usize {
+    TRACKING.with(|tracking| tracking.set(false));
+    ALLOCATIONS.with(Cell::get)
+}
 
 unsafe impl GlobalAlloc for CountingAlloc {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        ALLOCATIONS.fetch_add(1, Ordering::SeqCst);
+        count_allocation();
         unsafe { System.alloc(layout) }
     }
 
@@ -25,7 +45,7 @@ unsafe impl GlobalAlloc for CountingAlloc {
     }
 
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
-        ALLOCATIONS.fetch_add(1, Ordering::SeqCst);
+        count_allocation();
         unsafe { System.realloc(ptr, layout, new_size) }
     }
 }
@@ -35,10 +55,10 @@ static ALLOCATOR: CountingAlloc = CountingAlloc;
 
 #[test]
 fn counter_detects_a_heap_allocation() {
-    let _guard = LOCK.lock().unwrap();
-    let before = ALLOCATIONS.load(Ordering::SeqCst);
+    start_tracking();
     let boxed = Box::new(1_u32);
-    assert!(ALLOCATIONS.load(Ordering::SeqCst) > before);
+    let allocated = stop_tracking();
+    assert!(allocated > 0);
     drop(boxed);
 }
 
