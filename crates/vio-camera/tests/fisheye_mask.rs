@@ -111,4 +111,28 @@ fn valid_arcs_keep_unit_rays_and_stable_transitions() {
     assert!(CameraModel::unproject(&kb, &ring_pixel(320.0, 240.0, 300.0, 4)).is_err());
     assert!(CameraModel::unproject(&ds, &ring_pixel(320.0, 200.0, 600.0, 0)).is_ok());
     assert!(CameraModel::unproject(&ds, &ring_pixel(320.0, 200.0, 600.0, 4)).is_err());
+    assert_eq!(first_excluded(&kb, 320.0, 240.0, 4, 280, kb_bearing), 241);
+    assert_eq!(first_excluded(&ds, 320.0, 200.0, 4, 560, ds_bearing), 537);
+}
+
+fn first_excluded<M: CameraModel<f64>>(
+    model: &M,
+    cx: f64,
+    cy: f64,
+    step: usize,
+    limit: usize,
+    expected: fn([f64; 2]) -> Option<[f64; 3]>,
+) -> usize {
+    let mut first = None;
+    for radius in 0..=limit {
+        let pixel = ring_pixel(cx, cy, radius as f64, step);
+        let ok = CameraModel::unproject(model, &pixel).is_ok();
+        assert_eq!(ok, expected(pixel).is_some(), "radius {radius} step {step}");
+        if ok {
+            assert!(first.is_none(), "re-entered at radius {radius} step {step}");
+        } else {
+            first.get_or_insert(radius);
+        }
+    }
+    first.expect("excluded radius")
 }
