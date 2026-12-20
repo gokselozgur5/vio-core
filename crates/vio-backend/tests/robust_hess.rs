@@ -68,3 +68,27 @@ fn vector_huber_keeps_loss_and_rotates_the_gradient() {
     close(after.gradient[0], expected[0]);
     close(after.gradient[1], expected[1]);
 }
+
+fn axis_huber_cost(scale: f64, residual: [f64; 2]) -> f64 {
+    huber_cost(scale, residual[0].abs()) + huber_cost(scale, residual[1].abs())
+}
+
+#[test]
+fn independent_axis_clipping_changes_cost_under_rotation() {
+    let scale = 2.0;
+    let rotated = rotate(RESIDUAL);
+    let vector = huber_cost(scale, 5.0);
+    close(axis_huber_cost(scale, RESIDUAL), 10.0);
+    close(axis_huber_cost(scale, rotated), 8.0);
+    close(vector, 8.0);
+    let loss = RobustLoss::Huber { scale };
+    let before = equations(loss, RESIDUAL);
+    let after = equations(loss, rotated);
+    close(before.cost, vector);
+    close(after.cost, vector);
+    close(before.hessian[0][0], 0.4);
+    close(before.hessian[1][1], 0.4);
+    close(before.hessian[0][1], 0.0);
+    close(after.hessian[0][0], 0.4);
+    close(after.hessian[1][1], 0.4);
+}
