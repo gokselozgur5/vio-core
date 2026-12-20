@@ -71,5 +71,5 @@ frame 1000000 1 1 0
 frame 2000000 1 1 0
 ";
     let streamed = replay_stream(Cursor::new(trace.as_bytes()), 8).unwrap();
-    assert_eq!(streamed.poses, in_memory(&trace));
+    assert_eq!(streamed.poses, in_memory(trace));
 }
