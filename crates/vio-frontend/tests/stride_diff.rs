@@ -4,6 +4,24 @@ const PAD: u8 = 0xA5;
 const FAST_W: usize = 21;
 const FAST_H: usize = 17;
 const FAST_LAYOUTS: [(usize, usize); 4] = [(0, 21), (1, 22), (3, 25), (7, 29)];
+const RING: [(isize, isize); 16] = [
+    (0, -3),
+    (1, -3),
+    (2, -2),
+    (3, -1),
+    (3, 0),
+    (3, 1),
+    (2, 2),
+    (1, 3),
+    (0, 3),
+    (-1, 3),
+    (-2, 2),
+    (-3, 1),
+    (-3, 0),
+    (-3, -1),
+    (-2, -2),
+    (-1, -3),
+];
 
 fn paint_fast_crop(crop: &mut [u8]) {
     for y in 0..FAST_H {
@@ -18,6 +36,30 @@ fn paint_fast_crop(crop: &mut [u8]) {
 
 fn view(buffer: &[u8], width: usize, height: usize, base: usize, stride: usize) -> GrayImage<'_> {
     GrayImage::new(&buffer[base..], (width, height), stride).unwrap()
+}
+
+fn independent_score(crop: &[u8], width: usize, height: usize, x: usize, y: usize) -> u8 {
+    if !(3..width.saturating_sub(3)).contains(&x) || !(3..height.saturating_sub(3)).contains(&y) {
+        return 0;
+    }
+    let center = crop[y * width + x];
+    let mut ring = [0; 24];
+    for (sample, (dx, dy)) in ring.iter_mut().take(16).zip(RING) {
+        *sample = crop[y.wrapping_add_signed(dy) * width + x.wrapping_add_signed(dx)];
+    }
+    let (samples, wrap) = ring.split_at_mut(16);
+    wrap.copy_from_slice(&samples[..8]);
+    let mut score = 0;
+    for arc in ring.windows(9) {
+        let (mut darkest, mut brightest) = (u8::MAX, u8::MIN);
+        for &sample in arc {
+            darkest = darkest.min(sample);
+            brightest = brightest.max(sample);
+        }
+        score = score.max(darkest.saturating_sub(center));
+        score = score.max(center.saturating_sub(brightest));
+    }
+    score
 }
 
 fn place_crop(
@@ -69,6 +111,7 @@ fn placed_crops_leave_prefix_and_row_padding_untouched() {
 fn replay_identical_cropped_bytes_at_several_offsets_and_strides() {
     let mut crop = [0; FAST_W * FAST_H];
     paint_fast_crop(&mut crop);
+    assert_eq!(independent_score(&crop, FAST_W, FAST_H, 6, 4), 34);
     for (base, stride) in FAST_LAYOUTS {
         let mut buffer = [0; 7 + FAST_H * 29];
         place_crop(&mut buffer, &crop, FAST_W, FAST_H, base, stride);
