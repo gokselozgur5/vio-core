@@ -125,6 +125,8 @@ mod tests {
                 vio_imu_read(&view, 0, &mut out),
                 VioStatus::MisalignedPointer
             );
+            view.data = std::ptr::null();
+            assert_eq!(vio_imu_read(&view, 0, &mut out), VioStatus::NullPointer);
             view.data = storage.as_ptr();
             let huge_stride =
                 (isize::MAX as usize + 1).next_multiple_of(align_of::<VioImuSample>());
