@@ -120,6 +120,38 @@ fn process(recording: &Recording) -> Trace {
     }
 }
 
+fn expected(recording: &Recording) -> Trace {
+    Trace {
+        statuses: [VioStatus::Ok; 10],
+        samples: recording.samples,
+        pixels: recording.pixels,
+    }
+}
+
+fn first_mismatch(got: &Trace, expected: &Trace) -> Option<String> {
+    if let Some(index) = got
+        .statuses
+        .iter()
+        .zip(expected.statuses)
+        .position(|(left, right)| *left != right)
+    {
+        return Some(format!("status[{index}]"));
+    }
+    if let Some(index) = got
+        .samples
+        .iter()
+        .zip(expected.samples)
+        .position(|(left, right)| left != &right)
+    {
+        return Some(format!("sample[{index}]"));
+    }
+    got.pixels
+        .iter()
+        .zip(expected.pixels)
+        .position(|(left, right)| left != &right)
+        .map(|index| format!("pixel[{index}]"))
+}
+
 fn create_handle() -> *mut VioEstimator {
     let mut handle = std::ptr::null_mut();
     // SAFETY: The output is a live exclusive pointer slot.
@@ -141,9 +173,8 @@ fn serial_handles_initialize_independently() {
     assert_eq!(RIGHT.samples[1].timestamp_seconds, 4.5);
     assert_eq!(RIGHT.pixels, [50, 60, 70, 80]);
     let left_trace = process(&LEFT);
-    assert_eq!(left_trace.statuses, [VioStatus::Ok; 10]);
-    assert_eq!(left_trace.samples, LEFT.samples);
-    assert_eq!(left_trace.pixels, LEFT.pixels);
+    assert_eq!(first_mismatch(&left_trace, &expected(&LEFT)), None);
+    assert_eq!(left_trace, expected(&LEFT));
     // SAFETY: Each handle is live and exclusively owned until its destroy call.
     unsafe {
         assert_eq!(vio_estimator_initialize(first, &left), VioStatus::Ok);
