@@ -1,6 +1,8 @@
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
+use std::env::consts;
 use std::hint::black_box;
+use std::process::Command;
 
 use vio_backend::{
     DensePrior, FrameHandle, InertialFactor, KeyframeWindow, LmOptions, NavigationState,
@@ -229,6 +231,41 @@ fn two_solver_cycles_restore_a_full_window() {
     ];
     cycle(&mut window, &mut live);
     cycle(&mut window, &mut live);
+    assert!(window.get(live[0]).is_ok());
+    assert!(window.get(live[1]).is_ok());
+}
+
+const WARM_UP: usize = 4;
+const ITERATIONS: usize = 16;
+
+#[test]
+fn repeated_solver_cycles_allocate_nothing_after_workspace_creation() {
+    let mut window = KeyframeWindow::<2>::new();
+    let mut live = [
+        window.insert(state()).unwrap(),
+        window.insert(state()).unwrap(),
+    ];
+    for _ in 0..WARM_UP {
+        cycle(&mut window, &mut live);
+    }
+    start_tracking();
+    for _ in 0..ITERATIONS {
+        cycle(&mut window, &mut live);
+    }
+    let allocated = stop_tracking();
+    let compiler = Command::new("rustc")
+        .arg("--version")
+        .output()
+        .expect("query rustc version");
+    eprintln!(
+        "Target: {}-{}; compiler: {}; workload: 3-sample inertial integration, \
+         15-DoF LM solve and one-frame marginalization; warm-up: {WARM_UP}; \
+         samples: {ITERATIONS}; allocations: {allocated}",
+        consts::ARCH,
+        consts::OS,
+        String::from_utf8_lossy(&compiler.stdout).trim()
+    );
+    assert_eq!(allocated, 0);
     assert!(window.get(live[0]).is_ok());
     assert!(window.get(live[1]).is_ok());
 }
