@@ -1,6 +1,7 @@
 //! Vectorized Lucas-Kanade patch accumulation with a scalar reference path.
 
-use crate::patch::{PatchError, PatchSample};
+use crate::patch::{sample_patch, PatchError, PatchSample};
+use crate::pyramid::GrayImage;
 
 /// Failure while accumulating a patch or refining a track.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -129,4 +130,27 @@ pub fn accumulate(
         acc.squared_error += tail.squared_error;
     }
     Ok(acc)
+}
+
+fn sample_template(
+    reference: GrayImage<'_>,
+    (x, y): (f64, f64),
+) -> Result<[PatchSample; AREA], TrackError> {
+    let radius = RADIUS as f64;
+    let blank = PatchSample {
+        intensity: 0.0,
+        dx: 0.0,
+        dy: 0.0,
+    };
+    let mut template = [blank; AREA];
+    sample_patch(
+        reference,
+        (x - radius, y - radius),
+        (SIDE, SIDE),
+        &mut template,
+    )
+    .map_err(TrackError::Sampling)?;
+    let start = accumulate(&template, &template)?;
+    conditioned_determinant(start.xx, start.xy, start.yy)?;
+    Ok(template)
 }
