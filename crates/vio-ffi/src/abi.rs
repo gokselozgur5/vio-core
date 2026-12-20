@@ -1,5 +1,6 @@
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
+use crate::inject::{fire_if_armed, InjectSite};
 use crate::{VioEstimator, VioStatus};
 
 pub(crate) fn guard(call: impl FnOnce() -> VioStatus) -> VioStatus {
@@ -23,6 +24,7 @@ pub unsafe extern "C" fn vio_estimator_create(out: *mut *mut VioEstimator) -> Vi
         if let Err(status) = check_pointer(out) {
             return status;
         }
+        fire_if_armed(InjectSite::Create);
         let handle = Box::into_raw(Box::<VioEstimator>::default());
         // SAFETY: The output passed the pointer checks and the caller grants exclusive writes.
         unsafe { out.write(handle) };
@@ -52,7 +54,9 @@ pub unsafe extern "C" fn vio_estimator_destroy(handle: *mut VioEstimator) -> Vio
             return status;
         }
         // SAFETY: The caller transfers exclusive ownership of the original Box allocation.
-        unsafe { drop(Box::from_raw(handle)) };
+        let estimator = unsafe { Box::from_raw(handle) };
+        fire_if_armed(InjectSite::Destroy);
+        drop(estimator);
         VioStatus::Ok
     })
 }
@@ -75,6 +79,7 @@ pub unsafe extern "C" fn vio_estimator_initialize(
         if let Err(status) = check_pointer(handle).and_then(|()| check_pointer(options)) {
             return status;
         }
+        fire_if_armed(InjectSite::Initialize);
         // SAFETY: The checked input points to initialized, immutable caller storage.
         let state = NavigationState::try_from(unsafe { &*options });
         let result = state.map_err(WindowError::Numerical).and_then(|state| {
@@ -99,6 +104,7 @@ pub unsafe extern "C" fn vio_estimator_reset(handle: *mut VioEstimator) -> VioSt
         if let Err(status) = check_pointer(handle) {
             return status;
         }
+        fire_if_armed(InjectSite::Reset);
         // SAFETY: The checked handle is live and exclusively accessible by contract.
         unsafe { &mut *handle }.reset();
         VioStatus::Ok
