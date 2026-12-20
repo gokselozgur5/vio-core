@@ -53,3 +53,22 @@ fn rotated_patch_matches_known_sample_pair_comparisons() {
     assert_eq!(turned, BriefDescriptor { bytes: [0x89] });
     assert_ne!(upright, turned);
 }
+
+#[test]
+fn rejects_absent_border_support_and_packs_bits_lsb_first() {
+    let pixels = ramp_pixels();
+    let image = GrayImage::new(&pixels, (16, 16), 16).unwrap();
+    assert_eq!(
+        extract_brief(image, (2.0, 8.0), 0.0),
+        Err(BriefError::IncompleteSupport)
+    );
+    assert_eq!(
+        extract_brief(image, (8.0, 8.0), f64::NAN),
+        Err(BriefError::NonFiniteInput)
+    );
+
+    let descriptor = extract_brief(image, (8.0, 8.0), 0.0).unwrap();
+    assert_eq!(descriptor.bytes[0] & 1, 1);
+    assert_eq!(descriptor.bytes[0] & (1 << 6), 0);
+    assert_eq!(descriptor.bytes, [0x3f]);
+}
