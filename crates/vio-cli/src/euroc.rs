@@ -390,3 +390,20 @@ fn load_views(mav0: &Path) -> Result<Vec<StereoView>, EurocError> {
     }
     Ok(views)
 }
+
+/// Loads EuRoC image, calibration and inertial records from a sequence directory.
+pub fn load_euroc(root: impl AsRef<Path>) -> Result<EurocSequence, EurocError> {
+    let mav0 = mav0_root(root.as_ref());
+    let imu_csv = mav0.join("imu0/data.csv");
+    let imu_yaml = mav0.join("imu0/sensor.yaml");
+    Ok(EurocSequence {
+        imu: load_imu(&imu_csv)?,
+        views: load_views(&mav0)?,
+        cam0: load_camera_calibration(&mav0.join("cam0/sensor.yaml"))?,
+        cam1: load_camera_calibration(&mav0.join("cam1/sensor.yaml"))?,
+        imu_t_bs: {
+            let text = yaml_text(&imu_yaml)?;
+            load_t_bs(&imu_yaml, &text)?
+        },
+    })
+}
