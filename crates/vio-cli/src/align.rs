@@ -41,6 +41,26 @@ fn spread(points: &[[f64; 3]], center: [f64; 3]) -> f64 {
         .sum()
 }
 
+fn covariance(
+    source: &[[f64; 3]],
+    target: &[[f64; 3]],
+    source_center: [f64; 3],
+    target_center: [f64; 3],
+) -> Result<[[f64; 3]; 3], AlignError> {
+    let mut cov = [[0.0; 3]; 3];
+    for (src, dst) in source.iter().zip(target) {
+        for i in 0..3 {
+            for j in 0..3 {
+                cov[i][j] += (dst[i] - target_center[i]) * (src[j] - source_center[j]);
+                if !cov[i][j].is_finite() {
+                    return Err(AlignError::NonFiniteInput);
+                }
+            }
+        }
+    }
+    Ok(cov)
+}
+
 /// Fits a rigid transform from estimated pose translations onto the reference.
 ///
 /// Correspondences follow input order. Scale is held at one.
@@ -65,6 +85,10 @@ pub fn align_rigid(
     let source_center = centroid(&source)?;
     let target_center = centroid(&target)?;
     if spread(&source, source_center) <= 0.0 || spread(&target, target_center) <= 0.0 {
+        return Err(AlignError::Unobservable);
+    }
+    let cov = covariance(&source, &target, source_center, target_center)?;
+    if cov.iter().flatten().all(|entry| *entry == 0.0) {
         return Err(AlignError::Unobservable);
     }
     Err(AlignError::Unobservable)
