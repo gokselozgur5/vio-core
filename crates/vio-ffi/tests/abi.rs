@@ -219,7 +219,7 @@ static int fail(const char *input) {
 int main(void) {
     VioEstimator *handle = NULL;
     VioInitOptions options = {.rotation = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}};
-    unsigned char raw[sizeof(void *) + 1];
+    _Alignas(16) unsigned char raw[sizeof(void *) + 1];
     memset(raw, 0xA5, sizeof raw);
     if (vio_estimator_create(NULL) != VIO_NULL_POINTER) return fail("create null");
     if (vio_estimator_create((VioEstimator **)(raw + 1)) != VIO_MISALIGNED_POINTER)
