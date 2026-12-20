@@ -55,6 +55,24 @@ fn finite<T: Scalar>(value: T) -> Result<T, VioError> {
         .ok_or(VioError::NonFiniteInput)
 }
 
+fn scale_gain<T>(sigma: T) -> Result<T, VioError>
+where
+    T: ScaleOps + From<u8> + From<f32> + Add<Output = T> + Mul<Output = T> + Div<Output = T>,
+{
+    if sigma.abs() < T::from(1.0e-4_f32) {
+        let mut term = T::ONE;
+        let mut gain = T::ONE;
+        let mut k = 1_u8;
+        while k < 8 {
+            term = term * sigma / T::from(k + 1);
+            gain = gain + term;
+            k += 1;
+        }
+        return finite(gain);
+    }
+    finite(sigma.expm1_finite()? / sigma)
+}
+
 fn translation_map<T>(theta: &Vec3<T>, sigma: T) -> Result<Matrix<T, 3, 3>, VioError>
 where
     T: ScaleOps
@@ -73,7 +91,7 @@ where
         return So3::left_jacobian(theta);
     }
     let scale = sigma.exp_finite()?;
-    let gain = finite(sigma.expm1_finite()? / sigma)?;
+    let gain = scale_gain(sigma)?;
     let (angle, _) = So3::angle_axis(theta)?;
     if angle == T::ZERO {
         let rows =
