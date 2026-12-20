@@ -7,7 +7,7 @@ use std::{
     path::PathBuf,
     process::Command,
 };
-use vio_ffi::{VioGrayImageView, VioInitOptions, VioStatus};
+use vio_ffi::{VioGrayImageView, VioImuSample, VioImuView, VioInitOptions, VioStatus};
 
 struct Scratch(PathBuf);
 
@@ -89,7 +89,7 @@ fn compare_layout(stdout: &str) {
     );
 }
 
-fn layout_cases() -> [(&'static str, usize); 16] {
+fn layout_cases() -> [(&'static str, usize); 27] {
     [
         ("VioStatus.size", size_of::<VioStatus>()),
         ("VioStatus.align", align_of::<VioStatus>()),
@@ -131,6 +131,29 @@ fn layout_cases() -> [(&'static str, usize); 16] {
             "VioGrayImageView.row_stride_bytes",
             offset_of!(VioGrayImageView, row_stride_bytes),
         ),
+        ("VioImuSample.size", size_of::<VioImuSample>()),
+        ("VioImuSample.align", align_of::<VioImuSample>()),
+        (
+            "VioImuSample.timestamp_seconds",
+            offset_of!(VioImuSample, timestamp_seconds),
+        ),
+        (
+            "VioImuSample.gyro_rad_per_sec",
+            offset_of!(VioImuSample, gyro_rad_per_sec),
+        ),
+        (
+            "VioImuSample.accel_m_per_sec2",
+            offset_of!(VioImuSample, accel_m_per_sec2),
+        ),
+        ("VioImuView.size", size_of::<VioImuView>()),
+        ("VioImuView.align", align_of::<VioImuView>()),
+        ("VioImuView.data", offset_of!(VioImuView, data)),
+        ("VioImuView.len_bytes", offset_of!(VioImuView, len_bytes)),
+        ("VioImuView.count", offset_of!(VioImuView, count)),
+        (
+            "VioImuView.sample_stride_bytes",
+            offset_of!(VioImuView, sample_stride_bytes),
+        ),
     ]
 }
 
@@ -155,6 +178,17 @@ int main(void) {
     ROW("VioGrayImageView.width", offsetof(VioGrayImageView, width));
     ROW("VioGrayImageView.height", offsetof(VioGrayImageView, height));
     ROW("VioGrayImageView.row_stride_bytes", offsetof(VioGrayImageView, row_stride_bytes));
+    ROW("VioImuSample.size", sizeof(VioImuSample));
+    ROW("VioImuSample.align", _Alignof(VioImuSample));
+    ROW("VioImuSample.timestamp_seconds", offsetof(VioImuSample, timestamp_seconds));
+    ROW("VioImuSample.gyro_rad_per_sec", offsetof(VioImuSample, gyro_rad_per_sec));
+    ROW("VioImuSample.accel_m_per_sec2", offsetof(VioImuSample, accel_m_per_sec2));
+    ROW("VioImuView.size", sizeof(VioImuView));
+    ROW("VioImuView.align", _Alignof(VioImuView));
+    ROW("VioImuView.data", offsetof(VioImuView, data));
+    ROW("VioImuView.len_bytes", offsetof(VioImuView, len_bytes));
+    ROW("VioImuView.count", offsetof(VioImuView, count));
+    ROW("VioImuView.sample_stride_bytes", offsetof(VioImuView, sample_stride_bytes));
     return 0;
 }
 "#;
