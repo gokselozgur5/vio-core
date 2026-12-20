@@ -13,5 +13,8 @@ pub use radtan::RadTan;
 mod kb;
 pub use kb::KannalaBrandt;
 
+mod double_sphere;
+pub use double_sphere::DoubleSphere;
+
 mod camjac;
 pub use camjac::{BearingJacobian, ProjectionJacobian};
