@@ -341,3 +341,52 @@ fn load_camera_calibration(path: &Path) -> Result<CameraCalibration, EurocError>
         t_bs: load_t_bs(path, &text)?,
     })
 }
+
+fn mav0_root(root: &Path) -> PathBuf {
+    let nested = root.join("mav0");
+    if nested.is_dir() {
+        nested
+    } else {
+        root.to_path_buf()
+    }
+}
+
+fn load_views(mav0: &Path) -> Result<Vec<StereoView>, EurocError> {
+    let cam0_csv = mav0.join("cam0/data.csv");
+    let cam1_csv = mav0.join("cam1/data.csv");
+    let left = load_camera_csv(&cam0_csv)?;
+    let right = load_camera_csv(&cam1_csv)?;
+    if left.len() != right.len() {
+        return Err(EurocError::UnpairedView {
+            path: cam1_csv,
+            line: 0,
+            timestamp_ns: 0,
+        });
+    }
+    let mut views = Vec::with_capacity(left.len());
+    for ((line, timestamp_ns, left_name), (_, right_stamp, right_name)) in
+        left.into_iter().zip(right)
+    {
+        if timestamp_ns != right_stamp {
+            return Err(EurocError::UnpairedView {
+                path: cam1_csv.clone(),
+                line,
+                timestamp_ns,
+            });
+        }
+        views.push(StereoView {
+            timestamp_ns,
+            cam0: ImageRecord {
+                timestamp_ns,
+                bytes: read_image(&mav0.join("cam0/data"), &left_name)?,
+                filename: left_name,
+            },
+            cam1: ImageRecord {
+                timestamp_ns: right_stamp,
+                bytes: read_image(&mav0.join("cam1/data"), &right_name)?,
+                filename: right_name,
+            },
+        });
+    }
+    Ok(views)
+}
