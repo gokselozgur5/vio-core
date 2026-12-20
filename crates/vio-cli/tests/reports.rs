@@ -1,8 +1,8 @@
 #![forbid(unsafe_code)]
 
 use vio_cli::{
-    absolute_trajectory_error, parse_frame, parse_imu, relative_pose_error, replay, Alignment,
-    SequenceMetrics, TimedPose,
+    absolute_trajectory_error, parse_frame, parse_imu, relative_pose_error, replay,
+    write_metrics_csv, write_metrics_json, Alignment, SequenceMetrics, TimedPose,
 };
 use vio_math::{Se3, So3, Vec3};
 
@@ -53,6 +53,18 @@ fn repeated_replay_matches_canonical_pose_checksums() {
     }
     assert_eq!(checksum(&first), checksum(&second));
     assert_eq!(evaluate(&first), evaluate(&second));
+    assert_eq!(export(&evaluate(&first)), export(&evaluate(&second)));
+}
+
+fn export(record: &SequenceMetrics) -> (String, String) {
+    let mut csv = Vec::new();
+    let mut json = Vec::new();
+    write_metrics_csv(&mut csv, std::slice::from_ref(record)).unwrap();
+    write_metrics_json(&mut json, std::slice::from_ref(record)).unwrap();
+    (
+        String::from_utf8(csv).unwrap(),
+        String::from_utf8(json).unwrap(),
+    )
 }
 
 fn reference() -> Vec<TimedPose> {
