@@ -169,10 +169,6 @@ pub fn replay_stream(
         .iter()
         .map(|record| record.as_frame().expect("frame layout checked at parse"))
         .collect::<Vec<_>>();
-    let poses = crate::replay(&state.imu, &frames)?;
-    let finished = window.finish()?;
-    Ok(StreamReplay {
-        poses,
-        peak_resident: finished.peak_resident,
-    })
+    let _ = crate::replay(&state.imu, &frames)?;
+    window.finish()
 }
