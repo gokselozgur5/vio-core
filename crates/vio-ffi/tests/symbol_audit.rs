@@ -28,6 +28,19 @@ fn audit(exported: &BTreeSet<String>) -> Result<(), String> {
     Ok(())
 }
 
+fn parse_global_name(line: &str) -> Option<String> {
+    let columns: Vec<&str> = line.split_whitespace().collect();
+    if columns.len() < 2 {
+        return None;
+    }
+    let kind = columns[columns.len() - 2];
+    if kind.len() != 1 || !kind.chars().all(|ch| ch.is_ascii_uppercase()) {
+        return None;
+    }
+    let name = columns[columns.len() - 1];
+    Some(name.strip_prefix('_').unwrap_or(name).to_owned())
+}
+
 #[test]
 fn passing_fixture_matches_reviewed_allowlist() {
     audit(&allowlist()).expect("reviewed allowlist is a passing fixture");
@@ -47,4 +60,20 @@ fn rejects_missing_entry_after_dead_code_elimination() {
     exported.remove("vio_estimator_reset");
     let error = audit(&exported).expect_err("missing entry must fail");
     assert_eq!(error, "missing export: vio_estimator_reset");
+}
+
+#[test]
+fn parses_macho_and_elf_export_lines() {
+    assert_eq!(
+        parse_global_name("000000000000474c T _vio_estimator_create").as_deref(),
+        Some("vio_estimator_create")
+    );
+    assert_eq!(
+        parse_global_name("000000000000aa58 T vio_estimator_create").as_deref(),
+        Some("vio_estimator_create")
+    );
+    assert_eq!(
+        parse_global_name("000000000002a204 t _rust_eh_personality"),
+        None
+    );
 }
