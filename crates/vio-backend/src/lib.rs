@@ -56,7 +56,7 @@ mod dynamic;
 pub use dynamic::{initialize_dynamic, DynamicError, DynamicEstimate, DynamicInterval};
 
 mod handover;
-pub use handover::{InitializationEvent, InitializationHandover};
+pub use handover::{HandoverError, InitializationEvent, InitializationHandover};
 mod alignment;
 mod scale;
 mod velocity;

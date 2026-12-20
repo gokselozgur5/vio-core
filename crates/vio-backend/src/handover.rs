@@ -1,4 +1,11 @@
-use crate::{DynamicEstimate, StationaryEstimate};
+use crate::{DynamicError, DynamicEstimate, StationaryError, StationaryEstimate};
+
+/// Why an observation history could not be classified.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HandoverError {
+    Stationary(StationaryError),
+    Dynamic(DynamicError),
+}
 
 /// A successful visual-inertial initialization selected from an observation history.
 #[derive(Debug, Clone, Copy, PartialEq)]
