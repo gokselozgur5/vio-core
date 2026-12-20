@@ -38,3 +38,12 @@ fn two_rates_match_analytic_velocity_variance() {
         assert!((actual - expected).abs() < 1e-12, "{actual} != {expected}");
     }
 }
+
+#[test]
+fn per_sample_density_interpretation_misses_analytic_variance() {
+    let analytic = DENSITY * DURATION_S;
+    let mistaken = velocity_variance(500_000_000, DENSITY);
+    let per_sample = DENSITY * DURATION_S * 0.5;
+    assert!((mistaken - per_sample).abs() < 1e-12);
+    assert!((mistaken - analytic).abs() > 1e-6);
+}
