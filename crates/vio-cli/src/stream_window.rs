@@ -191,6 +191,9 @@ impl StreamState {
         if !self.pending.is_empty() {
             return Err(ReplayError::FrameOutsideImuSpan.into());
         }
+        while self.imu.len() > 2 {
+            self.advance_window()?;
+        }
         if let Some(&last) = self.imu.last() {
             let mut motion = self
                 .at_end
