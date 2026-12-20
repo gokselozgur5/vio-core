@@ -73,3 +73,17 @@ frame 2000000 1 1 0
     let streamed = replay_stream(Cursor::new(trace.as_bytes()), 8).unwrap();
     assert_eq!(streamed.poses, in_memory(trace));
 }
+
+#[test]
+fn rejects_invalid_terminal_imu_after_earlier_frames() {
+    let trace = "\
+imu 0 0 0 0 0 0 9.81
+imu 1000000 0 0 0 0 0 9.81
+imu 2000000 0 0 0 0 0 161
+frame 0 1 1 0
+frame 1000000 1 1 0
+";
+    let error = replay_stream(Cursor::new(trace.as_bytes()), 8).unwrap_err();
+    let text = error.to_string();
+    assert!(text.contains("InvalidImuSample"), "{text}");
+}
