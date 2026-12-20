@@ -163,3 +163,48 @@ pub(crate) fn sin_cos(value: f64) -> (f64, f64) {
     };
     (if value.is_sign_negative() { -sin } else { sin }, cos)
 }
+
+fn nearest_i32(value: f64) -> i32 {
+    if value >= 0.0 {
+        (value + 0.5) as i32
+    } else {
+        (value - 0.5) as i32
+    }
+}
+
+fn times_pow2(value: f64, exponent: i32) -> f64 {
+    let power = |shift: i32| f64::from_bits(((shift + 1023) as u64) << 52);
+    if exponent > 1023 {
+        value * power(1023) * power(exponent - 1023)
+    } else if exponent < -1022 {
+        value * power(-1022) * power(exponent + 1022)
+    } else {
+        value * power(exponent)
+    }
+}
+
+/// Computes e^value, overflowing to infinity and underflowing to zero.
+pub(crate) fn exp(value: f64) -> f64 {
+    if value.is_nan() {
+        return f64::NAN;
+    }
+    if value > 709.782_712_893_384 {
+        return f64::INFINITY;
+    }
+    if value < -745.133_219_101_941_1 {
+        return 0.0;
+    }
+    const LN2_HI: f64 = 6.931_471_803_691_238e-1;
+    const LN2_LO: f64 = 1.908_214_929_270_587_7e-10;
+    let n = nearest_i32(value / core::f64::consts::LN_2);
+    let remainder = (value - f64::from(n) * LN2_HI) - f64::from(n) * LN2_LO;
+    let mut term = 1.0;
+    let mut sum = 1.0;
+    let mut k = 1;
+    while k <= 18 {
+        term *= remainder / f64::from(k);
+        sum += term;
+        k += 1;
+    }
+    times_pow2(sum, n)
+}
