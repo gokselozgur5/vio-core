@@ -10,6 +10,7 @@ mod output;
 mod replay;
 mod rpe;
 mod stream;
+mod stream_window;
 
 pub use align::{align_rigid, AlignError};
 pub use ate::{absolute_trajectory_error, AteError, AteReport};
