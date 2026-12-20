@@ -57,16 +57,34 @@ impl StreamState {
         {
             return Err(ReplayError::Imu(vio_math::VioError::NonMonotonicTimestamp).into());
         }
-        if self.origin_ns.is_none() {
+        if let Some(origin) = self.origin_ns {
+            if sample.timestamp_ns.checked_sub(origin).is_none() {
+                return Err(ReplayError::Imu(vio_math::VioError::InvalidParameter).into());
+            }
+        } else {
             self.origin_ns = Some(sample.timestamp_ns);
             self.motion = Some(MotionIntegrator::<f64>::new(Vec3::zeros(), Vec3::zeros())?);
-            self.start = Some(sample);
-        } else {
-            self.end = Some(sample);
-            self.integrate_window()?;
         }
         self.last_imu_ns = Some(sample.timestamp_ns);
+        if self.start.is_none() {
+            self.start = Some(sample);
+            self.emit_ready()?;
+            return Ok(());
+        }
+        if self.end.is_some() {
+            self.advance_window()?;
+        }
+        self.end = Some(sample);
+        self.integrate_window()?;
+        self.emit_ready()
+    }
+
+    fn advance_window(&mut self) -> Result<(), StreamError> {
         self.emit_ready()?;
+        self.motion = self.at_end.clone();
+        self.start = self.end;
+        self.end = None;
+        self.at_end = None;
         self.release();
         Ok(())
     }
