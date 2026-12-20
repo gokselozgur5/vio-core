@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use vio_imu::MotionSample;
 use vio_math::VioError;
 
 /// A typed failure while reading an EuRoC directory.
@@ -66,3 +67,38 @@ impl std::fmt::Display for EurocError {
 }
 
 impl std::error::Error for EurocError {}
+
+/// Pinhole calibration and body-to-camera extrinsics from one EuRoC camera.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CameraCalibration {
+    pub resolution: [usize; 2],
+    pub intrinsics: [f64; 4],
+    pub distortion: [f64; 4],
+    pub t_bs: [[f64; 4]; 4],
+}
+
+/// One camera image record with integer nanosecond timestamp and file bytes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImageRecord {
+    pub timestamp_ns: i64,
+    pub filename: String,
+    pub bytes: Vec<u8>,
+}
+
+/// Paired left and right camera views that share a timestamp.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StereoView {
+    pub timestamp_ns: i64,
+    pub cam0: ImageRecord,
+    pub cam1: ImageRecord,
+}
+
+/// Image, calibration and inertial records loaded from an EuRoC directory.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EurocSequence {
+    pub imu: Vec<MotionSample<f64>>,
+    pub views: Vec<StereoView>,
+    pub cam0: CameraCalibration,
+    pub cam1: CameraCalibration,
+    pub imu_t_bs: [[f64; 4]; 4],
+}
