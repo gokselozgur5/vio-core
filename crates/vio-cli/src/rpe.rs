@@ -146,11 +146,24 @@ pub fn relative_pose_error(
         translation_residuals.push(translation);
         rotation_residuals.push(rotation);
     }
+    let translation_rmse = rmse(&translation_residuals)?;
+    let rotation_rmse = rmse(&rotation_residuals)?;
     Ok(RpeReport {
-        translation_rmse: 0.0,
-        rotation_rmse: 0.0,
+        translation_rmse,
+        rotation_rmse,
         translation_residuals,
         rotation_residuals,
         skipped,
     })
+}
+
+fn rmse(residuals: &[f64]) -> Result<f64, RpeError> {
+    let mean_square =
+        residuals.iter().map(|value| value * value).sum::<f64>() / residuals.len() as f64;
+    let value = mean_square.sqrt();
+    if value.is_finite() {
+        Ok(value)
+    } else {
+        Err(RpeError::NonFiniteInput)
+    }
 }
