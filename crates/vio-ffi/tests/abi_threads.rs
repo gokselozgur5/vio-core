@@ -251,3 +251,40 @@ fn concurrent_recordings_match_serial_execution() {
         panic!("right {item}");
     }
 }
+
+#[test]
+fn thread_local_errors_stay_isolated() {
+    let barrier = std::sync::Arc::new(std::sync::Barrier::new(2));
+    let left_barrier = std::sync::Arc::clone(&barrier);
+    let left = std::thread::spawn(move || {
+        let handle = create_handle();
+        let mut bad = LEFT.options;
+        bad.gyro_bias[0] = f64::NAN;
+        left_barrier.wait();
+        // SAFETY: This worker owns the handle and live options exclusively.
+        let failed = unsafe { vio_estimator_initialize(handle, &bad) };
+        let recovered = unsafe { vio_estimator_initialize(handle, &LEFT.options) };
+        let destroyed = unsafe { vio_estimator_destroy(handle) };
+        (failed, recovered, destroyed)
+    });
+    let right = std::thread::spawn(move || {
+        let mut sample = ZERO_SAMPLE;
+        barrier.wait();
+        // SAFETY: A null view is rejected before payload access. Output is live.
+        let failed = unsafe { vio_imu_read(std::ptr::null(), 0, &mut sample) };
+        let handle = create_handle();
+        let initialized = unsafe { vio_estimator_initialize(handle, &RIGHT.options) };
+        let destroyed = unsafe { vio_estimator_destroy(handle) };
+        (failed, sample, initialized, destroyed)
+    });
+    let (left_failed, left_recovered, left_destroyed) = left.join().expect("left worker");
+    let (right_failed, right_sample, right_initialized, right_destroyed) =
+        right.join().expect("right worker");
+    assert_eq!(left_failed, VioStatus::NonFiniteInput);
+    assert_eq!(right_failed, VioStatus::NullPointer);
+    assert_eq!(right_sample, ZERO_SAMPLE);
+    assert_eq!(left_recovered, VioStatus::Ok);
+    assert_eq!(right_initialized, VioStatus::Ok);
+    assert_eq!(left_destroyed, VioStatus::Ok);
+    assert_eq!(right_destroyed, VioStatus::Ok);
+}
