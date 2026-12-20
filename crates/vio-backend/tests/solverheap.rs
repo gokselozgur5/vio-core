@@ -3,8 +3,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 use vio_backend::{
-    FrameHandle, InertialFactor, KeyframeWindow, LmOptions, NavigationState, NormalEquations,
-    RobustLoss,
+    DensePrior, FrameHandle, InertialFactor, KeyframeWindow, LmOptions, NavigationState,
+    NormalEquations, RobustLoss,
 };
 use vio_imu::{ImuNoise, MotionSample};
 use vio_math::{Matrix, Se3, Vec3};
@@ -147,4 +147,36 @@ fn two_frame_inertial_solve_keeps_both_residents() {
     solve(&mut window, frames);
     assert_eq!(window.get(frames[0]), Ok(&state()));
     assert!(window.get(frames[1]).is_ok());
+}
+
+fn batch() -> NormalEquations<30> {
+    let mut batch = NormalEquations::<30> {
+        cost: 7.0,
+        ..Default::default()
+    };
+    for (i, row) in batch.hessian.iter_mut().enumerate() {
+        row[i] = 4.0;
+        row[(i + 15) % 30] = 1.5;
+        batch.gradient[i] = (i as f64 - 9.0) / 13.0;
+    }
+    batch
+}
+
+fn marginalize(window: &mut KeyframeWindow<2>, frames: [FrameHandle; 2]) -> DensePrior<15, 1> {
+    window
+        .marginalize_frame::<30, 15, 1>(&frames, frames[0], &batch())
+        .unwrap()
+}
+
+#[test]
+fn marginalizing_one_frame_leaves_the_retained_resident() {
+    let mut window = KeyframeWindow::<2>::new();
+    let frames = [
+        window.insert(state()).unwrap(),
+        window.insert(state()).unwrap(),
+    ];
+    let prior = marginalize(&mut window, frames);
+    assert!(prior.cost(&window).unwrap().is_finite());
+    assert_eq!(window.get(frames[1]), Ok(&state()));
+    assert!(window.get(frames[0]).is_err());
 }
