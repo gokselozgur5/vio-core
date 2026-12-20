@@ -174,20 +174,10 @@ impl<T: Scalar + Add<Output = T> + Mul<Output = T> + Div<Output = T> + Neg<Outpu
     }
 }
 
-impl<T> Sim3<T>
-where
-    T: ScaleOps
-        + From<f32>
-        + From<u8>
-        + Add<Output = T>
-        + Sub<Output = T>
-        + Mul<Output = T>
-        + Div<Output = T>
-        + Neg<Output = T>,
-{
+impl Sim3<f64> {
     /// Exponentiates a tangent ordered as translation, rotation, then log scale.
     /// Returns `NonFiniteInput` for non-finite coordinates or overflow.
-    pub fn exp(tangent: &Matrix<T, 7, 1>) -> Result<Self, VioError> {
+    pub fn exp(tangent: &Matrix<f64, 7, 1>) -> Result<Self, VioError> {
         let [x, y, z, wx, wy, wz, sigma] = tangent.into_rows();
         let rho = Vec3::from_rows([x, y, z]);
         let theta = Vec3::from_rows([wx, wy, wz]);
@@ -200,7 +190,7 @@ where
 
     /// Returns the tangent with the principal rotation vector from [`So3::log`].
     /// Returns `InvalidParameter` for a nonpositive scale and `NonFiniteInput` for overflow.
-    pub fn log(&self) -> Result<Matrix<T, 7, 1>, VioError> {
+    pub fn log(&self) -> Result<Matrix<f64, 7, 1>, VioError> {
         let sigma = self.scale.ln_positive()?;
         let theta = self.rot.log();
         let rho = checked_apply(&invert_map(&translation_map(&theta, sigma)?)?, &self.trans)?;
