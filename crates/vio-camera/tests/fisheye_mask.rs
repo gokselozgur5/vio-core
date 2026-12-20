@@ -1,4 +1,4 @@
-use vio_camera::{CameraModel, KannalaBrandt};
+use vio_camera::{CameraModel, DoubleSphere, KannalaBrandt};
 
 const STEPS: usize = 16;
 
@@ -29,6 +29,29 @@ fn kb_bearing([u, v]: [f64; 2]) -> Option<[f64; 3]> {
     Some([mx / radius * sin, my / radius * sin, cos])
 }
 
+fn ds_camera() -> DoubleSphere<f64> {
+    DoubleSphere::new([300.0, 240.0, 320.0, 200.0], -0.2, 0.6).unwrap()
+}
+
+fn ds_bearing([u, v]: [f64; 2]) -> Option<[f64; 3]> {
+    let mx = (u - 320.0) / 300.0;
+    let my = (v - 200.0) / 240.0;
+    let r2 = mx * mx + my * my;
+    let arg = 1.0 - 0.2 * r2;
+    if arg < 0.0 {
+        return None;
+    }
+    let mz = (1.0 - 0.36 * r2) / (0.6 * arg.sqrt() + 0.4);
+    let second = mz * mz + 0.96 * r2;
+    if second < 0.0 {
+        return None;
+    }
+    let scale = (-0.2 * mz + second.sqrt()) / (mz * mz + r2);
+    let ray = [scale * mx, scale * my, scale * mz + 0.2];
+    let norm = ray[0].hypot(ray[1]).hypot(ray[2]);
+    Some([ray[0] / norm, ray[1] / norm, ray[2] / norm])
+}
+
 #[test]
 fn concentric_rings_cover_both_calibrated_fields() {
     let model = kb_camera();
@@ -41,6 +64,20 @@ fn concentric_rings_cover_both_calibrated_fields() {
                 assert!(
                     (got - want).abs() <= 1e-12,
                     "kb radius {radius} step {step}: {got} vs {want}"
+                );
+            }
+        }
+    }
+    let model = ds_camera();
+    for radius in [0.0, 80.0, 200.0, 400.0, 530.0] {
+        for step in 0..STEPS {
+            let pixel = ring_pixel(320.0, 200.0, radius, step);
+            let expected = ds_bearing(pixel).expect("calibrated double-sphere ring");
+            let actual = components(CameraModel::unproject(&model, &pixel).unwrap());
+            for (got, want) in actual.into_iter().zip(expected) {
+                assert!(
+                    (got - want).abs() <= 1e-12,
+                    "ds radius {radius} step {step}: {got} vs {want}"
                 );
             }
         }
