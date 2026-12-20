@@ -1,4 +1,4 @@
-use vio_frontend::corner::{detect_corners, FastCorner};
+use vio_frontend::corner::{detect_corners, detect_corners_scalar, FastCorner};
 use vio_frontend::fast;
 use vio_frontend::pyramid::GrayImage;
 
@@ -44,4 +44,24 @@ fn matches_scalar_scores_and_tie_order_on_padded_odd_width_frames() {
     assert!(vector[..vector_count]
         .windows(2)
         .all(|pair| (pair[0].y, pair[0].x) < (pair[1].y, pair[1].x)));
+}
+
+#[test]
+fn scalar_fallback_keeps_tail_pixels_in_bounds() {
+    const WIDTH: usize = 21;
+    const HEIGHT: usize = 15;
+    let mut pixels = [90; WIDTH * HEIGHT];
+    pixels[7 * WIDTH + 17] = 220;
+    pixels[11 * WIDTH + 16] = 10;
+    let image = GrayImage::new(&pixels, (WIDTH, HEIGHT), WIDTH).unwrap();
+
+    let mut scalar = [EMPTY; 8];
+    let mut vector = [EMPTY; 8];
+    let scalar_count = detect_corners_scalar(image, 40, &mut scalar).unwrap();
+    let vector_count = detect_corners(image, 40, &mut vector).unwrap();
+    assert_eq!(scalar_count, vector_count);
+    assert_eq!(&scalar[..scalar_count], &vector[..vector_count]);
+    assert!(scalar[..scalar_count]
+        .iter()
+        .all(|corner| corner.x + 3 < WIDTH && corner.y + 3 < HEIGHT));
 }
