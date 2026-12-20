@@ -1,6 +1,6 @@
-use vio_backend::StationaryThresholds;
-use vio_imu::MotionSample;
-use vio_math::Vec3;
+use vio_backend::{DynamicInterval, StationaryThresholds};
+use vio_imu::{MotionDelta, MotionSample};
+use vio_math::{So3, Vec3};
 
 const LIMITS: StationaryThresholds = StationaryThresholds {
     min_samples: 3,
@@ -31,4 +31,45 @@ fn still<const N: usize>() -> [MotionSample; N] {
 
 fn spinning<const N: usize>() -> [MotionSample; N] {
     core::array::from_fn(|i| sample(i as i64, [0.0, 0.0, 9.75], [0.0, 0.0, 0.2]))
+}
+
+fn rest_interval(index: i64) -> DynamicInterval {
+    DynamicInterval {
+        span_ns: [index * 1_000_000_000, (index + 1) * 1_000_000_000],
+        delta: MotionDelta {
+            rotation: So3::identity(),
+            velocity: vec3([0.0, 0.0, 9.75]),
+            position: vec3([0.0, 0.0, 4.875]),
+        },
+    }
+}
+
+fn short_dynamic() -> ([Vec3<f64>; 3], [DynamicInterval; 2]) {
+    ([vec3([0.0; 3]); 3], [rest_interval(0), rest_interval(1)])
+}
+
+fn excited_dynamic() -> ([Vec3<f64>; 4], [DynamicInterval; 3]) {
+    let gravity = [0.0, 0.0, -9.75];
+    let accel = [[1.0, 0.2, 0.0], [-0.4, 1.1, 0.3], [0.5, -0.8, 1.2]];
+    let mut position = [0.0; 3];
+    let mut velocity = [0.1, -0.2, 0.0];
+    let mut positions = [vec3(position); 4];
+    let intervals = core::array::from_fn(|i| {
+        let a = accel[i];
+        for j in 0..3 {
+            position[j] += velocity[j] + 0.5 * a[j];
+            velocity[j] += a[j];
+        }
+        positions[i + 1] = vec3(position);
+        let force = core::array::from_fn(|j| a[j] - gravity[j]);
+        DynamicInterval {
+            span_ns: [i as i64 * 1_000_000_000, (i as i64 + 1) * 1_000_000_000],
+            delta: MotionDelta {
+                rotation: So3::identity(),
+                velocity: vec3(force),
+                position: vec3(force.map(|x| 0.5 * x)),
+            },
+        }
+    });
+    (positions, intervals)
 }
