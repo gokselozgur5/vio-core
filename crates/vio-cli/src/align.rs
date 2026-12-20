@@ -101,6 +101,20 @@ fn jacobi_eigen(mut gram: [[f64; 3]; 3]) -> ([[f64; 3]; 3], [f64; 3]) {
     (sorted, order.map(|i| values[i].max(0.0)))
 }
 
+fn det(m: [[f64; 3]; 3]) -> f64 {
+    m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
+        - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+        + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
+}
+
+fn mul(a: [[f64; 3]; 3], b: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
+    core::array::from_fn(|i| core::array::from_fn(|j| (0..3).map(|k| a[i][k] * b[k][j]).sum()))
+}
+
+fn transpose(m: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
+    core::array::from_fn(|i| core::array::from_fn(|j| m[j][i]))
+}
+
 /// Fits a rigid transform from estimated pose translations onto the reference.
 ///
 /// Correspondences follow input order. Scale is held at one.
@@ -130,6 +144,9 @@ pub fn align_rigid(
     let cov = covariance(&source, &target, source_center, target_center)?;
     if cov.iter().flatten().all(|entry| *entry == 0.0) {
         return Err(AlignError::Unobservable);
+    }
+    if !det(mul(cov, transpose(cov))).is_finite() {
+        return Err(AlignError::NonFiniteInput);
     }
     let gram = core::array::from_fn(|i| {
         core::array::from_fn(|j| (0..3).map(|k| cov[k][i] * cov[k][j]).sum::<f64>())
