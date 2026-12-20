@@ -135,7 +135,7 @@ pub fn align_rigid(
         core::array::from_fn(|j| (0..3).map(|k| cov[k][i] * cov[k][j]).sum::<f64>())
     });
     let (_vectors, values) = jacobi_eigen(gram);
-    if values[0] <= 0.0 {
+    if values[1] <= 1e-24 * values[0].max(1.0) {
         return Err(AlignError::Unobservable);
     }
     Err(AlignError::Unobservable)
