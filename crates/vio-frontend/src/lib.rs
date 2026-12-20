@@ -10,6 +10,7 @@ pub mod fivepoint;
 pub mod grid;
 pub mod klt;
 pub mod patch;
+pub mod parallax;
 mod polynomial;
 pub mod pyramid;
 pub mod ransac;
