@@ -7,6 +7,26 @@ pub struct TimedPose {
     pub pose: Se3<f64>,
 }
 
+pub(crate) fn delta_at_time(
+    motion: &vio_imu::MotionIntegrator<f64>,
+    at_end: &vio_imu::MotionIntegrator<f64>,
+    start: vio_imu::MotionSample<f64>,
+    end: vio_imu::MotionSample<f64>,
+    timestamp_ns: i64,
+) -> Result<vio_imu::MotionDelta<f64>, vio_math::VioError> {
+    Ok(match timestamp_ns {
+        time if time == end.timestamp_ns => at_end.delta(),
+        time if time == start.timestamp_ns => motion.delta(),
+        _ => {
+            let mut partial = motion.clone();
+            let mut boundary = end;
+            boundary.timestamp_ns = timestamp_ns;
+            partial.integrate(&[start, boundary])?;
+            partial.delta()
+        }
+    })
+}
+
 pub(crate) fn pose_from_delta(
     origin_ns: i64,
     timestamp_ns: i64,
@@ -46,17 +66,7 @@ pub fn replay(
         at_end.integrate(pair)?;
         while let Some(frame) = pending.next_if(|frame| frame.timestamp_ns <= end.timestamp_ns) {
             let timestamp_ns = frame.timestamp_ns;
-            let delta = match timestamp_ns {
-                time if time == end.timestamp_ns => at_end.delta(),
-                time if time == start.timestamp_ns => motion.delta(),
-                _ => {
-                    let mut partial = motion.clone();
-                    let mut boundary = end;
-                    boundary.timestamp_ns = timestamp_ns;
-                    partial.integrate(&[start, boundary])?;
-                    partial.delta()
-                }
-            };
+            let delta = delta_at_time(&motion, &at_end, start, end, timestamp_ns)?;
             poses.push(pose_from_delta(imu[0].timestamp_ns, timestamp_ns, delta));
         }
         motion = at_end;
