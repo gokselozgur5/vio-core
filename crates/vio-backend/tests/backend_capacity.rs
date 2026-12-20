@@ -1,8 +1,16 @@
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
+
+use vio_backend::{
+    InverseDepthLandmark, KeyframeWindow, LandmarkError, LandmarkWindow, NavigationState,
+    WindowError,
+};
+use vio_math::{Se3, Vec3};
 
 struct CountingAlloc;
 static ALLOCATIONS: AtomicUsize = AtomicUsize::new(0);
+static LOCK: Mutex<()> = Mutex::new(());
 
 unsafe impl GlobalAlloc for CountingAlloc {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
@@ -22,3 +30,37 @@ unsafe impl GlobalAlloc for CountingAlloc {
 
 #[global_allocator]
 static ALLOCATOR: CountingAlloc = CountingAlloc;
+
+fn frame() -> NavigationState {
+    NavigationState {
+        pose: Se3::identity(),
+        velocity: Vec3::zeros(),
+        gyro_bias: Vec3::zeros(),
+        accel_bias: Vec3::zeros(),
+    }
+}
+
+fn landmark() -> InverseDepthLandmark {
+    InverseDepthLandmark::new([0.1, -0.2], 0.25).unwrap()
+}
+
+#[test]
+fn full_slots_refuse_insertion_without_heap_growth() {
+    let _guard = LOCK.lock().unwrap();
+    let (state, feature) = (frame(), landmark());
+    let mut frames = KeyframeWindow::<2>::new();
+    let mut landmarks = LandmarkWindow::<2>::new();
+    let first_frame = frames.insert(state).unwrap();
+    let second_frame = frames.insert(state).unwrap();
+    let first_landmark = landmarks.insert(feature).unwrap();
+    let second_landmark = landmarks.insert(feature).unwrap();
+
+    let before = ALLOCATIONS.load(Ordering::SeqCst);
+    assert_eq!(frames.insert(state), Err(WindowError::Full));
+    assert_eq!(landmarks.insert(feature), Err(LandmarkError::Full));
+    assert_eq!(ALLOCATIONS.load(Ordering::SeqCst), before);
+    assert_eq!(frames.get(first_frame), Ok(&state));
+    assert_eq!(frames.get(second_frame), Ok(&state));
+    assert_eq!(landmarks.get(first_landmark), Ok(&feature));
+    assert_eq!(landmarks.get(second_landmark), Ok(&feature));
+}
