@@ -96,3 +96,45 @@ fn evaluate(estimated: &[TimedPose]) -> SequenceMetrics {
         rpe_interval_ns: 500_000_000,
     }
 }
+
+fn csv_value(document: &str, key: &str) -> String {
+    let mut lines = document.lines();
+    let header: Vec<_> = lines.next().unwrap().split(',').collect();
+    let row: Vec<_> = lines.next().unwrap().split(',').collect();
+    let index = header.iter().position(|name| *name == key).unwrap();
+    row[index].to_string()
+}
+
+fn json_value(document: &str, key: &str) -> String {
+    let needle = format!("\"{key}\":");
+    let rest = document.split_once(&needle).expect(key).1;
+    match rest.strip_prefix('"') {
+        Some(quoted) => quoted.split('"').next().unwrap().to_string(),
+        None => rest.split([',', '}']).next().unwrap().to_string(),
+    }
+}
+
+#[test]
+fn csv_and_json_share_units_counts_and_alignment() {
+    let record = evaluate(&replay_once());
+    let (csv, json) = export(&record);
+    for key in [
+        "translation_unit",
+        "rotation_unit",
+        "matched",
+        "discarded",
+        "skipped",
+        "alignment",
+        "scale",
+    ] {
+        assert_eq!(
+            csv_value(&csv, key),
+            json_value(&json, key),
+            "first failing input: {key}"
+        );
+    }
+    assert_eq!(csv_value(&csv, "translation_unit"), "m");
+    assert_eq!(csv_value(&csv, "rotation_unit"), "rad");
+    assert_eq!(csv_value(&csv, "alignment"), "se3");
+    assert_eq!(csv_value(&csv, "matched"), record.matched.to_string());
+}
