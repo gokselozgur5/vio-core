@@ -305,3 +305,39 @@ fn matrix4(values: &[f64]) -> [[f64; 4]; 4] {
 fn load_t_bs(path: &Path, text: &str) -> Result<[[f64; 4]; 4], EurocError> {
     Ok(matrix4(&yaml_numbers(path, text, "data", 16)?))
 }
+
+fn load_camera_calibration(path: &Path) -> Result<CameraCalibration, EurocError> {
+    let text = yaml_text(path)?;
+    if yaml_token(path, &text, "camera_model")? != "pinhole"
+        || yaml_token(path, &text, "distortion_model")? != "radial-tangential"
+    {
+        return Err(EurocError::InvalidCalibration {
+            path: path.to_path_buf(),
+            error: VioError::InvalidParameter,
+        });
+    }
+    let resolution = yaml_numbers(path, &text, "resolution", 2)?;
+    if resolution
+        .iter()
+        .any(|value| *value < 1.0 || value.fract() != 0.0)
+    {
+        return Err(EurocError::InvalidCalibration {
+            path: path.to_path_buf(),
+            error: VioError::InvalidParameter,
+        });
+    }
+    let intrinsics = yaml_numbers(path, &text, "intrinsics", 4)?;
+    if intrinsics[0] <= 0.0 || intrinsics[1] <= 0.0 {
+        return Err(EurocError::InvalidCalibration {
+            path: path.to_path_buf(),
+            error: VioError::InvalidParameter,
+        });
+    }
+    let distortion = yaml_numbers(path, &text, "distortion_coefficients", 4)?;
+    Ok(CameraCalibration {
+        resolution: [resolution[0] as usize, resolution[1] as usize],
+        intrinsics: [intrinsics[0], intrinsics[1], intrinsics[2], intrinsics[3]],
+        distortion: [distortion[0], distortion[1], distortion[2], distortion[3]],
+        t_bs: load_t_bs(path, &text)?,
+    })
+}
