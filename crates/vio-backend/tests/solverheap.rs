@@ -6,7 +6,7 @@ use std::process::Command;
 
 use vio_backend::{
     DensePrior, FrameHandle, InertialFactor, KeyframeWindow, LmOptions, NavigationState,
-    NormalEquations, RobustLoss,
+    NormalEquations, RobustLoss, WindowError,
 };
 use vio_imu::{ImuNoise, MotionSample};
 use vio_math::{Matrix, Se3, Vec3};
@@ -268,4 +268,22 @@ fn repeated_solver_cycles_allocate_nothing_after_workspace_creation() {
     assert_eq!(allocated, 0);
     assert!(window.get(live[0]).is_ok());
     assert!(window.get(live[1]).is_ok());
+}
+
+#[test]
+fn full_window_returns_an_explicit_capacity_error() {
+    let mut window = KeyframeWindow::<2>::new();
+    let first = window.insert(state()).unwrap();
+    let second = window.insert(state()).unwrap();
+    start_tracking();
+    let overflow = window.insert(state());
+    let allocated = stop_tracking();
+    assert_eq!(overflow, Err(WindowError::Full));
+    assert_eq!(allocated, 0);
+    assert_eq!(window.get(first), Ok(&state()));
+    assert_eq!(window.get(second), Ok(&state()));
+    assert_eq!(
+        KeyframeWindow::<0>::new().insert(state()),
+        Err(WindowError::Full)
+    );
 }
