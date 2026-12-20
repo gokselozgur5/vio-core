@@ -1,5 +1,5 @@
 use crate::TimedPose;
-use vio_math::VioError;
+use vio_math::{Matrix, Se3, So3, Vec3, VioError};
 
 /// Why two pose tracks could not be aligned.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -9,6 +9,15 @@ pub enum AlignError {
     NonFiniteInput,
     Unobservable,
     Rotation(VioError),
+}
+
+impl From<VioError> for AlignError {
+    fn from(error: VioError) -> Self {
+        match error {
+            VioError::NonFiniteInput => Self::NonFiniteInput,
+            other => Self::Rotation(other),
+        }
+    }
 }
 
 fn translation(pose: &TimedPose) -> Result<[f64; 3], AlignError> {
@@ -166,7 +175,7 @@ fn proper_rotation(cov: [[f64; 3]; 3]) -> Result<[[f64; 3]; 3], AlignError> {
 pub fn align_rigid(
     estimated: &[TimedPose],
     reference: &[TimedPose],
-) -> Result<vio_math::Se3<f64>, AlignError> {
+) -> Result<Se3<f64>, AlignError> {
     if estimated.len() != reference.len() {
         return Err(AlignError::LengthMismatch);
     }
@@ -204,5 +213,17 @@ pub fn align_rigid(
     if det(rotation) <= 0.0 {
         return Err(AlignError::Unobservable);
     }
-    Err(AlignError::Unobservable)
+    let rot = So3::from_matrix(Matrix::from_rows(rotation))?;
+    let origin = rot.act(&Vec3::from_rows(source_center.map(|value| [value])))?;
+    let [[x], [y], [z]] = origin.into_rows();
+    let trans = Vec3::from_rows([
+        [target_center[0] - x],
+        [target_center[1] - y],
+        [target_center[2] - z],
+    ]);
+    if trans.into_rows().iter().flatten().all(|value| value.is_finite()) {
+        Ok(Se3 { rot, trans })
+    } else {
+        Err(AlignError::NonFiniteInput)
+    }
 }
