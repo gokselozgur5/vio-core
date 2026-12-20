@@ -64,9 +64,10 @@ static ALLOCATOR: CountingAlloc = CountingAlloc;
 fn counting_allocator_observes_setup_heap_growth() {
     let _guard = LOCK.lock().unwrap();
     let before = ALLOCATIONS.load(Ordering::SeqCst);
-    let workspace = vec![0u8; 64];
+    let len = 64;
+    let workspace = vec![0u8; len];
     assert!(ALLOCATIONS.load(Ordering::SeqCst) > before);
-    assert_eq!(workspace.len(), 64);
+    assert_eq!(workspace.len(), len);
 }
 
 #[test]
