@@ -1,4 +1,5 @@
 use std::alloc::{GlobalAlloc, Layout, System};
+use std::hint::black_box;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
@@ -179,4 +180,35 @@ fn marginalizing_one_frame_leaves_the_retained_resident() {
     assert!(prior.cost(&window).unwrap().is_finite());
     assert_eq!(window.get(frames[1]), Ok(&state()));
     assert!(window.get(frames[0]).is_err());
+}
+
+fn cycle(window: &mut KeyframeWindow<2>, live: &mut [FrameHandle; 2]) {
+    let factor = integrate();
+    black_box(
+        factor
+            .residual(
+                window.get(live[0]).unwrap(),
+                window.get(live[1]).unwrap(),
+                SPAN,
+                Vec3::zeros(),
+            )
+            .unwrap(),
+    );
+    solve(window, *live);
+    black_box(marginalize(window, *live).cost(window).unwrap());
+    live[0] = live[1];
+    live[1] = window.insert(state()).unwrap();
+}
+
+#[test]
+fn two_solver_cycles_restore_a_full_window() {
+    let mut window = KeyframeWindow::<2>::new();
+    let mut live = [
+        window.insert(state()).unwrap(),
+        window.insert(state()).unwrap(),
+    ];
+    cycle(&mut window, &mut live);
+    cycle(&mut window, &mut live);
+    assert!(window.get(live[0]).is_ok());
+    assert!(window.get(live[1]).is_ok());
 }
