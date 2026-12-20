@@ -1,6 +1,7 @@
+use vio_frontend::klt::{self, KltError};
 use vio_frontend::patch::{sample_bilinear, sample_patch, PatchSample};
 use vio_frontend::pyramid::GrayImage;
-use vio_frontend::track::{accumulate, PatchNormal};
+use vio_frontend::track::{accumulate, track, PatchNormal, TrackError};
 
 const SIDE: usize = 67;
 const WINDOW: usize = 9;
@@ -118,4 +119,34 @@ fn vector_residuals_and_gradients_match_scalar_reference_patches() {
     )
     .unwrap();
     assert_vector_matches_klt_arrays(&reference, &current, &residuals, &dx, &dy, scalar);
+}
+
+fn map_klt(result: Result<(f64, f64), KltError>) -> Result<(f64, f64), TrackError> {
+    result.map_err(|error| match error {
+        KltError::InvalidPyramid => TrackError::InvalidPyramid,
+        KltError::Sampling(error) => TrackError::Sampling(error),
+        KltError::IllConditioned => TrackError::IllConditioned,
+        KltError::Diverged => TrackError::Diverged,
+    })
+}
+
+#[test]
+fn vector_track_decisions_match_scalar_klt() {
+    let pixels: [u8; SIDE * SIDE] =
+        core::array::from_fn(|i| texture((i % SIDE) as f64, (i / SIDE) as f64).round() as u8);
+    let shifted: [u8; SIDE * SIDE] = core::array::from_fn(|i| {
+        texture((i % SIDE) as f64 - 1.35, (i / SIDE) as f64 + 0.65).round() as u8
+    });
+    let image = GrayImage::new(&pixels, (SIDE, SIDE), SIDE).unwrap();
+    let target = GrayImage::new(&shifted, (SIDE, SIDE), SIDE).unwrap();
+    let feature = (33.2, 31.4);
+    let vector = track(&[image], &[target], feature, feature);
+    let scalar = map_klt(klt::track(&[image], &[target], feature, feature));
+    match (vector, scalar) {
+        (Ok(vector), Ok(scalar)) => {
+            assert!((vector.0 - scalar.0).abs() < 1e-6);
+            assert!((vector.1 - scalar.1).abs() < 1e-6);
+        }
+        (vector, scalar) => assert_eq!(vector, scalar),
+    }
 }
