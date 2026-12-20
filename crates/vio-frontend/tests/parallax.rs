@@ -1,0 +1,36 @@
+use vio_frontend::klt::track;
+use vio_frontend::pyramid::GrayImage;
+use vio_frontend::twopoint::BearingMatch;
+use vio_math::Vec3;
+
+const SIDE: usize = 67;
+
+fn texture(x: f64, y: f64) -> f64 {
+    115.0 + 28.0 * (0.24 * x).sin() + 31.0 * (0.19 * y).cos() + 19.0 * (0.14 * (x + y)).sin()
+}
+
+fn tracked_matches(shift: f64) -> [BearingMatch<f64>; 16] {
+    let raster = |dx: f64| {
+        core::array::from_fn::<u8, { SIDE * SIDE }, _>(|i| {
+            texture((i % SIDE) as f64 - dx, (i / SIDE) as f64).round() as u8
+        })
+    };
+    let (reference, target) = (raster(0.0), raster(shift));
+    let reference = GrayImage::new(&reference, (SIDE, SIDE), SIDE).unwrap();
+    let target = GrayImage::new(&target, (SIDE, SIDE), SIDE).unwrap();
+    core::array::from_fn(|i| {
+        let origin = (16.0 + 8.0 * (i % 4) as f64, 16.0 + 8.0 * (i / 4) as f64);
+        let tracked = track(&[reference], &[target], origin, origin).unwrap();
+        let ray =
+            |u: f64, v: f64| Vec3::from_rows([[(u - 33.0) / 200.0], [(v - 33.0) / 200.0], [1.0]]);
+        BearingMatch {
+            source: ray(origin.0, origin.1),
+            destination: ray(tracked.0, tracked.1),
+        }
+    })
+}
+
+#[test]
+fn controlled_sequences_keep_equal_track_counts() {
+    assert_eq!(tracked_matches(0.2).len(), tracked_matches(4.0).len());
+}
