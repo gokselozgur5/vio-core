@@ -124,6 +124,9 @@ where
             core::array::from_fn(|i| core::array::from_fn(|j| if i == j { gain } else { T::ZERO }));
         return Ok(Matrix::from_rows(rows));
     }
+    if angle < T::ONE / T::from(10_000_000.0_f32) {
+        return small_angle_map(theta, sigma);
+    }
     let (sin, cos) = angle.sin_cos();
     let denom = finite(sigma * sigma + angle * angle)?;
     let skew_gain = finite((scale * (sigma * sin - angle * cos) + angle) / (denom * angle))?;
@@ -133,6 +136,45 @@ where
     let skew = [[T::ZERO, -z, y], [z, T::ZERO, -x], [-y, x, T::ZERO]];
     let axis = [x, y, z];
     let squared = x * x + y * y + z * z;
+    let rows = core::array::from_fn(|i| {
+        core::array::from_fn(|j| {
+            let id = if i == j { T::ONE } else { T::ZERO };
+            gain * id + skew_gain * skew[i][j] + square_gain * (axis[i] * axis[j] - id * squared)
+        })
+    });
+    if rows.iter().flatten().all(|v| v.is_finite()) {
+        Ok(Matrix::from_rows(rows))
+    } else {
+        Err(VioError::NonFiniteInput)
+    }
+}
+
+fn small_angle_map<T>(theta: &Vec3<T>, sigma: T) -> Result<Matrix<T, 3, 3>, VioError>
+where
+    T: ScaleOps
+        + From<u8>
+        + From<f32>
+        + Add<Output = T>
+        + Sub<Output = T>
+        + Mul<Output = T>
+        + Div<Output = T>
+        + Neg<Output = T>,
+{
+    let scalar = <T as From<f32>>::from;
+    let gain = moment(sigma, 0)?;
+    let i1 = moment(sigma, 1)?;
+    let i2 = moment(sigma, 2)?;
+    let i3 = moment(sigma, 3)?;
+    let i4 = moment(sigma, 4)?;
+    let i5 = moment(sigma, 5)?;
+    let i6 = moment(sigma, 6)?;
+    let [x, y, z] = theta.into_rows().map(|[c]| c);
+    let squared = x * x + y * y + z * z;
+    let skew_gain = finite(i1 + squared * (squared * i5 / scalar(120.0) - i3 / scalar(6.0)))?;
+    let square_gain =
+        finite(i2 / scalar(2.0) + squared * (squared * i6 / scalar(720.0) - i4 / scalar(24.0)))?;
+    let skew = [[T::ZERO, -z, y], [z, T::ZERO, -x], [-y, x, T::ZERO]];
+    let axis = [x, y, z];
     let rows = core::array::from_fn(|i| {
         core::array::from_fn(|j| {
             let id = if i == j { T::ONE } else { T::ZERO };
