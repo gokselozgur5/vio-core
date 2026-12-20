@@ -72,3 +72,43 @@ pub fn validate_metrics(record: &SequenceMetrics) -> Result<(), MetricsError> {
         Err(MetricsError::InvalidValue)
     }
 }
+
+const CSV_HEADER: &str = "sequence,matched,discarded,skipped,alignment,scale,translation_unit,rotation_unit,ate_rmse_m,rpe_translation_rmse_m,rpe_rotation_rmse_rad,rpe_interval_ns";
+
+fn csv_field(value: &str) -> String {
+    if value
+        .bytes()
+        .any(|byte| matches!(byte, b',' | b'"' | b'\n' | b'\r'))
+    {
+        format!("\"{}\"", value.replace('"', "\"\""))
+    } else {
+        value.to_string()
+    }
+}
+
+fn csv_row(record: &SequenceMetrics) -> String {
+    format!(
+        "{},{},{},{},{},{},m,rad,{},{},{},{}",
+        csv_field(&record.sequence),
+        record.matched,
+        record.discarded,
+        record.skipped,
+        record.alignment.as_str(),
+        record.scale,
+        record.ate_rmse_m,
+        record.rpe_translation_rmse_m,
+        record.rpe_rotation_rmse_rad,
+        record.rpe_interval_ns
+    )
+}
+
+fn csv_document(records: &[SequenceMetrics]) -> Result<String, MetricsError> {
+    let mut out = String::from(CSV_HEADER);
+    out.push('\n');
+    for record in records {
+        validate_metrics(record)?;
+        out.push_str(&csv_row(record));
+        out.push('\n');
+    }
+    Ok(out)
+}
