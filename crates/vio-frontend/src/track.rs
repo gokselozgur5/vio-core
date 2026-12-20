@@ -1,6 +1,6 @@
 //! Vectorized Lucas-Kanade patch accumulation with a scalar reference path.
 
-use crate::patch::{sample_patch, PatchError, PatchSample};
+use crate::patch::{sample_bilinear, sample_patch, PatchError, PatchSample};
 use crate::pyramid::GrayImage;
 
 /// Failure while accumulating a patch or refining a track.
@@ -153,4 +153,44 @@ fn sample_template(
     let start = accumulate(&template, &template)?;
     conditioned_determinant(start.xx, start.xy, start.yy)?;
     Ok(template)
+}
+
+fn track_level(
+    reference: GrayImage<'_>,
+    target: GrayImage<'_>,
+    origin: (f64, f64),
+    (mut u, mut v): (f64, f64),
+) -> Result<(f64, f64), TrackError> {
+    let radius = RADIUS as f64;
+    let template = sample_template(reference, origin)?;
+    let blank = PatchSample {
+        intensity: 0.0,
+        dx: 0.0,
+        dy: 0.0,
+    };
+    let mut current = [blank; AREA];
+    for _ in 0..24 {
+        for (index, sample) in current.iter_mut().enumerate() {
+            let i = (index % SIDE) as f64 - radius;
+            let j = (index / SIDE) as f64 - radius;
+            *sample = sample_bilinear(target, (u + i, v + j)).map_err(TrackError::Sampling)?;
+        }
+        let normal = accumulate(&template, &current)?;
+        let det = conditioned_determinant(normal.xx, normal.xy, normal.yy)?;
+        let du = (normal.yy * normal.bx - normal.xy * normal.by) / det;
+        let dv = (normal.xx * normal.by - normal.xy * normal.bx) / det;
+        let step = du * du + dv * dv;
+        if !step.is_finite() || step > 16.0 {
+            return Err(TrackError::Diverged);
+        }
+        if step <= 1e-6 {
+            if normal.squared_error > AREA as f64 * 400.0 {
+                return Err(TrackError::Diverged);
+            }
+            return Ok((u, v));
+        }
+        u += du;
+        v += dv;
+    }
+    Err(TrackError::Diverged)
 }
