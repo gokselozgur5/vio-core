@@ -1,4 +1,7 @@
+use vio_backend::{NormalEquations, RobustLoss};
+
 const RESIDUAL: [f64; 2] = [3.0, 4.0];
+const IDENTITY: [[f64; 2]; 2] = [[1.0, 0.0], [0.0, 1.0]];
 
 fn close(actual: f64, expected: f64) {
     assert!((actual - expected).abs() < 1e-12, "{actual} != {expected}");
@@ -24,4 +27,44 @@ fn rotation_preserves_two_component_residual_norm() {
     close(norm(rotated), 5.0);
     close(rotated[0], 0.0);
     close(rotated[1], 5.0);
+}
+
+fn equations(loss: RobustLoss, residual: [f64; 2]) -> NormalEquations<2> {
+    let mut normal = NormalEquations::default();
+    normal.add_block(loss, &residual, &IDENTITY).unwrap();
+    normal
+}
+
+fn huber_cost(scale: f64, radius: f64) -> f64 {
+    if radius <= scale {
+        (0.5 * radius) * radius
+    } else {
+        scale * (radius - 0.5 * scale)
+    }
+}
+
+fn huber_gradient(scale: f64, residual: [f64; 2]) -> [f64; 2] {
+    let radius = norm(residual);
+    if radius == 0.0 || radius <= scale {
+        residual
+    } else {
+        let weight = scale / radius;
+        [weight * residual[0], weight * residual[1]]
+    }
+}
+
+#[test]
+fn vector_huber_keeps_loss_and_rotates_the_gradient() {
+    let loss = RobustLoss::Huber { scale: 2.0 };
+    let rotated = rotate(RESIDUAL);
+    let before = equations(loss, RESIDUAL);
+    let after = equations(loss, rotated);
+    close(before.cost, huber_cost(2.0, 5.0));
+    close(after.cost, before.cost);
+    let gradient = huber_gradient(2.0, RESIDUAL);
+    let expected = rotate(gradient);
+    close(before.gradient[0], gradient[0]);
+    close(before.gradient[1], gradient[1]);
+    close(after.gradient[0], expected[0]);
+    close(after.gradient[1], expected[1]);
 }
