@@ -4,7 +4,9 @@ use vio_math::{Scalar, VioError};
 
 use crate::CameraModel;
 
-pub trait PixelCoord: Scalar + Add<Output = Self> + Sub<Output = Self> + Mul<Output = Self> {
+pub trait PixelCoord:
+    Scalar + Add<Output = Self> + Sub<Output = Self> + Mul<Output = Self>
+{
     fn from_index(index: usize) -> Self;
     fn floor_index(self) -> Option<usize>;
 }
@@ -169,10 +171,10 @@ impl<'a, T: PixelCoord> UndistortMap<'a, T> {
         let u = x - T::from_index(ix);
         let v = y - T::from_index(iy);
         Ok(core::array::from_fn(|axis| {
-            let top = corners[0].source[axis]
-                + u * (corners[1].source[axis] - corners[0].source[axis]);
-            let bottom = corners[2].source[axis]
-                + u * (corners[3].source[axis] - corners[2].source[axis]);
+            let top =
+                corners[0].source[axis] + u * (corners[1].source[axis] - corners[0].source[axis]);
+            let bottom =
+                corners[2].source[axis] + u * (corners[3].source[axis] - corners[2].source[axis]);
             top + v * (bottom - top)
         }))
     }
