@@ -7,6 +7,23 @@ pub struct TimedPose {
     pub pose: Se3<f64>,
 }
 
+pub(crate) fn pose_from_delta(
+    origin_ns: i64,
+    timestamp_ns: i64,
+    delta: vio_imu::MotionDelta<f64>,
+) -> TimedPose {
+    let seconds = (timestamp_ns - origin_ns) as f64 * 1e-9;
+    let mut position = delta.position.into_rows();
+    position[2][0] -= 0.5 * 9.81 * seconds * seconds;
+    TimedPose {
+        timestamp_ns,
+        pose: Se3 {
+            rot: delta.rotation,
+            trans: vio_math::Vec3::from_rows(position),
+        },
+    }
+}
+
 /// Emits one body-to-world pose per frame using zero initial velocity and biases
 /// and gravity of -9.81 m/s² along world Z. The first IMU timestamp is the origin.
 /// IMU boundaries precede tied frames. Tied frames retain their input order.
@@ -40,14 +57,7 @@ pub fn replay(
                     partial.delta()
                 }
             };
-            let seconds = (timestamp_ns - imu[0].timestamp_ns) as f64 * 1e-9;
-            let mut position = delta.position.into_rows();
-            position[2][0] -= 0.5 * 9.81 * seconds * seconds;
-            let pose = Se3 {
-                rot: delta.rotation,
-                trans: Vec3::from_rows(position),
-            };
-            poses.push(TimedPose { timestamp_ns, pose });
+            poses.push(pose_from_delta(imu[0].timestamp_ns, timestamp_ns, delta));
         }
         motion = at_end;
     }
