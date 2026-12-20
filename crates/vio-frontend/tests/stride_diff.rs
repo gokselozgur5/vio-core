@@ -1,6 +1,13 @@
+use vio_frontend::corner::{detect_corners_scalar, FastCorner};
 use vio_frontend::pyramid::GrayImage;
 
 const PAD: u8 = 0xA5;
+const EMPTY: FastCorner = FastCorner {
+    x: 0,
+    y: 0,
+    score: 0,
+};
+const FAST_THRESHOLD: u8 = 12;
 const FAST_W: usize = 21;
 const FAST_H: usize = 17;
 const FAST_LAYOUTS: [(usize, usize); 4] = [(0, 21), (1, 22), (3, 25), (7, 29)];
@@ -62,6 +69,35 @@ fn independent_score(crop: &[u8], width: usize, height: usize, x: usize, y: usiz
     score
 }
 
+fn independent_corners(
+    crop: &[u8],
+    width: usize,
+    height: usize,
+    threshold: u8,
+) -> ([FastCorner; 64], usize) {
+    let mut output = [EMPTY; 64];
+    let mut count = 0;
+    for y in 3..height.saturating_sub(3) {
+        for x in 3..width.saturating_sub(3) {
+            let score = independent_score(crop, width, height, x, y);
+            if score <= threshold {
+                continue;
+            }
+            let suppressed = (y - 1..=y + 1).any(|ny| {
+                (x - 1..=x + 1).any(|nx| {
+                    let neighbor = independent_score(crop, width, height, nx, ny);
+                    neighbor > score || (neighbor == score && (ny, nx) < (y, x))
+                })
+            });
+            if !suppressed {
+                output[count] = FastCorner { x, y, score };
+                count += 1;
+            }
+        }
+    }
+    (output, count)
+}
+
 fn place_crop(
     buffer: &mut [u8],
     crop: &[u8],
@@ -121,4 +157,17 @@ fn replay_identical_cropped_bytes_at_several_offsets_and_strides() {
         }
         assert!(padding_untouched(&buffer, FAST_W, FAST_H, base, stride));
     }
+}
+
+#[test]
+fn packed_scalar_corners_match_the_independent_crop_result() {
+    let mut crop = [0; FAST_W * FAST_H];
+    paint_fast_crop(&mut crop);
+    let (expected, expected_count) = independent_corners(&crop, FAST_W, FAST_H, FAST_THRESHOLD);
+    assert!(expected_count > 0);
+    let packed = GrayImage::new(&crop, (FAST_W, FAST_H), FAST_W).unwrap();
+    let mut scalar = [EMPTY; 64];
+    let count = detect_corners_scalar(packed, FAST_THRESHOLD, &mut scalar).unwrap();
+    assert_eq!(count, expected_count);
+    assert_eq!(&scalar[..count], &expected[..expected_count]);
 }
