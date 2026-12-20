@@ -13,6 +13,7 @@ pub(super) struct StreamState {
     end: Option<MotionSample<f64>>,
     motion: Option<MotionIntegrator<f64>>,
     at_end: Option<MotionIntegrator<f64>>,
+    imu_seen: usize,
     last_imu_ns: Option<i64>,
     last_frame_ns: Option<i64>,
     image_size: Option<(usize, usize)>,
@@ -33,6 +34,7 @@ impl StreamState {
             end: None,
             motion: None,
             at_end: None,
+            imu_seen: 0,
             last_imu_ns: None,
             last_frame_ns: None,
             image_size: None,
@@ -72,6 +74,7 @@ impl StreamState {
             self.motion = Some(MotionIntegrator::<f64>::new(Vec3::zeros(), Vec3::zeros())?);
         }
         self.last_imu_ns = Some(sample.timestamp_ns);
+        self.imu_seen += 1;
         self.imu.push(sample);
         if self.start.is_none() {
             self.start = Some(sample);
@@ -178,7 +181,7 @@ impl StreamState {
 
 impl StreamState {
     pub(super) fn finish(mut self) -> Result<StreamReplay, StreamError> {
-        if self.origin_ns.is_none() {
+        if self.origin_ns.is_none() || self.imu_seen < 2 {
             return Err(ReplayError::Imu(vio_math::VioError::InvalidImuSample).into());
         }
         if !self.saw_frame {
