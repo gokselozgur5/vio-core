@@ -253,6 +253,33 @@ int main(void) {
     if (vio_estimator_reset(handle) != VIO_OK) return fail("reset");
     if (vio_estimator_initialize(handle, &options) != VIO_OK) return fail("reinitialize");
     if (vio_estimator_destroy(handle) != VIO_OK) return fail("destroy");
+    const uint8_t pixels[] = {10, 20, 0, 30, 40};
+    VioGrayImageView view = {pixels, sizeof pixels, 2, 2, 3};
+    uint8_t pixel = 99;
+    if (vio_gray_image_read(&view, 1, 1, &pixel) != VIO_OK || pixel != 40)
+        return fail("image read");
+    if (vio_gray_image_read(NULL, 0, 0, &pixel) != VIO_NULL_POINTER || pixel != 40)
+        return fail("image null view");
+    if (vio_gray_image_read(&view, 0, 0, NULL) != VIO_NULL_POINTER) return fail("image null out");
+    if (vio_gray_image_read((const VioGrayImageView *)(raw + 1), 0, 0, &pixel) !=
+            VIO_MISALIGNED_POINTER ||
+        pixel != 40)
+        return fail("image misaligned view");
+    view.data = NULL;
+    if (vio_gray_image_read(&view, 0, 0, &pixel) != VIO_NULL_POINTER || pixel != 40)
+        return fail("image null data");
+    view.data = pixels;
+    if (vio_gray_image_read(&view, 2, 0, &pixel) != VIO_INVALID_PARAMETER || pixel != 40)
+        return fail("image x range");
+    if (vio_gray_image_read(&view, 0, 2, &pixel) != VIO_INVALID_PARAMETER || pixel != 40)
+        return fail("image y range");
+    view.row_stride_bytes = 1;
+    if (vio_gray_image_read(&view, 0, 0, &pixel) != VIO_INVALID_PARAMETER || pixel != 40)
+        return fail("image stride");
+    view.row_stride_bytes = 3;
+    view.len_bytes = 4;
+    if (vio_gray_image_read(&view, 0, 0, &pixel) != VIO_INVALID_PARAMETER || pixel != 40)
+        return fail("image span");
     return 0;
 }
 "#;
