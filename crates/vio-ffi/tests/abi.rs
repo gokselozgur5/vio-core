@@ -1,7 +1,12 @@
 #![forbid(unsafe_code)]
 #![cfg(all(not(miri), any(target_os = "linux", target_os = "macos")))]
 
-use std::{env, fs, mem::size_of, path::PathBuf, process::Command};
+use std::{
+    env, fs,
+    mem::{align_of, size_of},
+    path::PathBuf,
+    process::Command,
+};
 use vio_ffi::VioStatus;
 
 struct Scratch(PathBuf);
@@ -69,15 +74,35 @@ fn built_library() -> PathBuf {
 }
 
 fn compare_layout(stdout: &str) {
-    let expected = format!("VioStatus.size {}\n", size_of::<VioStatus>());
-    assert_eq!(stdout, expected, "first failing layout input: VioStatus.size");
+    let mut lines = stdout.lines();
+    for (name, rust) in layout_cases() {
+        let line = lines.next().unwrap_or("");
+        assert_eq!(
+            line,
+            format!("{name} {rust}"),
+            "first failing layout input: {name}"
+        );
+    }
+    assert!(
+        lines.next().is_none(),
+        "first failing layout input: extra C probe output"
+    );
+}
+
+fn layout_cases() -> [(&'static str, usize); 2] {
+    [
+        ("VioStatus.size", size_of::<VioStatus>()),
+        ("VioStatus.align", align_of::<VioStatus>()),
+    ]
 }
 
 const LAYOUT_PROBE: &str = r#"
 #include "vio.h"
 #include <stdio.h>
+#define ROW(name, expr) printf("%s %zu\n", name, (size_t)(expr))
 int main(void) {
-    printf("VioStatus.size %zu\n", sizeof(VioStatus));
+    ROW("VioStatus.size", sizeof(VioStatus));
+    ROW("VioStatus.align", _Alignof(VioStatus));
     return 0;
 }
 "#;
