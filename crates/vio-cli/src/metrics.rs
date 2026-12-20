@@ -1,4 +1,4 @@
-use std::io;
+use std::io::{self, Write};
 
 /// Rigid alignment recorded with a sequence summary.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -154,4 +154,26 @@ fn json_document(records: &[SequenceMetrics]) -> Result<String, MetricsError> {
     }
     out.push(']');
     Ok(out)
+}
+
+fn write_document(mut output: impl Write, document: String) -> Result<(), MetricsError> {
+    output.write_all(document.as_bytes())?;
+    output.flush()?;
+    Ok(())
+}
+
+/// Writes one CSV header and one row per sequence after validating every record.
+pub fn write_metrics_csv(
+    output: impl Write,
+    records: &[SequenceMetrics],
+) -> Result<(), MetricsError> {
+    write_document(output, csv_document(records)?)
+}
+
+/// Writes a JSON array of sequence objects after validating every record.
+pub fn write_metrics_json(
+    output: impl Write,
+    records: &[SequenceMetrics],
+) -> Result<(), MetricsError> {
+    write_document(output, json_document(records)?)
 }
