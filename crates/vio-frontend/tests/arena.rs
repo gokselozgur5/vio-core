@@ -11,6 +11,31 @@ const MAX_WIDTH: usize = 752;
 const MAX_HEIGHT: usize = 480;
 const MAX_SIZE: (usize, usize) = (MAX_WIDTH, MAX_HEIGHT);
 const LEVELS: usize = 3;
+const SHIFT: (f64, f64) = (1.35, -0.65);
+
+fn texture(x: f64, y: f64) -> f64 {
+    115.0 + 28.0 * (0.24 * x).sin() + 31.0 * (0.19 * y).cos() + 19.0 * (0.14 * (x + y)).sin()
+}
+
+fn paint(pixels: &mut [u8], size: (usize, usize), shift: (f64, f64)) {
+    let (width, height) = size;
+    for y in 0..height {
+        for x in 0..width {
+            let intensity = texture(x as f64 - shift.0, y as f64 - shift.1);
+            pixels[y * width + x] = intensity.round() as u8;
+        }
+    }
+}
+
+fn pack_levels<'a>(image: GrayImage<'_>, storage: &'a mut [u8]) -> [GrayImage<'a>; LEVELS] {
+    let mut built = build_pyramid(image, LEVELS, storage).unwrap();
+    let first = built.next().unwrap();
+    let mut levels = [first; LEVELS];
+    for slot in levels.iter_mut().skip(1) {
+        *slot = built.next().unwrap();
+    }
+    levels
+}
 
 struct CountingAlloc;
 static ALLOCATIONS: AtomicUsize = AtomicUsize::new(0);
@@ -52,4 +77,26 @@ fn maximum_frame_pyramid_fits_in_preallocated_storage() {
     let image = GrayImage::new(&pixels, MAX_SIZE, MAX_WIDTH).unwrap();
     let mut levels = build_pyramid(image, LEVELS, &mut storage).unwrap();
     assert_eq!(levels.next().unwrap().size(), MAX_SIZE);
+}
+
+#[test]
+fn reused_storage_rebuilds_reference_and_target_pyramids() {
+    let bytes = pyramid_len(MAX_SIZE, LEVELS).unwrap();
+    let mut reference = vec![0u8; MAX_WIDTH * MAX_HEIGHT];
+    let mut target = vec![0u8; MAX_WIDTH * MAX_HEIGHT];
+    let mut reference_storage = vec![0u8; bytes];
+    let mut target_storage = vec![0u8; bytes];
+    paint(&mut reference, MAX_SIZE, (0.0, 0.0));
+    paint(&mut target, MAX_SIZE, SHIFT);
+    let reference_image = GrayImage::new(&reference, MAX_SIZE, MAX_WIDTH).unwrap();
+    let target_image = GrayImage::new(&target, MAX_SIZE, MAX_WIDTH).unwrap();
+    let first_row = {
+        let first = pack_levels(reference_image, &mut reference_storage);
+        assert_eq!(first[0].size(), MAX_SIZE);
+        first[0].row(0).unwrap().to_vec()
+    };
+    let second = pack_levels(target_image, &mut target_storage);
+    assert_eq!(second[LEVELS - 1].size(), (188, 120));
+    let again = pack_levels(reference_image, &mut reference_storage);
+    assert_eq!(again[0].row(0), Some(first_row.as_slice()));
 }
