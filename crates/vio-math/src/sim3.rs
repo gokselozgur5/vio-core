@@ -174,6 +174,20 @@ impl<T: Scalar + Add<Output = T> + Mul<Output = T> + Div<Output = T> + Neg<Outpu
     }
 }
 
+impl Sim3<f32> {
+    /// Exponentiates a tangent ordered as translation, rotation, then log scale.
+    /// Returns `NonFiniteInput` for non-finite coordinates or overflow.
+    pub fn exp(tangent: &Matrix<f32, 7, 1>) -> Result<Self, VioError> {
+        exp_tangent(tangent)
+    }
+
+    /// Returns the tangent with the principal rotation vector from [`So3::log`].
+    /// Returns `InvalidParameter` for a nonpositive scale and `NonFiniteInput` for overflow.
+    pub fn log(&self) -> Result<Matrix<f32, 7, 1>, VioError> {
+        log_tangent(self)
+    }
+}
+
 impl Sim3<f64> {
     /// Exponentiates a tangent ordered as translation, rotation, then log scale.
     /// Returns `NonFiniteInput` for non-finite coordinates or overflow.
