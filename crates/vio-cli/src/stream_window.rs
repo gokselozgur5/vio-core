@@ -1,4 +1,4 @@
-use super::{FrameRecord, ReplayError, StreamError, TimedPose};
+use super::{FrameRecord, ReplayError, StreamError, StreamReplay, TimedPose};
 use crate::replay::{delta_at_time, pose_from_delta};
 use vio_imu::{MotionIntegrator, MotionSample};
 use vio_math::Vec3;
@@ -14,6 +14,7 @@ pub(super) struct StreamState {
     at_end: Option<MotionIntegrator<f64>>,
     last_imu_ns: Option<i64>,
     last_frame_ns: Option<i64>,
+    saw_frame: bool,
     pending: Vec<FrameRecord>,
     poses: Vec<TimedPose>,
 }
@@ -31,6 +32,7 @@ impl StreamState {
             at_end: None,
             last_imu_ns: None,
             last_frame_ns: None,
+            saw_frame: false,
             pending: Vec::new(),
             poses: Vec::new(),
         }
@@ -106,6 +108,7 @@ impl StreamState {
             return Err(ReplayError::FrameOrder.into());
         }
         self.last_frame_ns = Some(timestamp_ns);
+        self.saw_frame = true;
         self.emit_ready()?;
         self.release();
         Ok(())
@@ -115,6 +118,13 @@ impl StreamState {
         let Some(origin) = self.origin_ns else {
             return Ok(());
         };
+        if self.pending.iter().any(|record| {
+            record
+                .as_frame()
+                .is_ok_and(|frame| frame.timestamp_ns < origin)
+        }) {
+            return Err(ReplayError::FrameOutsideImuSpan.into());
+        }
         let (Some(start), Some(end), Some(motion), Some(at_end)) = (
             self.start,
             self.end,
@@ -139,5 +149,24 @@ impl StreamState {
             self.release();
         }
         Ok(())
+    }
+}
+
+impl StreamState {
+    pub(super) fn finish(mut self) -> Result<StreamReplay, StreamError> {
+        if self.origin_ns.is_none() {
+            return Err(ReplayError::Imu(vio_math::VioError::InvalidImuSample).into());
+        }
+        if !self.saw_frame {
+            return Err(ReplayError::NoFrames.into());
+        }
+        self.emit_ready()?;
+        if !self.pending.is_empty() {
+            return Err(ReplayError::FrameOutsideImuSpan.into());
+        }
+        Ok(StreamReplay {
+            poses: self.poses,
+            peak_resident: self.peak_resident,
+        })
     }
 }
