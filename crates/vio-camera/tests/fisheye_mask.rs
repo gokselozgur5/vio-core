@@ -83,3 +83,32 @@ fn concentric_rings_cover_both_calibrated_fields() {
         }
     }
 }
+
+fn assert_unit_ray(ray: [f64; 3]) {
+    assert!(ray.into_iter().all(f64::is_finite));
+    assert!((ray[0].hypot(ray[1]).hypot(ray[2]) - 1.0).abs() <= 1e-12);
+}
+
+#[test]
+fn valid_arcs_keep_unit_rays_and_stable_transitions() {
+    let kb = kb_camera();
+    let ds = ds_camera();
+    for step in 0..STEPS {
+        let kb_pixel = ring_pixel(320.0, 240.0, 300.0, step);
+        match (kb_bearing(kb_pixel), CameraModel::unproject(&kb, &kb_pixel)) {
+            (Some(_), Ok(ray)) => assert_unit_ray(components(ray)),
+            (None, Err(_)) => {}
+            other => panic!("kb step {step}: {other:?}"),
+        }
+        let ds_pixel = ring_pixel(320.0, 200.0, 600.0, step);
+        match (ds_bearing(ds_pixel), CameraModel::unproject(&ds, &ds_pixel)) {
+            (Some(_), Ok(ray)) => assert_unit_ray(components(ray)),
+            (None, Err(_)) => {}
+            other => panic!("ds step {step}: {other:?}"),
+        }
+    }
+    assert!(CameraModel::unproject(&kb, &ring_pixel(320.0, 240.0, 300.0, 0)).is_ok());
+    assert!(CameraModel::unproject(&kb, &ring_pixel(320.0, 240.0, 300.0, 4)).is_err());
+    assert!(CameraModel::unproject(&ds, &ring_pixel(320.0, 200.0, 600.0, 0)).is_ok());
+    assert!(CameraModel::unproject(&ds, &ring_pixel(320.0, 200.0, 600.0, 4)).is_err());
+}
