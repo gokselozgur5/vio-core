@@ -1,6 +1,6 @@
 //! Keyframe selection from inlier ray parallax and track health.
 
-use vio_math::{checked_atan2, So3, Vec3, VioError};
+use vio_math::{checked_atan2, Scalar, So3, Vec3, VioError};
 
 use crate::scoring::unit;
 use crate::twopoint::BearingMatch;
@@ -10,7 +10,7 @@ fn as_vec(ray: [f64; 3]) -> Vec3<f64> {
 }
 
 fn length(ray: [f64; 3]) -> f64 {
-    (ray[0] * ray[0] + ray[1] * ray[1] + ray[2] * ray[2]).sqrt()
+    Scalar::sqrt(ray[0] * ray[0] + ray[1] * ray[1] + ray[2] * ray[2])
 }
 
 /// Returns the angle in radians between `rotation * source` and `destination`.
