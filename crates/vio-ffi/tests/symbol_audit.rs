@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 use std::env;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -60,6 +61,23 @@ fn target_dir() -> PathBuf {
     env::var_os("CARGO_TARGET_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target"))
+}
+
+fn release_library() -> PathBuf {
+    let target = env::temp_dir().join(format!("vio-ffi-symbols-{}-release", std::process::id()));
+    let _ = fs::remove_dir_all(&target);
+    fs::create_dir(&target).expect("create release target");
+    let cargo = env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
+    let workspace = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let status = Command::new(cargo)
+        .current_dir(workspace)
+        .env("CARGO_TARGET_DIR", &target)
+        .env("CARGO_BUILD_JOBS", "1")
+        .args(["build", "--locked", "-p", "vio-ffi", "--release"])
+        .status()
+        .expect("build release library");
+    assert!(status.success(), "release build failed");
+    target.join("release").join(library_name())
 }
 
 fn parse_global_name(line: &str) -> Option<String> {
@@ -121,4 +139,16 @@ fn debug_artifact_matches_reviewed_allowlist() {
         library.display()
     );
     audit(&exported_names(&library)).expect("debug exports must match the allowlist");
+}
+
+#[test]
+fn optimized_artifact_matches_reviewed_allowlist() {
+    let library = release_library();
+    assert!(
+        library.is_file(),
+        "missing release library: {}",
+        library.display()
+    );
+    audit(&exported_names(&library)).expect("optimized exports must match the allowlist");
+    let _ = fs::remove_dir_all(library.parent().unwrap().parent().unwrap());
 }
