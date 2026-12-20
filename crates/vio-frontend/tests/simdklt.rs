@@ -1,6 +1,6 @@
 use vio_frontend::patch::{sample_bilinear, sample_patch, PatchSample};
 use vio_frontend::pyramid::GrayImage;
-use vio_frontend::track::PatchNormal;
+use vio_frontend::track::{accumulate, PatchNormal};
 
 const SIDE: usize = 67;
 const WINDOW: usize = 9;
@@ -70,4 +70,52 @@ fn scalar_klt_arrays(
         acc.by += current.dy * residual;
     }
     (residuals, dx, dy, acc)
+}
+
+fn assert_vector_matches_klt_arrays(
+    reference: &[PatchSample],
+    current: &[PatchSample],
+    residuals: &[f64],
+    dx: &[f64],
+    dy: &[f64],
+    scalar: PatchNormal,
+) {
+    assert_eq!(reference.len(), AREA);
+    assert!(residuals.iter().any(|value| *value != 0.0));
+    assert!(dx.iter().chain(dy.iter()).any(|value| *value != 0.0));
+    for index in 0..AREA {
+        assert!(close(
+            reference[index].intensity - current[index].intensity,
+            residuals[index]
+        ));
+        assert!(close(current[index].dx, dx[index]) && close(current[index].dy, dy[index]));
+    }
+    assert_normals_match(accumulate(reference, current).unwrap(), scalar);
+}
+
+#[test]
+fn vector_residuals_and_gradients_match_scalar_reference_patches() {
+    let pixels: [u8; SIDE * SIDE] =
+        core::array::from_fn(|i| texture((i % SIDE) as f64, (i / SIDE) as f64).round() as u8);
+    let image = GrayImage::new(&pixels, (SIDE, SIDE), SIDE).unwrap();
+    let feature = (32.25, 33.5);
+    let estimate = (33.6, 32.85);
+    let (residuals, dx, dy, scalar) = scalar_klt_arrays(image, image, feature, estimate);
+    let mut reference = [blank_sample(); AREA];
+    let mut current = [blank_sample(); AREA];
+    sample_patch(
+        image,
+        (feature.0 - RADIUS, feature.1 - RADIUS),
+        (WINDOW, WINDOW),
+        &mut reference,
+    )
+    .unwrap();
+    sample_patch(
+        image,
+        (estimate.0 - RADIUS, estimate.1 - RADIUS),
+        (WINDOW, WINDOW),
+        &mut current,
+    )
+    .unwrap();
+    assert_vector_matches_klt_arrays(&reference, &current, &residuals, &dx, &dy, scalar);
 }
