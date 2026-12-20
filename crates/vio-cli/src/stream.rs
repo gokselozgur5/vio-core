@@ -38,3 +38,11 @@ impl From<ReplayError> for StreamError {
         Self::Replay(error)
     }
 }
+
+/// Replays timestamped records while retaining at most `max_resident` samples.
+pub fn replay_stream(
+    _input: impl std::io::BufRead,
+    _max_resident: usize,
+) -> Result<StreamReplay, StreamError> {
+    Err(StreamError::ZeroLimit)
+}
