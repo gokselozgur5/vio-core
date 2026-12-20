@@ -32,3 +32,19 @@ fn audit(exported: &BTreeSet<String>) -> Result<(), String> {
 fn passing_fixture_matches_reviewed_allowlist() {
     audit(&allowlist()).expect("reviewed allowlist is a passing fixture");
 }
+
+#[test]
+fn rejects_accidental_internal_export() {
+    let mut exported = allowlist();
+    exported.insert("vio_internal_guard".to_owned());
+    let error = audit(&exported).expect_err("internal export must fail");
+    assert_eq!(error, "unexpected export: vio_internal_guard");
+}
+
+#[test]
+fn rejects_missing_entry_after_dead_code_elimination() {
+    let mut exported = allowlist();
+    exported.remove("vio_estimator_reset");
+    let error = audit(&exported).expect_err("missing entry must fail");
+    assert_eq!(error, "missing export: vio_estimator_reset");
+}
