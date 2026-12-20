@@ -23,3 +23,5 @@ mod so3;
 pub use so3::So3;
 mod se3;
 pub use se3::Se3;
+mod sim3;
+pub use sim3::Sim3;
