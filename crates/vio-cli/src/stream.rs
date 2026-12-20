@@ -89,6 +89,7 @@ struct StreamState {
     limit: usize,
     resident: usize,
     peak_resident: usize,
+    last_imu_ns: Option<i64>,
 }
 
 impl StreamState {
@@ -115,12 +116,19 @@ pub fn replay_stream(
         limit: max_resident,
         resident: 0,
         peak_resident: 0,
+        last_imu_ns: None,
     };
     for (offset, line) in input.lines().enumerate() {
         match parse_line(&line?, offset + 1)? {
             Some(Record::Imu(sample)) => {
                 state.retain()?;
-                let _ = sample.timestamp_ns;
+                if state
+                    .last_imu_ns
+                    .is_some_and(|previous| sample.timestamp_ns <= previous)
+                {
+                    return Err(ReplayError::Imu(vio_math::VioError::NonMonotonicTimestamp).into());
+                }
+                state.last_imu_ns = Some(sample.timestamp_ns);
             }
             Some(Record::Frame(frame)) => {
                 state.retain()?;
