@@ -59,3 +59,17 @@ frame 0 1 1 0
     let text = error.to_string();
     assert!(text.contains("NonMonotonicTimestamp"), "{text}");
 }
+
+#[test]
+fn matches_batch_when_imu_arrives_before_frames() {
+    let trace = "\
+imu 0 0 0 0 0 0 9.81
+imu 1000000 0 0 0 0 0 9.81
+imu 2000000 0 0 0 0 0 9.81
+frame 0 1 1 0
+frame 1000000 1 1 0
+frame 2000000 1 1 0
+";
+    let streamed = replay_stream(Cursor::new(trace.as_bytes()), 8).unwrap();
+    assert_eq!(streamed.poses, in_memory(&trace));
+}
