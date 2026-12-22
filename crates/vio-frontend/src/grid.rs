@@ -9,6 +9,7 @@ pub enum GridError {
     SizeOverflow,
     OutsideImage,
     OutputTooShort,
+    MaskShapeMismatch,
 }
 
 /// A grid of fixed pixel rectangles covering the visible image.
@@ -76,6 +77,34 @@ impl FeatureGrid {
         quota: usize,
         output: &mut [FastCorner],
     ) -> Result<usize, GridError> {
+        self.select_eligible(candidates, quota, output, |_| true)
+    }
+
+    /// Selects candidates whose mask pixel is zero, using the mask's row stride.
+    /// The mask must match the image dimensions. The output capacity and
+    /// coordinate validation rules are the same as for [Self::select].
+    pub fn select_masked(
+        &self,
+        candidates: &[FastCorner],
+        quota: usize,
+        mask: GrayImage<'_>,
+        output: &mut [FastCorner],
+    ) -> Result<usize, GridError> {
+        if mask.size() != self.image_size {
+            return Err(GridError::MaskShapeMismatch);
+        }
+        self.select_eligible(candidates, quota, output, |corner| {
+            mask.row(corner.y).unwrap()[corner.x] == 0
+        })
+    }
+
+    fn select_eligible(
+        &self,
+        candidates: &[FastCorner],
+        quota: usize,
+        output: &mut [FastCorner],
+        eligible: impl Fn(&FastCorner) -> bool,
+    ) -> Result<usize, GridError> {
         let capacity = self.output_capacity(candidates.len(), quota)?;
         if output.len() < capacity {
             return Err(GridError::OutputTooShort);
@@ -90,7 +119,7 @@ impl FeatureGrid {
         let cell = |corner: &FastCorner| self.cell_index(corner.x, corner.y).unwrap();
         let rank = |corner: &FastCorner| (Reverse(corner.score), corner.y, corner.x);
         let mut count = 0;
-        for &corner in candidates {
+        for &corner in candidates.iter().filter(|corner| eligible(corner)) {
             let index = cell(&corner);
             let start = output[..count].partition_point(|entry| cell(entry) < index);
             let end = start + output[start..count].partition_point(|entry| cell(entry) == index);
