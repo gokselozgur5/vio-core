@@ -27,6 +27,25 @@ fn c_lifecycle_and_boundary_errors() {
     compile_and_run("lifecycle", LIFECYCLE);
 }
 
+#[test]
+fn c_host_checks_version_without_an_estimator() {
+    compile_and_run(
+        "version",
+        r#"
+#include "vio.h"
+
+int main(void) {
+    uint32_t revision = vio_abi_version();
+    if (revision != 1 || revision != VIO_ABI_VERSION) return 1;
+    if (vio_abi_check_version(revision) != VIO_OK) return 2;
+    VioStatus mismatch = vio_abi_check_version(UINT32_MAX);
+    if (mismatch != VIO_INVALID_PARAMETER || mismatch != 4) return 3;
+    return 0;
+}
+"#,
+    );
+}
+
 fn compile_and_run(case: &str, source: &str) -> String {
     let directory = env::temp_dir().join(format!("vio-ffi-abi-{}-{case}", std::process::id()));
     fs::create_dir(&directory).unwrap();
