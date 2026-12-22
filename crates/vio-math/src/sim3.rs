@@ -249,6 +249,38 @@ impl<T: Scalar + Add<Output = T> + Mul<Output = T>> Sim3<T> {
     }
 }
 
+impl<T: Scalar + Add<Output = T> + Sub<Output = T> + Mul<Output = T>> Sim3<T> {
+    /// Differentiates the point action at zero right perturbation.
+    ///
+    /// Columns are local translation, local rotation, and log scale, in the
+    /// same order as the Sim(3) exponential tangent. The blocks are
+    /// `sR`, `-sR [point]_x`, and `sR point`.
+    ///
+    /// Returns `InvalidParameter` for nonpositive scale and `NonFiniteInput`
+    /// for non-finite scale, point coordinates, or Jacobian entries.
+    pub fn act_jacobian(&self, point: &Vec3<T>) -> Result<Matrix<T, 3, 7>, VioError> {
+        let scale = checked_scale(self.scale)?;
+        let [[x], [y], [z]] = point.into_rows();
+        let rows = self.rot.matrix().into_rows().map(|row| {
+            let [a, b, c] = row.map(|value| scale * value);
+            [
+                a,
+                b,
+                c,
+                c * y - b * z,
+                a * z - c * x,
+                b * x - a * y,
+                a * x + b * y + c * z,
+            ]
+        });
+        if rows.iter().flatten().all(|value| value.is_finite()) {
+            Ok(Matrix::from_rows(rows))
+        } else {
+            Err(VioError::NonFiniteInput)
+        }
+    }
+}
+
 impl<T: Scalar + Add<Output = T> + Mul<Output = T> + Div<Output = T> + Neg<Output = T>> Sim3<T> {
     /// Returns the similarity that reverses this transform.
     /// Returns `InvalidParameter` for a nonpositive scale and `NonFiniteInput` for overflow.
