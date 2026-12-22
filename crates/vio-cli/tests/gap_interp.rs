@@ -48,3 +48,18 @@ fn rejects_gap_crossings_and_extrapolation() {
         );
     }
 }
+
+#[test]
+fn rejects_invalid_reference_tracks() {
+    let pose = sample(0);
+    assert_eq!(
+        interpolate_ground_truth(&[pose, pose], &[], 0),
+        Err(RpeError::NonMonotonicTimestamp)
+    );
+    let mut invalid = sample(2);
+    invalid.pose.trans = Vec3::from_rows([[f64::NAN], [0.0], [0.0]]);
+    assert_eq!(
+        interpolate_ground_truth(&[pose, invalid], &[], 1),
+        Err(RpeError::NonFiniteInput)
+    );
+}

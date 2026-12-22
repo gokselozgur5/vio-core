@@ -10,6 +10,18 @@ pub fn interpolate_ground_truth(
     gaps: &[Range<i64>],
     timestamp_ns: i64,
 ) -> Result<Option<TimedPose>, RpeError> {
+    if !reference
+        .windows(2)
+        .all(|pair| pair[0].timestamp_ns < pair[1].timestamp_ns)
+    {
+        return Err(RpeError::NonMonotonicTimestamp);
+    }
+    if !reference
+        .iter()
+        .all(|sample| finite_translation(sample.pose.trans.into_rows()))
+    {
+        return Err(RpeError::NonFiniteInput);
+    }
     let index = match reference.binary_search_by_key(&timestamp_ns, |pose| pose.timestamp_ns) {
         Ok(index) => return Ok(Some(reference[index])),
         Err(index) if index == 0 || index == reference.len() => return Ok(None),
@@ -39,8 +51,15 @@ pub fn interpolate_ground_truth(
     let trans = Vec3::from_rows(core::array::from_fn(|i| {
         [a[i][0] * (1.0 - alpha) + b[i][0] * alpha]
     }));
+    if !finite_translation(trans.into_rows()) {
+        return Err(RpeError::NonFiniteInput);
+    }
     Ok(Some(TimedPose {
         timestamp_ns,
         pose: Se3 { rot, trans },
     }))
+}
+
+fn finite_translation(rows: [[f64; 1]; 3]) -> bool {
+    rows.into_iter().flatten().all(f64::is_finite)
 }
