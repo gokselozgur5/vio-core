@@ -98,6 +98,32 @@ macro_rules! impl_factor {
                 whiten_inertial(&self.motion_noise, &self.bias_noise, motion, bias)
             }
 
+            /// Returns the squared norms of the whitened rotation, velocity,
+            /// and position blocks in that order.
+            ///
+            /// Correlated components use the same lower-triangular whitening as
+            /// [Self::residual]. The bias blocks do not contribute. An overflow
+            /// while summing squares returns `VioError::NonFiniteInput`.
+            pub fn residual_block_squared_norms(
+                &self,
+                start: &NavigationState<$scalar>,
+                end: &NavigationState<$scalar>,
+                span_ns: [i64; 2],
+                gravity: Vec3<$scalar>,
+            ) -> Result<[$scalar; 3], VioError> {
+                let residual = self.residual(start, end, span_ns, gravity)?;
+                let blocks = core::array::from_fn(|i| {
+                    residual[3 * i..3 * i + 3]
+                        .iter()
+                        .map(|value| value * value)
+                        .sum::<$scalar>()
+                });
+                if blocks.iter().any(|value| !value.is_finite()) {
+                    return Err(VioError::NonFiniteInput);
+                }
+                Ok(blocks)
+            }
+
             fn corrected_delta(
                 &self,
                 start: &NavigationState<$scalar>,
