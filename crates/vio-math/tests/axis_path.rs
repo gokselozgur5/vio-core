@@ -1,4 +1,4 @@
-use std::f64::consts::PI;
+use std::f64::consts::{PI, SQRT_2};
 use vio_math::{Matrix, So3};
 
 type Rotation = Matrix<f64, 3, 3>;
@@ -46,4 +46,16 @@ fn reconstructs_the_oriented_path_on_both_sides_of_pi() {
             "offset {offset}"
         );
     }
+}
+
+#[test]
+fn distance_across_cut_distinguishes_axis_reflection() {
+    let step: f64 = 0.0001;
+    let before = reconstruct(oriented_rotation(PI - step));
+    let after = reconstruct(oriented_rotation(PI + 3.0 * step));
+    // The relative rotation is 4 * step; its Frobenius chord is 2 sqrt(2) sin(2 * step).
+    let expected = 2.0 * SQRT_2 * (2.0 * step).sin();
+    assert!((chord_distance(before, after) - expected).abs() < 1e-12);
+    let reflected = oriented_rotation(-(PI + 3.0 * step));
+    assert!((chord_distance(before, reflected) - expected).abs() > step);
 }
