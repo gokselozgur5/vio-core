@@ -51,21 +51,37 @@ where
         Ok(Self(Matrix::from_rows(lower)))
     }
 
+    /// Whitens residual or Jacobian columns by solving `L X = rhs`.
+    ///
+    /// Use the same factor for both inputs. For an undamped covariance
+    /// factor, the squared norm of the whitened residual is its Mahalanobis
+    /// cost. Non-finite inputs or arithmetic return `NonFiniteInput`.
+    pub fn whiten<const C: usize>(
+        &self,
+        rhs: &Matrix<T, N, C>,
+    ) -> Result<Matrix<T, N, C>, VioError> {
+        let lower = self.0.into_rows();
+        let mut solution = rhs.into_rows();
+        for (i, row) in lower.iter().enumerate() {
+            let (previous, remaining) = solution.split_at_mut(i);
+            for (column, entry) in remaining[0].iter_mut().enumerate() {
+                let mut value = finite(*entry)?;
+                for (&coefficient, solved) in row.iter().zip(previous.iter()) {
+                    value = value - coefficient * solved[column];
+                }
+                *entry = finite(value / row[i])?;
+            }
+        }
+        Ok(Matrix::from_rows(solution))
+    }
+
     /// Solves `L L^T x = rhs` using this factor.
     ///
     /// For a least-squares update, pass the negative gradient as `rhs`.
     /// Returns `NonFiniteInput` for a non-finite right-hand side or arithmetic.
     pub fn solve(&self, rhs: &Matrix<T, N, 1>) -> Result<Matrix<T, N, 1>, VioError> {
         let lower = self.0.into_rows();
-        let mut solution = rhs.into_rows();
-        for (i, row) in lower.iter().enumerate() {
-            let mut value = finite(solution[i][0])?;
-            for (&entry, &[solved]) in row.iter().zip(&solution[..i]) {
-                value = value - entry * solved;
-            }
-            solution[i][0] = finite(value / row[i])?;
-        }
-
+        let mut solution = self.whiten(rhs)?.into_rows();
         for (i, row) in lower.iter().enumerate().rev() {
             let mut value = solution[i][0];
             for (later, &[solved]) in lower[i + 1..].iter().zip(&solution[i + 1..]) {
