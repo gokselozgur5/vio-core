@@ -6,20 +6,32 @@ use vio_loop::descriptor::{extract_brief, patch_orientation, BriefError};
 #[test]
 fn rotating_an_asymmetric_patch_rotates_its_angle_before_extraction() {
     let center = (5.0, 5.0);
-    let angle = 1.0_f64.atan2(4.0);
-    for (index, (dx, dy)) in [(4_i32, 1), (-1, 4), (-4, -1), (1, -4)]
+    for (turn, expected) in [0.0, FRAC_PI_2, 2.0 * FRAC_PI_2, -FRAC_PI_2]
         .into_iter()
         .enumerate()
     {
         let pixels: Vec<u8> = (0..121)
-            .map(|i| (100 + dx * (i % 11 - 5) + dy * (i / 11 - 5)) as u8)
+            .map(|i| {
+                let (x, y) = (i % 11 - 5, i / 11 - 5);
+                let (x, y) = [(x, y), (y, -x), (-x, -y), (-y, x)][turn];
+                // Cancel the ramp's y moment without changing any BRIEF endpoint.
+                let correction = 54 * i32::from((x, y) == (0, 2));
+                (100 + 4 * x + y - correction) as u8
+            })
             .collect();
         let image = GrayImage::new(&pixels, (11, 11), 11).unwrap();
         let actual = patch_orientation(image, center).unwrap();
-        let expected = angle + [0.0, FRAC_PI_2, -2.0 * FRAC_PI_2, -FRAC_PI_2][index];
         assert!((actual - expected).abs() < 1e-12, "{actual} vs {expected}");
         assert_eq!(extract_brief(image, center, actual).unwrap().bytes, [0x3f]);
     }
+}
+
+#[test]
+fn an_oblique_ramp_produces_an_oblique_angle() {
+    let pixels: Vec<u8> = (0..121).map(|i| (4 * (i % 11) + i / 11) as u8).collect();
+    let image = GrayImage::new(&pixels, (11, 11), 11).unwrap();
+    let actual = patch_orientation(image, (5.0, 5.0)).unwrap();
+    assert!((actual - 1.0_f64.atan2(4.0)).abs() < 1e-12);
 }
 
 #[test]
