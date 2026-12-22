@@ -108,3 +108,13 @@ fn sample_intensity(image: GrayImage<'_>, position: (f64, f64)) -> Result<f64, B
             _ => BriefError::IncompleteSupport,
         })
 }
+
+/// Returns the number of differing bits between two packed BRIEF descriptors.
+pub fn hamming_distance(first: &BriefDescriptor, second: &BriefDescriptor) -> u32 {
+    first
+        .bytes
+        .iter()
+        .zip(second.bytes)
+        .map(|(&left, right)| (left ^ right).count_ones())
+        .sum()
+}
