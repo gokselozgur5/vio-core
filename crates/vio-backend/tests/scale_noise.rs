@@ -92,3 +92,22 @@ fn position_noise_preserves_mean_scale() {
         );
     }
 }
+
+#[test]
+fn zero_covariance_rejects_scale_without_writing_velocities() {
+    let mut intervals = intervals();
+    let zero = vec3([0.0; 3]);
+    for interval in &mut intervals {
+        interval.delta.velocity = zero;
+        interval.delta.position = zero;
+    }
+    let positions: [_; 21] =
+        core::array::from_fn(|i| vec3(trajectory(i as f64 * DT).0.map(|x| x / SCALE)));
+    let sentinel = [vec3([42.0; 3]); 21];
+    let mut output = sentinel;
+    assert_eq!(
+        initialize_dynamic(&positions, &intervals, So3::identity(), &mut output),
+        Err(DynamicError::NonPositiveScale)
+    );
+    assert_eq!(output, sentinel);
+}
