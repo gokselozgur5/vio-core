@@ -19,10 +19,18 @@ enum {
     VIO_PANIC = 5
 };
 
-/* Each exported entry catches unwinding panics and returns VIO_PANIC so that
- * no unwind crosses the ABI. Hosts must be built with panic=unwind for that
+/* Status-returning entry points catch unwinding panics and return VIO_PANIC
+ * so that no unwind crosses the ABI. Hosts must be built with panic=unwind for that
  * status to be observable. Targets built with panic=abort terminate the
  * process on panic and never return VIO_PANIC. */
+
+#define VIO_ABI_VERSION UINT32_C(1)
+
+/* Query the loaded library or check the caller's revision before creating a
+ * handle. The query returns zero on a caught unwind. The check returns VIO_OK
+ * for a matching revision and VIO_INVALID_PARAMETER for a mismatch. */
+uint32_t vio_abi_version(void);
+VioStatus vio_abi_check_version(uint32_t caller_revision);
 
 typedef struct {
     double rotation[3][3]; /* Row-major body-to-world proper rotation. */

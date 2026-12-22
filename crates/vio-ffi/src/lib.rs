@@ -16,6 +16,9 @@ pub use abi::{
 pub use error::vio_error_description;
 pub use status::VioStatus;
 
+mod version;
+pub use version::{vio_abi_check_version, vio_abi_version};
+
 mod types;
 pub use types::{VioGrayImageView, VioImuSample, VioImuView, VioInitOptions};
 
