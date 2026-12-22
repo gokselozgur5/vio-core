@@ -1,6 +1,6 @@
 use vio_frontend::{
     fast::FastCorner,
-    grid::{FeatureGrid, GridError},
+    grid::{FeatureGrid, GridError, MaskedGridError},
     pyramid::GrayImage,
 };
 
@@ -36,7 +36,22 @@ fn rejects_a_shape_mismatch_before_writing() {
     let mut output = [WEAK];
     assert_eq!(
         grid.select_masked(&[STRONG], 1, mask, &mut output),
-        Err(GridError::MaskShapeMismatch)
+        Err(MaskedGridError::MaskShapeMismatch)
     );
     assert_eq!(output, [WEAK]);
+}
+
+#[test]
+fn validates_mask_shape_before_output_capacity() {
+    let image = GrayImage::new(&[0; 6], (3, 2), 3).unwrap();
+    let grid = FeatureGrid::new(image, (3, 2)).unwrap();
+    let wrong_shape = GrayImage::new(&[0; 3], (3, 1), 3).unwrap();
+    assert_eq!(
+        grid.select_masked(&[STRONG], 1, wrong_shape, &mut []),
+        Err(MaskedGridError::MaskShapeMismatch)
+    );
+    assert_eq!(
+        grid.select_masked(&[STRONG], 1, image, &mut []),
+        Err(MaskedGridError::Selection(GridError::OutputTooShort))
+    );
 }
