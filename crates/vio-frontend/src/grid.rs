@@ -9,7 +9,13 @@ pub enum GridError {
     SizeOverflow,
     OutsideImage,
     OutputTooShort,
+}
+
+/// Failure while selecting candidates through an exclusion mask.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MaskedGridError {
     MaskShapeMismatch,
+    Selection(GridError),
 }
 
 /// A grid of fixed pixel rectangles covering the visible image.
@@ -89,13 +95,14 @@ impl FeatureGrid {
         quota: usize,
         mask: GrayImage<'_>,
         output: &mut [FastCorner],
-    ) -> Result<usize, GridError> {
+    ) -> Result<usize, MaskedGridError> {
         if mask.size() != self.image_size {
-            return Err(GridError::MaskShapeMismatch);
+            return Err(MaskedGridError::MaskShapeMismatch);
         }
         self.select_eligible(candidates, quota, output, |corner| {
             mask.row(corner.y).unwrap()[corner.x] == 0
         })
+        .map_err(MaskedGridError::Selection)
     }
 
     fn select_eligible(
