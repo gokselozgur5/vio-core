@@ -16,6 +16,46 @@ pub struct AteReport {
     pub discarded: usize,
 }
 
+/// Translation residual percentiles in the same units as the input positions.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AtePercentiles {
+    pub median: f64,
+    pub p95: f64,
+    pub max: f64,
+}
+
+impl AteReport {
+    /// Summarizes matched residuals without changing their timestamp order.
+    ///
+    /// Uses zero-based rank `(n - 1) * p` with linear interpolation between
+    /// adjacent ranks. A single match supplies all three values. Returns
+    /// `None` for empty, negative, or non-finite residuals.
+    pub fn percentiles(&self) -> Option<AtePercentiles> {
+        if self
+            .residuals
+            .iter()
+            .any(|&value| !value.is_finite() || value < 0.0)
+        {
+            return None;
+        }
+        let mut sorted = self.residuals.clone();
+        sorted.sort_unstable_by(f64::total_cmp);
+        let max = *sorted.last()?;
+        Some(AtePercentiles {
+            median: interpolated_percentile(&sorted, 0.5),
+            p95: interpolated_percentile(&sorted, 0.95),
+            max,
+        })
+    }
+}
+
+fn interpolated_percentile(sorted: &[f64], probability: f64) -> f64 {
+    let rank = (sorted.len() - 1) as f64 * probability;
+    let lower = sorted[rank.floor() as usize];
+    let upper = sorted[rank.ceil() as usize];
+    lower + (upper - lower) * rank.fract()
+}
+
 fn translation(pose: &TimedPose) -> Result<[f64; 3], AteError> {
     let [[x], [y], [z]] = pose.pose.trans.into_rows();
     if [x, y, z].into_iter().all(f64::is_finite) {
