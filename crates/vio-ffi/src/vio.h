@@ -80,6 +80,11 @@ VioStatus vio_gray_image_read(const VioGrayImageView *view, size_t x, size_t y, 
  * its alignment. The returned sample's timestamp and measurements must be finite. */
 VioStatus vio_imu_read(const VioImuView *view, size_t index, VioImuSample *out);
 
+/* required is writable and disjoint from out. Length includes the NUL.
+ * Zero capacity permits NULL out. Otherwise out is writable for capacity bytes.
+ * Insufficient capacity reports the length and leaves out untouched. */
+VioStatus vio_error_description(VioStatus status, char *out, size_t capacity, size_t *required);
+
 #ifdef __cplusplus
 }
 #endif
