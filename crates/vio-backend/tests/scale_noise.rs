@@ -46,5 +46,49 @@ fn preserves_exact_and_unexcited_alignment() {
         initialize_dynamic(positions, &intervals, So3::identity(), &mut output)
     };
     assert!((fit(&exact).unwrap().scale - SCALE).abs() < 1e-10);
-    assert_eq!(fit(&[exact[0]; 21]), Err(DynamicError::Unobservable));
+    let exact_velocities = output;
+    assert_eq!(
+        initialize_dynamic(&[exact[0]; 21], &intervals, So3::identity(), &mut output),
+        Err(DynamicError::Unobservable)
+    );
+    assert_eq!(output, exact_velocities);
+}
+
+fn standard_normal(state: &mut u64) -> f64 {
+    let mut uniform = || {
+        *state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        ((*state >> 12) as f64 + 0.5) / (1_u64 << 52) as f64
+    };
+    // Box-Muller transform of two uniforms from the fixed test seed.
+    let radius = (-2.0 * uniform().ln()).sqrt();
+    radius * (std::f64::consts::TAU * uniform()).cos()
+}
+
+#[test]
+fn position_noise_preserves_mean_scale() {
+    const DRAWS: u32 = 400;
+    let intervals = intervals();
+    let mut seed = 255;
+    for (noise_m, relative_tolerance) in
+        [(0.001, 0.01), (0.002, 0.01), (0.005, 0.01), (0.020, 0.05)]
+    {
+        let mut sum = 0.0;
+        for _ in 0..DRAWS {
+            let positions: [_; 21] = core::array::from_fn(|i| {
+                let (p, _) = trajectory(i as f64 * DT);
+                vec3(p.map(|x| (x + noise_m * standard_normal(&mut seed)) / SCALE))
+            });
+            let mut velocities = [vec3([0.0; 3]); 21];
+            sum += initialize_dynamic(&positions, &intervals, So3::identity(), &mut velocities)
+                .unwrap()
+                .scale;
+        }
+        let mean = sum / f64::from(DRAWS);
+        assert!(
+            (mean - SCALE).abs() <= relative_tolerance * SCALE,
+            "position noise {noise_m} m gave mean scale {mean}"
+        );
+    }
 }
