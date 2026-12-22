@@ -2,7 +2,7 @@
 
 use vio_frontend::patch::{sample_bilinear, PatchError};
 use vio_frontend::pyramid::GrayImage;
-use vio_math::checked_sin_cos;
+use vio_math::{checked_atan2, checked_sin_cos};
 
 /// Packed descriptor length in bytes. Eight comparisons fill one byte.
 pub const DESCRIPTOR_BYTES: usize = 1;
@@ -38,6 +38,33 @@ pub struct BriefDescriptor {
     pub bytes: [u8; DESCRIPTOR_BYTES],
 }
 
+/// Computes an intensity-moment orientation in radians for BRIEF extraction.
+///
+/// Samples integer offsets from the center inside the disk with squared
+/// radius 10, which contains every rotated BRIEF offset. Positive angles
+/// turn from right toward down. A zero moment returns positive zero.
+/// Every sampled position requires complete bilinear support.
+pub fn patch_orientation(image: GrayImage<'_>, (cx, cy): (f64, f64)) -> Result<f64, BriefError> {
+    let (mut mx, mut my) = (0.0, 0.0);
+    for x in 0_i32..=3 {
+        for y in -3_i32..=3 {
+            if x * x + y * y > 10 || (x == 0 && y <= 0) {
+                continue;
+            }
+            // Pair opposite offsets so constant intensities cancel exactly.
+            let (x, y) = (f64::from(x), f64::from(y));
+            let delta = sample_intensity(image, (cx + x, cy + y))?
+                - sample_intensity(image, (cx - x, cy - y))?;
+            mx += x * delta;
+            my += y * delta;
+        }
+    }
+    if mx == 0.0 && my == 0.0 {
+        return Ok(0.0);
+    }
+    checked_atan2(my, mx).map_err(|_| BriefError::NonFiniteInput)
+}
+
 /// Extracts a rotated BRIEF descriptor at a keypoint.
 ///
 /// `angle` is in radians. Pattern offsets rotate by
@@ -70,8 +97,11 @@ fn sample_rotated(
     (sin, cos): (f64, f64),
 ) -> Result<f64, BriefError> {
     let (x, y) = (f64::from(ox), f64::from(oy));
-    let sample = sample_bilinear(image, (cx + x * cos - y * sin, cy + x * sin + y * cos));
-    sample
+    sample_intensity(image, (cx + x * cos - y * sin, cy + x * sin + y * cos))
+}
+
+fn sample_intensity(image: GrayImage<'_>, position: (f64, f64)) -> Result<f64, BriefError> {
+    sample_bilinear(image, position)
         .map(|value| value.intensity)
         .map_err(|error| match error {
             PatchError::NonFiniteOrigin => BriefError::NonFiniteInput,
