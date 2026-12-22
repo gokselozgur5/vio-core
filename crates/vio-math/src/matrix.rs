@@ -1,3 +1,6 @@
+use crate::{Scalar, VioError};
+use core::ops::{Add, Div, Mul};
+
 /// A fixed-size matrix backed by nested row arrays.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Matrix<T, const R: usize, const C: usize> {
@@ -98,6 +101,41 @@ macro_rules! impl_checked_mul {
 
 impl_checked_mul!(f32);
 impl_checked_mul!(f64);
+
+impl<T, const R: usize> Matrix<T, R, 1>
+where
+    T: Scalar + Add<Output = T> + Div<Output = T> + Mul<Output = T>,
+{
+    /// Returns the Euclidean norm after scaling by the largest magnitude.
+    ///
+    /// Returns zero for the zero vector, and [`VioError::NonFiniteInput`]
+    /// if a component or the resulting norm is non-finite.
+    pub fn checked_norm(&self) -> Result<T, VioError> {
+        let mut scale = T::ZERO;
+        for &[value] in &self.rows {
+            if !value.is_finite() {
+                return Err(VioError::NonFiniteInput);
+            }
+            let magnitude = value.abs();
+            if magnitude > scale {
+                scale = magnitude;
+            }
+        }
+        if scale == T::ZERO {
+            return Ok(T::ZERO);
+        }
+
+        let squares = self.rows.iter().fold(T::ZERO, |sum, &[value]| {
+            let scaled = value / scale;
+            sum + scaled * scaled
+        });
+        let norm = scale * squares.sqrt();
+        if !norm.is_finite() {
+            return Err(VioError::NonFiniteInput);
+        }
+        Ok(norm)
+    }
+}
 
 macro_rules! impl_vec3_operations {
     ($scalar:ty) => {
