@@ -8,10 +8,12 @@ mod inject;
 pub use inject::{arm_injected_panic, InjectSite};
 
 mod abi;
+mod error;
 mod status;
 pub use abi::{
     vio_estimator_create, vio_estimator_destroy, vio_estimator_initialize, vio_estimator_reset,
 };
+pub use error::vio_error_description;
 pub use status::VioStatus;
 
 mod types;

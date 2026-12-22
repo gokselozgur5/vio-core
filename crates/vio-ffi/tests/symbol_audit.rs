@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// Reviewed public C entry points from the current header.
-const ALLOWLIST: [&str; 6] = [
+const ALLOWLIST: [&str; 7] = [
+    "vio_error_description",
     "vio_estimator_create",
     "vio_estimator_destroy",
     "vio_estimator_initialize",
