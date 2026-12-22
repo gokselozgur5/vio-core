@@ -4,6 +4,7 @@ mod align;
 mod ate;
 mod euroc;
 mod events;
+mod gap_interp;
 mod input;
 mod metrics;
 mod output;
@@ -19,6 +20,7 @@ pub use euroc::{
     load_euroc, CameraCalibration, EurocError, EurocSequence, ImageRecord, StereoView,
 };
 pub use events::{validate_timeline, Frame, ReplayError};
+pub use gap_interp::interpolate_ground_truth;
 pub use input::{parse_frame, parse_imu, FrameRecord, RecordError};
 pub use metrics::{
     validate_metrics, write_metrics_csv, write_metrics_json, Alignment, MetricsError,
