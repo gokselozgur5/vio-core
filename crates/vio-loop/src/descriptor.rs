@@ -118,3 +118,26 @@ pub fn hamming_distance(first: &BriefDescriptor, second: &BriefDescriptor) -> u3
         .map(|(&left, right)| (left ^ right).count_ones())
         .sum()
 }
+
+/// Returns the index and distance of the unique closest descriptor.
+/// Indices refer to the input order. Empty input and a tie for the lowest
+/// distance both return `None`, including multiple exact matches.
+pub fn nearest_descriptor(
+    query: &BriefDescriptor,
+    candidates: &[BriefDescriptor],
+) -> Option<(usize, u32)> {
+    let mut best_distance = u32::MAX;
+    let mut best_index = None;
+    for (index, candidate) in candidates.iter().enumerate() {
+        let distance = hamming_distance(query, candidate);
+        match distance.cmp(&best_distance) {
+            core::cmp::Ordering::Less => {
+                best_distance = distance;
+                best_index = Some(index);
+            }
+            core::cmp::Ordering::Equal => best_index = None,
+            core::cmp::Ordering::Greater => {}
+        }
+    }
+    best_index.map(|index| (index, best_distance))
+}
