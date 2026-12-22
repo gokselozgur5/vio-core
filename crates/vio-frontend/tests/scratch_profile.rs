@@ -1,12 +1,13 @@
 use std::time::Instant;
 
-use vio_frontend::pyramid::{build_pyramid, pyramid_len, GrayImage};
+use vio_frontend::pyramid::{build_pyramid, pyramid_len, GrayImage, PyramidError};
+
+const MAX: (usize, usize) = (752, 480);
+const LEVELS: usize = 3;
 
 #[test]
 fn scratch_high_water_by_level() {
-    const MAX: (usize, usize) = (752, 480);
     const FRAMES: [(usize, usize); 3] = [(375, 239), MAX, (320, 241)];
-    const LEVELS: usize = 3;
     let setup = Instant::now();
     let input = vec![7; MAX.0 * MAX.1];
     let mut scratch = vec![0; pyramid_len(MAX, LEVELS).unwrap()];
@@ -46,4 +47,19 @@ fn scratch_high_water_by_level() {
         option_env!("CARGO_ENCODED_RUSTFLAGS")
     );
     println!("frames={FRAMES:?} build_times={samples:?} level_peak_bytes={peaks:?} reusable_capacity={capacity}");
+}
+
+#[test]
+fn oversized_frame_is_reported_without_using_more_scratch() {
+    let mut scratch = vec![91; pyramid_len(MAX, LEVELS).unwrap()];
+    let capacity = scratch.capacity();
+    for size in [(MAX.0 + 1, MAX.1), (MAX.0, MAX.1 + 1)] {
+        let input = vec![7; size.0 * size.1];
+        let image = GrayImage::new(&input, size, size.0).unwrap();
+        let result = build_pyramid(image, LEVELS, &mut scratch).err();
+        assert_eq!(result, Some(PyramidError::OutputTooShort));
+        assert_eq!(scratch.capacity(), capacity);
+        assert!(scratch.iter().all(|&byte| byte == 91));
+        println!("rejected_frame={size:?} reason={result:?}");
+    }
 }
