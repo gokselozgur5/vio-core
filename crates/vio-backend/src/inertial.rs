@@ -167,3 +167,50 @@ macro_rules! impl_factor {
 
 impl_factor!(f32);
 impl_factor!(f64);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use vio_math::Se3;
+
+    #[test]
+    fn diagonal_motion_covariance_preserves_block_contributions() {
+        let zero = Vec3::<f64>::zeros();
+        let span = [0, 1_000_000_000];
+        let samples = [span[0], 500_000_000, span[1]].map(|timestamp_ns| MotionSample {
+            timestamp_ns,
+            angular_velocity: zero,
+            acceleration: zero,
+        });
+        let noise = ImuNoise::<f64>::diagonal([1.0; 6]).unwrap();
+        let mut factor =
+            InertialFactor::<f64>::from_samples(&samples, zero, zero, noise, Matrix::identity())
+                .unwrap();
+        // Use a diagonal interval covariance to isolate the three motion blocks.
+        let variances = [0.25, 1.0, 1.0, 1.0, 4.0, 1.0, 1.0, 1.0, 16.0];
+        let covariance = Matrix::from_rows(core::array::from_fn(|i| {
+            let mut row = [0.0; 9];
+            row[i] = variances[i];
+            row
+        }));
+        factor.motion_noise = Cholesky::factor(&covariance, 0.0).unwrap();
+
+        let start = NavigationState {
+            pose: Se3::identity(),
+            velocity: zero,
+            gyro_bias: zero,
+            accel_bias: zero,
+        };
+        let mut end = start;
+        end.pose.rot = So3::exp(&Vec3::from_rows([[0.25], [0.0], [0.0]])).unwrap();
+        end.velocity = Vec3::from_rows([[0.0], [3.0], [0.0]]);
+        end.pose.trans = Vec3::from_rows([[0.0], [0.0], [8.0]]);
+        end.gyro_bias = Vec3::from_rows([[5.0], [0.0], [0.0]]);
+        let blocks = factor
+            .residual_block_squared_norms(&start, &end, span, zero)
+            .unwrap();
+        for (actual, expected) in blocks.into_iter().zip([0.25, 2.25, 4.0]) {
+            assert!((actual - expected).abs() < 1e-12);
+        }
+    }
+}
