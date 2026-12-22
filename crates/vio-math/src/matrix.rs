@@ -109,7 +109,9 @@ where
     /// Returns the Euclidean norm after scaling by the largest magnitude.
     ///
     /// Returns zero for the zero vector, and [`VioError::NonFiniteInput`]
-    /// if a component or the resulting norm is non-finite.
+    /// if a component or the computed norm after rescaling is non-finite.
+    /// Rounding in the scaled sum and rescaling can affect the outcome near
+    /// the largest finite norm.
     pub fn checked_norm(&self) -> Result<T, VioError> {
         let mut scale = T::ZERO;
         for &[value] in &self.rows {

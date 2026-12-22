@@ -27,6 +27,9 @@ fn checked_norm_validates_inputs_and_result() {
         assert_eq!(vector.checked_norm(), Err(VioError::NonFiniteInput));
     }
 
+    let max = Matrix::from_rows([[f64::MAX], [0.0]]);
+    assert_eq!(max.checked_norm(), Ok(f64::MAX));
+
     let overflowing = Matrix::from_rows([[f64::MAX], [f64::MAX]]);
     assert_eq!(overflowing.checked_norm(), Err(VioError::NonFiniteInput));
 }
