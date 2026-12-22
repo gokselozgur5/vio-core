@@ -14,7 +14,7 @@ mod stream;
 mod stream_window;
 
 pub use align::{align_rigid, AlignError};
-pub use ate::{absolute_trajectory_error, AteError, AteReport};
+pub use ate::{absolute_trajectory_error, AteError, AtePercentiles, AteReport};
 pub use euroc::{
     load_euroc, CameraCalibration, EurocError, EurocSequence, ImageRecord, StereoView,
 };
