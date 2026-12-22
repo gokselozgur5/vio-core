@@ -16,6 +16,7 @@ fn scratch_high_water_by_level() {
     let setup_time = setup.elapsed();
     let mut peaks = [0; LEVELS];
     let mut samples = Vec::new();
+    let mut live_samples = Vec::new();
     for size in FRAMES {
         scratch.fill(0);
         let image = GrayImage::new(&input, size, size.0).unwrap();
@@ -34,11 +35,13 @@ fn scratch_high_water_by_level() {
             live_bytes += bytes;
         }
         assert_eq!(live_bytes, pyramid_len(size, LEVELS).unwrap());
+        live_samples.push(live_bytes);
         assert_eq!(scratch.capacity(), capacity);
         assert!(scratch[..live_bytes].iter().all(|&byte| byte == 7));
         assert!(scratch[live_bytes..].iter().all(|&byte| byte == 0));
     }
     assert_eq!(peaks, [360_960, 90_240, 22_560]);
+    assert_eq!(live_samples, [117_825, 473_760, 101_360]);
     println!(
         "target={}-{} debug_assertions={} rustflags={:?} setup={setup_time:?}",
         std::env::consts::ARCH,
@@ -46,7 +49,7 @@ fn scratch_high_water_by_level() {
         cfg!(debug_assertions),
         option_env!("CARGO_ENCODED_RUSTFLAGS")
     );
-    println!("frames={FRAMES:?} build_times={samples:?} level_peak_bytes={peaks:?} reusable_capacity={capacity}");
+    println!("frames={FRAMES:?} build_times={samples:?} live_bytes={live_samples:?} level_peak_bytes={peaks:?} reusable_capacity={capacity}");
 }
 
 #[test]
