@@ -65,10 +65,7 @@ where
     }
 }
 
-impl<T> Pinhole<T>
-where
-    T: Scalar + From<u16> + Add<Output = T> + Sub<Output = T> + Mul<Output = T> + Div<Output = T>,
-{
+impl Pinhole<f64> {
     /// Derives intrinsics for an integer crop followed by a center-aligned resize.
     ///
     /// Coordinates are ordered as x, y and sizes as width, height. Integer
@@ -91,22 +88,42 @@ where
                 return Err(VioError::InvalidParameter);
             }
         }
-        let [sx, sy] = core::array::from_fn(|axis| {
-            Self::pixel_count(output_size[axis]) / Self::pixel_count(crop_size[axis])
-        });
-        let two = T::from(2);
+        let [sx, sy] =
+            core::array::from_fn(|axis| f64::from(output_size[axis]) / f64::from(crop_size[axis]));
         Self::new(
             self.fx * sx,
             self.fy * sy,
-            (self.cx - Self::pixel_count(crop_origin[0])) * sx + (sx - T::ONE) / two,
-            (self.cy - Self::pixel_count(crop_origin[1])) * sy + (sy - T::ONE) / two,
+            (self.cx - f64::from(crop_origin[0])) * sx + (sx - 1.0) / 2.0,
+            (self.cy - f64::from(crop_origin[1])) * sy + (sy - 1.0) / 2.0,
         )
     }
+}
 
-    fn pixel_count(value: u32) -> T {
-        // Both supported scalars represent each 16-bit limb exactly.
-        let radix = T::from(u16::MAX) + T::ONE;
-        T::from((value >> 16) as u16) * radix + T::from(value as u16)
+impl Pinhole<f32> {
+    /// Derives intrinsics using the pixel-center mapping of [`Pinhole::<f64>::crop_resize`].
+    ///
+    /// Computes from exact raster dimensions in double precision and rounds the
+    /// resulting intrinsics to single precision before validating them.
+    pub fn crop_resize(
+        &self,
+        source_size: [u32; 2],
+        crop_origin: [u32; 2],
+        crop_size: [u32; 2],
+        output_size: [u32; 2],
+    ) -> Result<Self, VioError> {
+        let camera = Pinhole::<f64> {
+            fx: self.fx.into(),
+            fy: self.fy.into(),
+            cx: self.cx.into(),
+            cy: self.cy.into(),
+        };
+        let derived = camera.crop_resize(source_size, crop_origin, crop_size, output_size)?;
+        Self::new(
+            derived.fx as f32,
+            derived.fy as f32,
+            derived.cx as f32,
+            derived.cy as f32,
+        )
     }
 }
 
