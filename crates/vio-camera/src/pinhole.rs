@@ -65,6 +65,51 @@ where
     }
 }
 
+impl<T> Pinhole<T>
+where
+    T: Scalar + From<u16> + Add<Output = T> + Sub<Output = T> + Mul<Output = T> + Div<Output = T>,
+{
+    /// Derives intrinsics for an integer crop followed by a center-aligned resize.
+    ///
+    /// Coordinates are ordered as x, y and sizes as width, height. Integer
+    /// coordinates are pixel centers. Measured from the crop origin, the resize
+    /// maps a coordinate `p` to `(p + 0.5) * scale - 0.5` on each axis.
+    /// Empty sizes and crops outside the source return `InvalidParameter`.
+    pub fn crop_resize(
+        &self,
+        source_size: [u32; 2],
+        crop_origin: [u32; 2],
+        crop_size: [u32; 2],
+        output_size: [u32; 2],
+    ) -> Result<Self, VioError> {
+        for axis in 0..2 {
+            let end = crop_origin[axis].checked_add(crop_size[axis]);
+            if crop_size[axis] == 0
+                || output_size[axis] == 0
+                || end.is_none_or(|end| end > source_size[axis])
+            {
+                return Err(VioError::InvalidParameter);
+            }
+        }
+        let [sx, sy] = core::array::from_fn(|axis| {
+            Self::pixel_count(output_size[axis]) / Self::pixel_count(crop_size[axis])
+        });
+        let two = T::from(2);
+        Self::new(
+            self.fx * sx,
+            self.fy * sy,
+            (self.cx - Self::pixel_count(crop_origin[0])) * sx + (sx - T::ONE) / two,
+            (self.cy - Self::pixel_count(crop_origin[1])) * sy + (sy - T::ONE) / two,
+        )
+    }
+
+    fn pixel_count(value: u32) -> T {
+        // Both supported scalars represent each 16-bit limb exactly.
+        let radix = T::from(u16::MAX) + T::ONE;
+        T::from((value >> 16) as u16) * radix + T::from(value as u16)
+    }
+}
+
 impl<T> CameraModel<T> for Pinhole<T>
 where
     T: Scalar
