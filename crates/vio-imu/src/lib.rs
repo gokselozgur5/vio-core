@@ -12,3 +12,6 @@ pub use motion::{MotionDelta, MotionIntegrator, MotionSample};
 mod cov;
 
 pub use cov::{ImuNoise, MotionCovariance};
+
+mod gap;
+pub use gap::GapOutcome;
