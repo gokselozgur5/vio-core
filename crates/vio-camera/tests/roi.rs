@@ -1,5 +1,5 @@
 use vio_camera::Pinhole;
-use vio_math::Vec3;
+use vio_math::{Vec3, VioError};
 
 #[test]
 fn crop_and_nonuniform_resize_preserve_corresponding_pixel_centers() {
@@ -37,4 +37,26 @@ fn wide_crop_origins_retain_f64_pixel_precision() {
         .crop_resize([u32::MAX, 1], [16_777_217, 0], [1, 1], [1, 1])
         .unwrap();
     assert_eq!(derived.intrinsics(), [80.0, 48.0, 1.0, 1.0]);
+}
+
+#[test]
+fn invalid_crops_leave_the_original_calibration_intact() {
+    let camera = Pinhole::<f64>::new(80.0, 48.0, 40.0, 18.0).unwrap();
+    let invalid = [
+        ([90, 66], [11, 6], [80, 60], [160, 30]),
+        ([90, 66], [10, 7], [80, 60], [160, 30]),
+        ([u32::MAX, 66], [u32::MAX - 1, 0], [2, 60], [160, 30]),
+        ([0, 66], [0, 0], [1, 60], [160, 30]),
+        ([90, 66], [0, 0], [80, 0], [160, 30]),
+        ([90, 66], [0, 0], [80, 60], [0, 30]),
+    ];
+    for (source, origin, crop, output) in invalid {
+        assert_eq!(
+            camera.crop_resize(source, origin, crop, output),
+            Err(VioError::InvalidParameter)
+        );
+    }
+    assert_eq!(camera.intrinsics(), [80.0, 48.0, 40.0, 18.0]);
+    let point = Vec3::from_rows([[1.0], [1.0], [4.0]]);
+    assert_eq!(camera.project(&point), Ok([60.0, 30.0]));
 }
