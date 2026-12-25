@@ -11,6 +11,7 @@ mod output;
 
 mod replay;
 mod rpe;
+mod stamp_pairs;
 mod stream;
 mod stream_window;
 
@@ -29,4 +30,5 @@ pub use metrics::{
 pub use output::write_poses;
 pub use replay::{replay, TimedPose};
 pub use rpe::{relative_pose_error, RpeError, RpeReport};
+pub use stamp_pairs::{associate_stamps, StampPairError, StampPairReport};
 pub use stream::{replay_stream, StreamError, StreamReplay};
