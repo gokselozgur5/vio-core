@@ -34,3 +34,34 @@ fn consumes_each_estimate_once_and_counts_both_sides() {
     assert_eq!(report.unused_estimates, 2);
     assert_eq!(report.unmatched_references, 3);
 }
+
+#[test]
+fn handles_empty_tracks_and_the_full_timestamp_range() {
+    let estimated = [pose(i64::MIN)];
+    let reference = [pose(i64::MAX)];
+
+    let report = associate_stamps(&estimated, &reference, u64::MAX).unwrap();
+    assert_eq!(report.pairs, vec![(0, 0)]);
+
+    let report = associate_stamps(&estimated, &[], 0).unwrap();
+    assert!(report.pairs.is_empty());
+    assert_eq!(report.unused_estimates, 1);
+    assert_eq!(report.unmatched_references, 0);
+}
+
+#[test]
+fn rejects_descending_timestamps_and_consumes_duplicates_in_input_order() {
+    let reference = [pose(2), pose(2), pose(2)];
+    assert_eq!(
+        associate_stamps(&[pose(2), pose(1)], &reference, 0),
+        Err(StampPairError::NonMonotonicTimestamp)
+    );
+    assert_eq!(
+        associate_stamps(&[], &[pose(2), pose(1)], 0),
+        Err(StampPairError::NonMonotonicTimestamp)
+    );
+
+    let report = associate_stamps(&[pose(2), pose(2)], &reference, 0).unwrap();
+    assert_eq!(report.pairs, vec![(0, 0), (1, 1)]);
+    assert_eq!(report.unmatched_references, 1);
+}
