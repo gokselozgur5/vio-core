@@ -51,21 +51,21 @@ impl<const W: usize> KeyframeWindow<W, f64> {
         damping: f64,
     ) -> Result<LmTrial, LmError> {
         if predicted <= 0.0 {
-            return Ok(options.trial(damping, None));
+            return Ok(options.trial(damping, Some(predicted), None));
         }
         let candidate = self.candidate(frames, &delta).map_err(LmError::Window)?;
         let next = match evaluate(&candidate) {
             Err(LmError::Numerical(VioError::InvalidProjection)) => {
-                return Ok(options.trial(damping, None));
+                return Ok(options.trial(damping, Some(predicted), None));
             }
             result => result?,
         };
         next.validate_lm().map_err(LmError::Numerical)?;
-        let ratio = (equations.cost - next.cost) / predicted;
-        if !ratio.is_finite() {
+        let actual = equations.cost - next.cost;
+        let trial = options.trial(damping, Some(predicted), Some(actual));
+        if trial.gain_ratio.is_some_and(|ratio| !ratio.is_finite()) {
             return Err(LmError::Numerical(VioError::NonFiniteInput));
         }
-        let trial = options.trial(damping, Some(ratio));
         if trial.accepted {
             *self = candidate;
             *equations = next;

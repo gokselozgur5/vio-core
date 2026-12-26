@@ -21,7 +21,15 @@ impl LmOptions {
         Ok(())
     }
 
-    pub(crate) fn trial(self, damping: f64, gain_ratio: Option<f64>) -> LmTrial {
+    pub(crate) fn trial(
+        self,
+        damping: f64,
+        predicted: Option<f64>,
+        actual: Option<f64>,
+    ) -> LmTrial {
+        let positive = predicted.filter(|&reduction| reduction > 0.0);
+        let actual_reduction = positive.and(actual);
+        let gain_ratio = actual_reduction.zip(positive).map(|(a, p)| a / p);
         let accepted = gain_ratio.is_some_and(|ratio| ratio > self.min_gain_ratio);
         let next_damping = if accepted {
             (damping / 3.0).max(f64::MIN_POSITIVE)
@@ -30,6 +38,8 @@ impl LmOptions {
         };
         LmTrial {
             gain_ratio,
+            actual_reduction,
+            predicted_reduction: predicted,
             accepted,
             damping,
             next_damping,
