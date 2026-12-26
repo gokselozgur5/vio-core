@@ -37,3 +37,36 @@ fn every_committed_fixture_is_in_the_manifest() {
     files.sort();
     assert_eq!(listed, files);
 }
+
+fn parsable_or_short(name: &str) -> String {
+    match name {
+        "a_parses.txt" | "b_parses.txt" => "0 0 0 0 0 0 9.81".to_string(),
+        _ => "0 0 0 0 0 9.81".to_string(),
+    }
+}
+
+#[test]
+fn failing_controls_report_the_first_bad_fixture() {
+    for (manifest, report) in [
+        ("c_short.txt", "c_short.txt: no expectation"),
+        (
+            "a_parses.txt MissingField",
+            "a_parses.txt: unexpected success, expected MissingField",
+        ),
+        (
+            "a_parses.txt MissingField\nb_parses.txt MissingField",
+            "a_parses.txt: unexpected success, expected MissingField",
+        ),
+        (
+            "c_short.txt ExtraField",
+            "c_short.txt: got MissingField, expected ExtraField",
+        ),
+        (
+            "d_short.txt MissingField\nc_short.txt MissingField",
+            "c_short.txt: out of manifest order",
+        ),
+    ] {
+        let result = replay(manifest, parsable_or_short);
+        assert_eq!(result, Err(report.to_string()), "{manifest}");
+    }
+}
