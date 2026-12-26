@@ -777,3 +777,35 @@ fn rejects_a_key_after_the_cam0_block_beside_a_dash_with_a_colon_in_its_comment(
     let edits = texts.each_ref().map(|text| (CAMCHAIN, text.as_str()));
     assert_rejected("comment-dash-key", &edits);
 }
+
+#[test]
+fn rejects_a_cam0_block_under_a_key_that_has_a_value() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let nested = indented(block);
+    let texts = [
+        format!("b: 1\n{nested}"),
+        format!("- a: 1\n{}", indented(&nested)),
+        format!("\"b\": 1\n{nested}"),
+        format!("b: |\n{nested}"),
+    ];
+    let edits = texts.each_ref().map(|text| (CAMCHAIN, text.as_str()));
+    assert_rejected("scalar-parent", &edits);
+}
+
+#[test]
+fn accepts_a_cam0_block_under_a_key_with_a_comment_an_anchor_or_a_tag() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let nested = indented(block);
+    let heads = [
+        "a: # n: x",
+        "a: &x",
+        "a: !t",
+        "\"a\": # n",
+        "- a: 1",
+        "a:\n  b: 1",
+    ];
+    assert_loads(
+        "open-parent",
+        &heads.map(|head| format!("{head}\n{nested}")),
+    );
+}
