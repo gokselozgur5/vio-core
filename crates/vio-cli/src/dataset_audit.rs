@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::fmt;
 
 /// Why a dataset audit did not clear the streams for estimation.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -98,4 +99,53 @@ fn first_duplicate(stamps: &[i64], rows: &BTreeMap<i64, usize>) -> Option<usize>
 
 fn first_unordered(stamps: &[i64]) -> Option<usize> {
     stamps.windows(2).position(|w| w[1] < w[0]).map(|i| i + 1)
+}
+
+impl DatasetAuditReport {
+    /// No missing, repeated or unordered rows, and the streams share some time.
+    /// The largest inertial gap is a measurement and has no limit here.
+    pub fn is_clean(&self) -> bool {
+        self.missing_images == 0
+            && self.duplicate_times == 0
+            && self.first_image_unordered_row.is_none()
+            && self.first_inertial_unordered_row.is_none()
+            && self.overlap_ns > 0
+    }
+}
+
+impl fmt::Display for DatasetAuditReport {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let at = |stream: &str, row: Option<usize>| match row {
+            Some(row) => format!(" (first at {stream} row {row})"),
+            None => String::new(),
+        };
+        let missing_at = at("image", self.first_missing_row);
+        writeln!(f, "missing images: {}{missing_at}", self.missing_images)?;
+        let images_at = at("image", self.first_image_duplicate_row);
+        let inertial_at = at("inertial", self.first_inertial_duplicate_row);
+        let duplicates = self.duplicate_times;
+        writeln!(f, "duplicate times: {duplicates}{images_at}{inertial_at}")?;
+        let images_at = at("image", self.first_image_unordered_row);
+        let inertial_at = at("inertial", self.first_inertial_unordered_row);
+        writeln!(f, "out of order:{images_at}{inertial_at}")?;
+        let gap_at = at("inertial", self.largest_inertial_gap_row);
+        let gap = self.largest_inertial_gap_ns;
+        writeln!(f, "largest inertial gap: {gap} ns{gap_at}")?;
+        write!(f, "overlap: {} ns", self.overlap_ns)
+    }
+}
+
+/// Audits the streams and refuses them unless the report is clean, so that a
+/// caller can stop before it starts a solve.
+pub fn require_clean_streams(
+    images_ns: &[i64],
+    inertial_ns: &[i64],
+    image_period_ns: i64,
+) -> Result<DatasetAuditReport, DatasetAuditError> {
+    let report = audit_streams(images_ns, inertial_ns, image_period_ns)?;
+    if report.is_clean() {
+        Ok(report)
+    } else {
+        Err(DatasetAuditError::Anomalies(Box::new(report)))
+    }
 }
