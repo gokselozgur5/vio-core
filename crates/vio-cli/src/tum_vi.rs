@@ -193,6 +193,17 @@ fn load_images(cam0: &Path, imu: &[MotionSample<f64>]) -> Result<Vec<TumViImage>
 
 const BLANK: [char; 4] = [' ', '\t', '\r', '\n'];
 
+// Returns the text after the colon of a `name` key that opens `rest`, a line
+// without its indentation. YAML allows quotes and blanks before the colon.
+fn after_key<'a>(rest: &'a str, name: &str) -> Option<&'a str> {
+    let after = match rest.strip_prefix(['"', '\'']) {
+        // The closing quote has to match the opening one.
+        Some(quoted) => quoted.strip_prefix(name)?.strip_prefix(&rest[..1]),
+        None => rest.strip_prefix(name),
+    };
+    after?.trim_start_matches([' ', '\t']).strip_prefix(':')
+}
+
 // The block is what follows the `cam0:` line, up to the next line that is neither
 // indented deeper than it, blank nor a comment. A later `cam0:` key at the same
 // or a shallower indentation is rejected.
@@ -203,7 +214,7 @@ fn mapping(text: &str) -> Result<&str, VioError> {
     let cam0 = |line: &str| {
         let line = line.trim_start_matches('\u{feff}');
         let key = line.trim_start_matches([' ', '\t']);
-        key.starts_with("cam0:").then(|| line.len() - key.len())
+        after_key(key, "cam0").map(|_| line.len() - key.len())
     };
     let indent = lines
         .by_ref()
@@ -229,7 +240,6 @@ fn mapping(text: &str) -> Result<&str, VioError> {
 
 // Returns the text after `key` and its colon where they open exactly one line of
 // the block at its own indentation, so keys of a nested mapping are not matched.
-// YAML allows the key in quotes and blanks between the two.
 fn entry<'a>(block: &'a str, key: &str) -> Result<&'a str, VioError> {
     let name = key.trim_end_matches(':');
     let indent = |line: &str| line.len() - line.trim_start_matches([' ', '\t']).len();
@@ -244,16 +254,10 @@ fn entry<'a>(block: &'a str, key: &str) -> Result<&'a str, VioError> {
     let mut found = None;
     for line in block.split_inclusive('\n') {
         end += line.len();
-        let after = (indent(line) == depth)
+        let value = (indent(line) == depth)
             .then(|| line.trim_start_matches(BLANK))
-            .and_then(|rest| match rest.strip_prefix(['"', '\'']) {
-                // The closing quote has to match the opening one.
-                Some(quoted) => quoted.strip_prefix(name)?.strip_prefix(&rest[..1]),
-                None => rest.strip_prefix(name),
-            });
-        if let Some(value) =
-            after.and_then(|rest| rest.trim_start_matches([' ', '\t']).strip_prefix(':'))
-        {
+            .and_then(|rest| after_key(rest, name));
+        if let Some(value) = value {
             if found.replace(&block[end - value.len()..]).is_some() {
                 return Err(VioError::InvalidParameter);
             }
