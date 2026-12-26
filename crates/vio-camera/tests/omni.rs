@@ -11,7 +11,8 @@ fn point(x: f64, y: f64, z: f64) -> Vec3<f64> {
 
 #[test]
 fn projection_matches_independent_points_and_inverts() {
-    for (xi, expected) in [(0.8, 460.7491), (0.0, 620.0)] {
+    // Independently: 320 + 300 / (1 + 0.8 * sqrt(2)) = 460.754482.
+    for (xi, expected) in [(0.8, 460.754482), (0.0, 620.0)] {
         let camera = camera(xi);
         let [u, v] = camera.project(&point(1.0, 0.0, 1.0)).unwrap();
         assert!((u - expected).abs() < 1e-3 && (v - 240.0).abs() < 1e-12);
