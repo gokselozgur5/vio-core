@@ -17,7 +17,7 @@ fn check<T: PartialEq + Debug>(
 
 #[test]
 fn malformed_imu_records_return_typed_errors() {
-    use RecordError::{ExtraField, InvalidNumber, MissingField};
+    use RecordError::{ExtraField, InvalidNumber, MissingField, NonFiniteInput};
     for (name, payload, error) in [
         ("empty record", "", MissingField),
         ("cut after the timestamp", "0 ", MissingField),
@@ -30,6 +30,23 @@ fn malformed_imu_records_return_typed_errors() {
             "letter in the last field",
             "0 0 0 0 0 0 9.8l",
             InvalidNumber,
+        ),
+        ("NaN in the last field", "0 0 0 0 0 0 NaN", NonFiniteInput),
+        (
+            "NaN in the first rate",
+            "0 NaN 0 0 0 0 9.81",
+            NonFiniteInput,
+        ),
+        ("infinite rate", "0 0 inf 0 0 0 9.81", NonFiniteInput),
+        (
+            "negative infinite force",
+            "0 0 0 0 -inf 0 9.81",
+            NonFiniteInput,
+        ),
+        (
+            "force too large for f64",
+            "0 0 0 0 0 0 1e999",
+            NonFiniteInput,
         ),
     ] {
         check(name, Some(error), || parse_imu(payload).err());
