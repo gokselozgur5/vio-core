@@ -1,7 +1,8 @@
 //! Byte round trip and rejection of damaged vocabulary files.
 
 use vio_loop::descriptor::DESCRIPTOR_BYTES;
-use vio_loop::vocab::Vocabulary;
+use vio_loop::vocab::{TrainError, Vocabulary};
+use vio_math::VioError;
 
 const WORDS: [[u8; DESCRIPTOR_BYTES]; 4] = [
     [0x00; DESCRIPTOR_BYTES],
@@ -28,4 +29,42 @@ fn round_trip_keeps_topology_and_word_assignments() {
     let mut again = [0; 1024];
     assert_eq!(loaded.write(&mut again), Ok(size));
     assert_eq!(again, bytes);
+}
+
+// Header offsets, then the fields of the root record that follows it.
+const VERSION_AT: usize = 4;
+const WIDTH_AT: usize = 8;
+const COUNT_AT: usize = 12;
+
+/// Error from reading the trained file after `damage` has edited it.
+fn read_damaged(damage: impl FnOnce(&mut [u8])) -> Option<TrainError> {
+    let mut bytes = [0; 1024];
+    let size = trained().write(&mut bytes).unwrap();
+    damage(&mut bytes[..size]);
+    Vocabulary::<8>::read(&bytes[..size]).err()
+}
+
+fn set(bytes: &mut [u8], at: usize, value: u32) {
+    bytes[at..at + 4].copy_from_slice(&value.to_le_bytes());
+}
+
+const INVALID: Option<TrainError> = Some(TrainError::Invalid(VioError::InvalidParameter));
+
+#[test]
+fn rejects_a_wrong_length() {
+    let mut bytes = [0; 1024];
+    let size = trained().write(&mut bytes).unwrap();
+    for length in [0, 15, size - 1, size + 1] {
+        let read = Vocabulary::<8>::read(&bytes[..length]);
+        assert_eq!(read.err(), INVALID, "length {length}");
+    }
+}
+
+#[test]
+fn rejects_an_incompatible_header() {
+    assert_eq!(read_damaged(|bytes| bytes[0] ^= 1), INVALID);
+    assert_eq!(read_damaged(|bytes| set(bytes, VERSION_AT, 2)), INVALID);
+    let wide = DESCRIPTOR_BYTES as u32 + 1;
+    assert_eq!(read_damaged(|bytes| set(bytes, WIDTH_AT, wide)), INVALID);
+    assert_eq!(read_damaged(|bytes| set(bytes, COUNT_AT, 0)), INVALID);
 }
