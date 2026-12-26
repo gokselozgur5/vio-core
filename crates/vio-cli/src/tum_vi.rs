@@ -405,7 +405,14 @@ fn entry<'a>(block: &'a str, key: &str) -> Result<&'a str, VioError> {
     let mut found = None;
     for line in block.split_inclusive('\n') {
         end += line.len();
-        if indent_of(line) == depth && is_explicit_key(line.trim(), name) {
+        let mut text = line.trim().to_string();
+        // The key may stand on a line of its own below the marker.
+        if is_explicit(&text) && !holds_text(&text[1..]) {
+            let mut below = block[end..].lines().map(str::trim);
+            let next = below.find(|text| !text.is_empty() && !text.starts_with('#'));
+            text = format!("? {}", next.unwrap_or(""));
+        }
+        if indent_of(line) == depth && is_explicit_key(&text, name) {
             return Err(VioError::InvalidParameter);
         }
         let value = (indent_of(line) == depth)
