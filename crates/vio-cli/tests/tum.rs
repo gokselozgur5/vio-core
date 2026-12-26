@@ -1130,3 +1130,19 @@ fn rejects_a_second_calibration_key_after_an_anchor_or_a_tag() {
     let edits = texts.each_ref().map(|text| (CAMCHAIN, text.as_str()));
     assert_rejected("anchored-key-twice", &edits);
 }
+
+#[test]
+fn rejects_a_second_calibration_key_on_the_line_below_an_explicit_key_marker() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let keys = [
+        "?\n    resolution\n  : [640, 480]",
+        "? # n\n\n    # n\n    'intrinsics' # n\n  : [1.0, 1.0, 1.0, 1.0]",
+    ];
+    let texts = keys.map(|key| format!("{block}  {key}\n"));
+    let edits = texts.each_ref().map(|text| (CAMCHAIN, text.as_str()));
+    assert_rejected("explicit-key-below", &edits);
+    assert_loads(
+        "explicit-key-below-other",
+        &[format!("{block}  ?\n    k\n  : v\n")],
+    );
+}
