@@ -56,6 +56,9 @@ fn violations(krate: &str, manifest: &str) -> Vec<String> {
         }
         if path.len() > 2 && path[0] == "target" {
             path.drain(..2);
+        } else if path[0] == "target" && !line.starts_with('[') {
+            // An inline target table can hide a dependency list.
+            path = vec!["dependencies".to_string()];
         }
         // A bare `[dependencies]` header names no crate.
         if path[0] != "dependencies" || (path.len() < 2 && line.starts_with('[')) {
