@@ -1090,3 +1090,14 @@ fn accepts_a_cam0_block_beside_entries_below_a_key_that_starts_with_dashes() {
     let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
     assert_loads("dashes-key", &[format!("---r:\n- b\n{block}")]);
 }
+
+#[test]
+fn accepts_an_explicit_key_that_ends_the_keys_of_the_cam0_block() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let texts = [
+        format!("{block}  ? k\n"),
+        format!("{block}  ? k\n  : v\n"),
+        format!("{block}  ?\n  : v\ncam1:\n"),
+    ];
+    assert_loads("explicit-inside", &texts);
+}
