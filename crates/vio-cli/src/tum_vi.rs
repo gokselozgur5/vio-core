@@ -383,10 +383,11 @@ fn opens_key(text: &str) -> bool {
 // line. A comment, an anchor or a tag is not a value.
 fn has_value(text: &str) -> bool {
     let tail = &text[quoted_length(text)..];
-    let value = tail.split_once(": ").or_else(|| tail.split_once(":\t"));
+    // The first colon counts, whether a space or a tab follows it.
+    let colon = tail.find(": ").into_iter().chain(tail.find(":\t")).min();
     opens_key(text)
-        && value.is_some_and(|(_, value)| {
-            let mut words = value
+        && colon.is_some_and(|colon| {
+            let mut words = tail[colon + 1..]
                 .split_whitespace()
                 .take_while(|word| !word.starts_with('#'));
             words.any(|word| !word.starts_with(['&', '!']))
