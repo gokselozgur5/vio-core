@@ -2,10 +2,30 @@
 
 use std::fs;
 use std::path::Path;
+use vio_cli::parse_imu;
 
 /// Feeds each fixture named by the manifest to `parse_imu`, stopping at the first failure.
-fn replay(_manifest: &str, _load: impl Fn(&str) -> String) -> Result<(), String> {
-    Err("replay is not implemented".to_string())
+/// Lines read `name ExpectedError` and names must be in strictly ascending order.
+fn replay(manifest: &str, load: impl Fn(&str) -> String) -> Result<(), String> {
+    let mut previous = "";
+    for line in manifest.lines() {
+        let line = line.trim();
+        let (name, expected) = line
+            .split_once(' ')
+            .ok_or_else(|| format!("{line}: no expectation"))?;
+        if name <= previous {
+            return Err(format!("{name}: out of manifest order"));
+        }
+        previous = name;
+        match parse_imu(&load(name)) {
+            Ok(_) => return Err(format!("{name}: unexpected success, expected {expected}")),
+            Err(error) if format!("{error:?}") != expected => {
+                return Err(format!("{name}: got {error:?}, expected {expected}"));
+            }
+            Err(_) => {}
+        }
+    }
+    Ok(())
 }
 
 fn corpus() -> std::path::PathBuf {
