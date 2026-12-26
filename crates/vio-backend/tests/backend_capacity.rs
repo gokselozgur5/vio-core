@@ -1,6 +1,8 @@
 use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Mutex;
+use std::hint::black_box;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Barrier, Mutex};
+use std::thread;
 
 use vio_backend::{
     InverseDepthLandmark, KeyframeWindow, LandmarkError, LandmarkWindow, NavigationState,
@@ -89,4 +91,26 @@ fn eviction_restores_keyframe_and_landmark_capacity() {
         landmarks.get(first_landmark),
         Err(LandmarkError::StaleHandle)
     );
+}
+
+#[test]
+fn another_threads_allocation_is_not_counted() {
+    let _guard = LOCK.lock().unwrap();
+    let gate = Barrier::new(2);
+    let done = AtomicBool::new(false);
+    thread::scope(|scope| {
+        scope.spawn(|| {
+            gate.wait();
+            gate.wait();
+            black_box(Vec::<u8>::with_capacity(64));
+            done.store(true, Ordering::SeqCst);
+        });
+        gate.wait();
+        let before = ALLOCATIONS.load(Ordering::SeqCst);
+        gate.wait();
+        while !done.load(Ordering::SeqCst) {
+            thread::yield_now();
+        }
+        assert_eq!(ALLOCATIONS.load(Ordering::SeqCst), before);
+    });
 }
