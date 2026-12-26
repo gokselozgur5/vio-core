@@ -58,7 +58,7 @@ impl<const W: usize> KeyframeWindow<W, f64> {
                 }
                 Err(VioError::SingularMatrix) => {
                     singular_attempts += 1;
-                    options.trial(damping, None)
+                    options.trial(damping, None, None)
                 }
                 Err(error) => return Err(LmError::Numerical(error)),
             };
