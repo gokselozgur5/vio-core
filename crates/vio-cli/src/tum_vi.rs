@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use vio_imu::MotionSample;
 use vio_math::VioError;
 
 /// A typed failure while reading a TUM VI sequence directory.
@@ -7,6 +8,11 @@ pub enum TumViError {
     Io {
         path: PathBuf,
         source: std::io::Error,
+    },
+    /// A malformed, non-finite or out-of-order CSV record.
+    InvalidRecord {
+        path: PathBuf,
+        line: usize,
     },
     InvalidCalibration {
         path: PathBuf,
@@ -18,6 +24,9 @@ impl std::fmt::Display for TumViError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Io { path, source } => write!(f, "{}: {source}", path.display()),
+            Self::InvalidRecord { path, line } => {
+                write!(f, "{}:{line}: invalid record", path.display())
+            }
             Self::InvalidCalibration { path, error } => {
                 write!(f, "{}: {error:?}", path.display())
             }
@@ -43,6 +52,8 @@ pub struct FisheyeCalibration {
 #[derive(Debug, Clone)]
 pub struct TumViSequence {
     pub camera: FisheyeCalibration,
+    /// Every inertial sample, in rad/s and m/s^2 as recorded.
+    pub imu: Vec<MotionSample<f64>>,
 }
 
 fn read(path: &Path) -> Result<Vec<u8>, TumViError> {
@@ -50,6 +61,34 @@ fn read(path: &Path) -> Result<Vec<u8>, TumViError> {
         path: path.to_path_buf(),
         source,
     })
+}
+
+// Parses every data row and requires strictly increasing timestamps.
+fn records<T>(
+    path: &Path,
+    parse: impl Fn(&str) -> Option<(i64, T)>,
+) -> Result<Vec<(i64, T)>, TumViError> {
+    let mut records: Vec<(i64, T)> = Vec::new();
+    for (index, row) in String::from_utf8_lossy(&read(path)?).lines().enumerate() {
+        if row.trim().is_empty() || row.starts_with('#') {
+            continue;
+        }
+        let record = parse(row.trim())
+            .filter(|next| records.last().is_none_or(|last| last.0 < next.0))
+            .ok_or_else(|| TumViError::InvalidRecord {
+                path: path.to_path_buf(),
+                line: index + 1,
+            })?;
+        records.push(record);
+    }
+    Ok(records)
+}
+
+fn imu_record(row: &str) -> Option<(i64, MotionSample<f64>)> {
+    let sample = crate::parse_imu(&row.replace(',', " ")).ok()?;
+    let values = [sample.angular_velocity, sample.acceleration].map(|v| v.into_rows());
+    let finite = values.iter().flatten().flatten().all(|v| v.is_finite());
+    (finite && row.matches(',').count() == 6).then_some((sample.timestamp_ns, sample))
 }
 
 // Reads the `index`th bracketed list after `key`. Lists may span lines.
@@ -100,5 +139,7 @@ pub fn load_tum_vi(root: impl AsRef<Path>) -> Result<TumViSequence, TumViError> 
     let text = String::from_utf8_lossy(&read(&path)?).into_owned();
     let camera =
         parse_camchain(&text).map_err(|error| TumViError::InvalidCalibration { path, error })?;
-    Ok(TumViSequence { camera })
+    let imu = records(&root.as_ref().join("mav0/imu0/data.csv"), imu_record)?;
+    let imu = imu.into_iter().map(|(_, sample)| sample).collect();
+    Ok(TumViSequence { camera, imu })
 }
