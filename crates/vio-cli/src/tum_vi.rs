@@ -212,7 +212,7 @@ fn mapping(text: &str) -> Result<&str, VioError> {
     let cam0 = |line: &str| {
         let line = line.trim_start_matches('\u{feff}');
         let key = line.trim_start_matches([' ', '\t']);
-        after_key(key, "cam0").map(|_| line.len() - key.len())
+        after_key(skip_properties(key), "cam0").map(|_| line.len() - key.len())
     };
     let indent = lines
         .by_ref()
