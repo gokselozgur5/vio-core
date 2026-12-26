@@ -360,7 +360,16 @@ fn is_explicit_key(text: &str, name: &str) -> bool {
     };
     let end = key.find(" #").into_iter().chain(key.find("\t#")).min();
     let key = key[..end.unwrap_or(key.len())].trim();
-    after_key(&format!("{key}:"), name) == Some("")
+    after_key(&format!("{}:", skip_properties(key)), name) == Some("")
+}
+
+// Returns `text` without the anchors and tags that open it.
+fn skip_properties(mut text: &str) -> &str {
+    while text.starts_with(['&', '!']) {
+        let rest = text.split_once([' ', '\t']).map_or("", |(_, rest)| rest);
+        text = rest.trim_start_matches([' ', '\t']);
+    }
+    text
 }
 
 // Whether `line` opens a sequence entry whose `-` stands at `column`, as the
@@ -401,7 +410,7 @@ fn entry<'a>(block: &'a str, key: &str) -> Result<&'a str, VioError> {
         }
         let value = (indent_of(line) == depth)
             .then(|| line.trim_start_matches(BLANK))
-            .and_then(|rest| after_key(rest, name));
+            .and_then(|rest| after_key(skip_properties(rest), name));
         if let Some(value) = value {
             if found.replace(&block[end - value.len()..]).is_some() {
                 return Err(VioError::InvalidParameter);
