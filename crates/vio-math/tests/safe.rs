@@ -64,18 +64,18 @@ fn split_attribute(text: &str) -> Option<(&str, &str)> {
                     Some(end) if end == 0 || body.len() < rest.len() => {
                         resume = text.len() - tail.len() + end + 1;
                     }
-                    _ => {}
+                    _ => {
+                        if let Some(name) = rest.strip_prefix("r#") {
+                            resume = text.len() - name.trim_start_matches(identifier).len();
+                        }
+                    }
                 }
             }
             'r' if !quoted
                 && !text[..i]
                     .strip_suffix(['b', 'c'])
                     .unwrap_or(&text[..i])
-                    .ends_with(|c| identifier(c) || c == '\'' || c == '"')
-                && !text[..i]
-                    .strip_suffix(['b', 'c'])
-                    .unwrap_or(&text[..i])
-                    .ends_with("r#") =>
+                    .ends_with(|c| identifier(c) || c == '\'' || c == '"') =>
             {
                 let rest = &text[i + 1..];
                 let hashes = rest.len() - rest.trim_start_matches('#').len();
@@ -84,6 +84,8 @@ fn split_attribute(text: &str) -> Option<(&str, &str)> {
                     resume = text.len() - raw.len() + raw.find(&close)? + close.len();
                     let after = &text[resume..];
                     resume += after.len() - after.trim_start_matches(identifier).len();
+                } else if let Some(name) = rest.strip_prefix('#') {
+                    resume = text.len() - name.trim_start_matches(identifier).len();
                 }
             }
             _ if escaped => escaped = false,
