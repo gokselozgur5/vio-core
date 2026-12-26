@@ -10,7 +10,9 @@ impl<const N: usize> NormalEquations<N> {
     ///
     /// A non-finite scale or arithmetic returns `NonFiniteInput`, a zero or
     /// negative scale returns `InvalidParameter`, and a scaled system that is
-    /// not positive definite returns `SingularMatrix`.
+    /// not positive definite returns `SingularMatrix`. A scale that takes a
+    /// positive diagonal entry of `H` below `f64::MIN_POSITIVE` also returns
+    /// `InvalidParameter`.
     pub fn scaled_step(&self, scale: &[f64; N]) -> Result<[f64; N], VioError> {
         self.validate_lm()?;
         if !scale.iter().all(|value| value.is_finite()) {
@@ -20,9 +22,14 @@ impl<const N: usize> NormalEquations<N> {
             return Err(VioError::InvalidParameter);
         }
         // Taking the factors in index order keeps both triangles bit-identical.
-        let hessian = Matrix::<f64, N, N>::from_rows(core::array::from_fn(|i| {
+        let scaled: [[f64; N]; N] = core::array::from_fn(|i| {
             core::array::from_fn(|j| self.hessian[i][j] * scale[i.min(j)] * scale[i.max(j)])
-        }));
+        });
+        // A subnormal diagonal has lost the precision the factorization needs.
+        if (0..N).any(|i| self.hessian[i][i] > 0.0 && scaled[i][i] < f64::MIN_POSITIVE) {
+            return Err(VioError::InvalidParameter);
+        }
+        let hessian = Matrix::<f64, N, N>::from_rows(scaled);
         let rhs: [[f64; 1]; N] = core::array::from_fn(|i| [-self.gradient[i] * scale[i]]);
         let solution = Cholesky::factor(&hessian, 0.0)?
             .solve(&Matrix::from_rows(rhs))?
