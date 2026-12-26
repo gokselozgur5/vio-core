@@ -130,6 +130,42 @@ pub fn nearest_descriptor(
     (best < runner_up).then_some((index, best))
 }
 
+/// Yields reciprocal BRIEF matches as `(left_index, right_index)` in left
+/// input order without allocating.
+///
+/// Each direction requires a runner-up and a strict
+/// `best < max_ratio * runner_up` comparison of Hamming distances.
+/// Equal best distances are rejected, including two exact matches.
+/// A unique zero-distance best passes against a positive runner-up.
+/// Ratios outside the finite interval `(0, 1]` yield no matches.
+pub fn reciprocal_matches<'a>(
+    left: &'a [BriefDescriptor],
+    right: &'a [BriefDescriptor],
+    max_ratio: f64,
+) -> impl Iterator<Item = (usize, usize)> + 'a {
+    let valid = max_ratio > 0.0 && max_ratio <= 1.0 && left.len() >= 2 && right.len() >= 2;
+    left.iter()
+        .enumerate()
+        .filter_map(move |(left_index, query)| {
+            if !valid {
+                return None;
+            }
+            let right_index = ratio_neighbor(query, right, max_ratio)?;
+            let reverse_index = ratio_neighbor(&right[right_index], left, max_ratio)?;
+            (left_index == reverse_index).then_some((left_index, right_index))
+        })
+}
+
+// The caller has already checked the ratio and that candidates has a runner-up.
+fn ratio_neighbor(
+    query: &BriefDescriptor,
+    candidates: &[BriefDescriptor],
+    max_ratio: f64,
+) -> Option<usize> {
+    let (index, best, runner_up) = ranked_distances(query, candidates)?;
+    (f64::from(best) < max_ratio * f64::from(runner_up)).then_some(index)
+}
+
 // A missing runner-up is represented by a distance above any BRIEF distance.
 fn ranked_distances(
     query: &BriefDescriptor,
