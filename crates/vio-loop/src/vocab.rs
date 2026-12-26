@@ -27,6 +27,13 @@ const EMPTY: Node = Node {
     next: [0; DESCRIPTOR_BYTES],
 };
 
+// Version 1 layout, integers little-endian u32: magic, version, descriptor
+// width, node count, then centre, level, first child and child count per node.
+const MAGIC: [u8; 4] = *b"VIOV";
+const VERSION: u32 = 1;
+const HEADER: usize = 16;
+const STRIDE: usize = DESCRIPTOR_BYTES + 12;
+
 /// A vocabulary holding at most `N` tree nodes, including the root.
 #[derive(Debug, Clone)]
 pub struct Vocabulary<const N: usize> {
@@ -62,6 +69,26 @@ impl<const N: usize> Vocabulary<N> {
             parent += 1;
         }
         Ok(tree)
+    }
+
+    /// Writes the version 1 byte layout into `out` and returns its length.
+    ///
+    /// A shorter `out` is left untouched and reports `CapacityExceeded`.
+    pub fn write(&self, out: &mut [u8]) -> Result<usize, TrainError> {
+        let size = HEADER + self.len * STRIDE;
+        let out = out.get_mut(..size).ok_or(TrainError::CapacityExceeded)?;
+        let (header, body) = out.split_at_mut(HEADER);
+        header[..4].copy_from_slice(&MAGIC);
+        let width = DESCRIPTOR_BYTES as u32;
+        put(&mut header[4..], &[VERSION, width, self.len as u32]);
+        let records = body.as_chunks_mut::<STRIDE>().0;
+        for (node, record) in self.nodes.iter().zip(records) {
+            let (centre, fields) = record.split_at_mut(DESCRIPTOR_BYTES);
+            centre.copy_from_slice(&node.centre);
+            let values = [node.level, node.first_child, node.children];
+            put(fields, &values.map(|value| value as u32));
+        }
+        Ok(size)
     }
 
     /// Adds one child per distinct word, up to `branching`, in input order.
@@ -180,6 +207,12 @@ impl<const N: usize> Vocabulary<N> {
             }
         }
         best
+    }
+}
+
+fn put(out: &mut [u8], values: &[u32]) {
+    for (field, value) in out.as_chunks_mut::<4>().0.iter_mut().zip(values) {
+        field.copy_from_slice(&value.to_le_bytes());
     }
 }
 
