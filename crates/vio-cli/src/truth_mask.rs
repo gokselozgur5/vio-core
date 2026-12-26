@@ -28,20 +28,7 @@ pub fn mask_by_truth(
         return Err(TruthMaskError::NonMonotonicTimestamp);
     }
 
-    let islands: Vec<&[i64]> = reference_ns
-        .chunk_by(|a, b| a.abs_diff(*b) <= max_spacing_ns)
-        .collect();
-    let island_of: Vec<Option<usize>> = estimate_ns
-        .iter()
-        .map(|&stamp| {
-            // The first island that has not ended before this stamp.
-            let index = islands.partition_point(|island| island[island.len() - 1] < stamp);
-            islands
-                .get(index)
-                .filter(|island| island[0] <= stamp)
-                .map(|_| index)
-        })
-        .collect();
+    let island_of = island_of(reference_ns, estimate_ns, max_spacing_ns);
 
     let pairs = island_of
         .windows(2)
@@ -55,4 +42,28 @@ pub fn mask_by_truth(
         covered_estimates: island_of.iter().flatten().count(),
         total_estimates: estimate_ns.len(),
     })
+}
+
+/// The reference island that holds each estimate stamp, if any.
+///
+/// Both stamp slices must be in nondecreasing order.
+pub(crate) fn island_of(
+    reference_ns: &[i64],
+    estimate_ns: &[i64],
+    max_spacing_ns: u64,
+) -> Vec<Option<usize>> {
+    let islands: Vec<&[i64]> = reference_ns
+        .chunk_by(|a, b| a.abs_diff(*b) <= max_spacing_ns)
+        .collect();
+    estimate_ns
+        .iter()
+        .map(|&stamp| {
+            // The first island that has not ended before this stamp.
+            let index = islands.partition_point(|island| island[island.len() - 1] < stamp);
+            islands
+                .get(index)
+                .filter(|island| island[0] <= stamp)
+                .map(|_| index)
+        })
+        .collect()
 }
