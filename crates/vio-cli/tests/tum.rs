@@ -318,6 +318,26 @@ fn rejects_a_duplicate_key_with_a_blank_before_the_colon() {
 }
 
 #[test]
+fn rejects_a_duplicate_key_written_in_quotes() {
+    let double = "  \"intrinsics\": [1.0, 1.0, 1.0, 1.0]\n  intrinsics:";
+    let single = "  'intrinsics' \t: [1.0, 1.0, 1.0, 1.0]\n  intrinsics:";
+    assert_rejected(
+        "quoted-duplicate",
+        &[("  intrinsics:", double), ("  intrinsics:", single)],
+    );
+}
+
+#[test]
+fn does_not_take_a_longer_or_mismatched_quoted_key() {
+    let longer = "  \"intrinsics_extra\": [1.0, 1.0, 1.0, 1.0]\n  intrinsics:";
+    let mismatched = "  \"intrinsics': [1.0, 1.0, 1.0, 1.0]\n  intrinsics:";
+    assert_loads(
+        "quoted-other-key",
+        &[longer, mismatched].map(|to| CAMCHAIN.replace("  intrinsics:", to)),
+    );
+}
+
+#[test]
 fn does_not_take_a_longer_key_for_a_calibration_key() {
     let longer = "  intrinsics_extra: [1.0, 1.0, 1.0, 1.0]\n  intrinsics:";
     assert_loads("longer-key", &[CAMCHAIN.replace("  intrinsics:", longer)]);
