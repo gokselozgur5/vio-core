@@ -21,6 +21,21 @@ impl<const W: usize> KeyframeWindow<W, f64> {
         &mut self,
         frames: &[FrameHandle],
         options: LmOptions,
+        evaluate: impl FnMut(&Self) -> Result<NormalEquations<N>, LmError>,
+        observe: impl FnMut(LmTrial),
+    ) -> Result<(LmStop, f64), LmError> {
+        self.optimize_lm_scaled_report(frames, &[1.0; N], options, evaluate, observe)
+    }
+
+    /// Same as [`Self::optimize_lm_report`], solving each damped step in the units
+    /// given by `scale`, as [`NormalEquations::scaled_damped_step`] does.
+    /// The stop tolerances apply to the unscaled gradient and step.
+    /// An invalid scale is reported by the first trial that solves a step.
+    pub fn optimize_lm_scaled_report<const N: usize>(
+        &mut self,
+        frames: &[FrameHandle],
+        scale: &[f64; N],
+        options: LmOptions,
         mut evaluate: impl FnMut(&Self) -> Result<NormalEquations<N>, LmError>,
         mut observe: impl FnMut(LmTrial),
     ) -> Result<(LmStop, f64), LmError> {
@@ -41,7 +56,7 @@ impl<const W: usize> KeyframeWindow<W, f64> {
         }
         for _ in 0..options.max_trials {
             let mut small_step = false;
-            let trial = match equations.damped_step(damping) {
+            let trial = match equations.scaled_damped_step(scale, damping) {
                 Ok(step) => {
                     singular_attempts = 0;
                     small_step = options
