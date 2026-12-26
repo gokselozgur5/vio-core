@@ -48,12 +48,21 @@ pub struct FisheyeCalibration {
     pub t_cam_imu: [[f64; 4]; 4],
 }
 
+/// One `cam0` image inside the time span covered by inertial samples.
+#[derive(Debug, Clone)]
+pub struct TumViImage {
+    pub timestamp_ns: i64,
+    /// Encoded PNG file contents.
+    pub bytes: Vec<u8>,
+}
+
 /// Records loaded from a TUM VI sequence directory.
 #[derive(Debug, Clone)]
 pub struct TumViSequence {
     pub camera: FisheyeCalibration,
     /// Every inertial sample, in rad/s and m/s^2 as recorded.
     pub imu: Vec<MotionSample<f64>>,
+    pub images: Vec<TumViImage>,
 }
 
 fn read(path: &Path) -> Result<Vec<u8>, TumViError> {
@@ -89,6 +98,32 @@ fn imu_record(row: &str) -> Option<(i64, MotionSample<f64>)> {
     let values = [sample.angular_velocity, sample.acceleration].map(|v| v.into_rows());
     let finite = values.iter().flatten().flatten().all(|v| v.is_finite());
     (finite && row.matches(',').count() == 6).then_some((sample.timestamp_ns, sample))
+}
+
+fn image_record(row: &str) -> Option<(i64, String)> {
+    let (stamp, name) = row.split_once(',')?;
+    let name = name.trim();
+    let plain = !name.is_empty() && !name.contains(['/', '\\']);
+    plain.then_some((stamp.trim().parse().ok()?, name.to_string()))
+}
+
+// Keeps only images between the first and last inertial timestamps.
+fn load_images(cam0: &Path, imu: &[MotionSample<f64>]) -> Result<Vec<TumViImage>, TumViError> {
+    let covered = |stamp| {
+        imu.first().is_some_and(|first| first.timestamp_ns <= stamp)
+            && imu.last().is_some_and(|last| stamp <= last.timestamp_ns)
+    };
+    records(&cam0.join("data.csv"), image_record)?
+        .into_iter()
+        .filter(|(stamp, _)| covered(*stamp))
+        .map(|(timestamp_ns, name)| {
+            let bytes = read(&cam0.join("data").join(name))?;
+            Ok(TumViImage {
+                timestamp_ns,
+                bytes,
+            })
+        })
+        .collect()
 }
 
 // Reads the `index`th bracketed list after `key`. Lists may span lines.
@@ -140,6 +175,11 @@ pub fn load_tum_vi(root: impl AsRef<Path>) -> Result<TumViSequence, TumViError> 
     let camera =
         parse_camchain(&text).map_err(|error| TumViError::InvalidCalibration { path, error })?;
     let imu = records(&root.as_ref().join("mav0/imu0/data.csv"), imu_record)?;
-    let imu = imu.into_iter().map(|(_, sample)| sample).collect();
-    Ok(TumViSequence { camera, imu })
+    let imu: Vec<_> = imu.into_iter().map(|(_, sample)| sample).collect();
+    let images = load_images(&root.as_ref().join("mav0/cam0"), &imu)?;
+    Ok(TumViSequence {
+        camera,
+        imu,
+        images,
+    })
 }
