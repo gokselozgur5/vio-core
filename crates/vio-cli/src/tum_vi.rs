@@ -1,6 +1,10 @@
+use crate::{interpolate_ground_truth, TimedPose};
 use std::path::{Path, PathBuf};
 use vio_imu::MotionSample;
-use vio_math::VioError;
+use vio_math::{Matrix, Se3, So3, Vec3, VioError};
+
+// Motion capture runs near 120 Hz. A wider spacing is a recording gap.
+const MAX_TRUTH_SPACING_NS: i64 = 20_000_000;
 
 /// A typed failure while reading a TUM VI sequence directory.
 #[derive(Debug)]
@@ -54,6 +58,8 @@ pub struct TumViImage {
     pub timestamp_ns: i64,
     /// Encoded PNG file contents.
     pub bytes: Vec<u8>,
+    /// IMU pose in the motion capture frame, or `None` where truth is missing.
+    pub truth: Option<TimedPose>,
 }
 
 /// Records loaded from a TUM VI sequence directory.
@@ -100,6 +106,64 @@ fn imu_record(row: &str) -> Option<(i64, MotionSample<f64>)> {
     (finite && row.matches(',').count() == 6).then_some((sample.timestamp_ns, sample))
 }
 
+// Columns are time, position, then a unit quaternion in `w, x, y, z` order.
+fn truth_record(row: &str) -> Option<(i64, TimedPose)> {
+    let (stamp, rest) = row.split_once(',')?;
+    let timestamp_ns = stamp.trim().parse().ok()?;
+    let v = rest.split(',').map(|field| field.trim().parse::<f64>());
+    let v: [f64; 7] = v.collect::<Result<Vec<_>, _>>().ok()?.try_into().ok()?;
+    let [x, y, z, w, i, j, k] = v;
+    let norm = w * w + i * i + j * j + k * k;
+    if !v.iter().all(|value| value.is_finite()) || (norm - 1.0).abs() > 1e-6 {
+        return None;
+    }
+    let s = 2.0 / norm;
+    let rot = So3::normalize(Matrix::from_rows([
+        [
+            1.0 - s * (j * j + k * k),
+            s * (i * j - k * w),
+            s * (i * k + j * w),
+        ],
+        [
+            s * (i * j + k * w),
+            1.0 - s * (i * i + k * k),
+            s * (j * k - i * w),
+        ],
+        [
+            s * (i * k - j * w),
+            s * (j * k + i * w),
+            1.0 - s * (i * i + j * j),
+        ],
+    ]))
+    .ok()?;
+    let trans = Vec3::from_rows([[x], [y], [z]]);
+    let pose = Se3 { rot, trans };
+    Some((timestamp_ns, TimedPose { timestamp_ns, pose }))
+}
+
+// Samples truth at each image time, leaving it `None` inside recording gaps.
+fn attach_truth(path: &Path, images: &mut [TumViImage]) -> Result<(), TumViError> {
+    let truth: Vec<_> = records(path, truth_record)?
+        .into_iter()
+        .map(|(_, pose)| pose)
+        .collect();
+    let gaps: Vec<_> = truth
+        .windows(2)
+        .map(|pair| pair[0].timestamp_ns..pair[1].timestamp_ns)
+        .filter(|span| span.end.saturating_sub(span.start) > MAX_TRUTH_SPACING_NS)
+        .collect();
+    for image in images {
+        image.truth =
+            interpolate_ground_truth(&truth, &gaps, image.timestamp_ns).map_err(|_| {
+                TumViError::InvalidRecord {
+                    path: path.to_path_buf(),
+                    line: 0,
+                }
+            })?;
+    }
+    Ok(())
+}
+
 fn image_record(row: &str) -> Option<(i64, String)> {
     let (stamp, name) = row.split_once(',')?;
     let name = name.trim();
@@ -121,6 +185,7 @@ fn load_images(cam0: &Path, imu: &[MotionSample<f64>]) -> Result<Vec<TumViImage>
             Ok(TumViImage {
                 timestamp_ns,
                 bytes,
+                truth: None,
             })
         })
         .collect()
@@ -176,7 +241,8 @@ pub fn load_tum_vi(root: impl AsRef<Path>) -> Result<TumViSequence, TumViError> 
         parse_camchain(&text).map_err(|error| TumViError::InvalidCalibration { path, error })?;
     let imu = records(&root.as_ref().join("mav0/imu0/data.csv"), imu_record)?;
     let imu: Vec<_> = imu.into_iter().map(|(_, sample)| sample).collect();
-    let images = load_images(&root.as_ref().join("mav0/cam0"), &imu)?;
+    let mut images = load_images(&root.as_ref().join("mav0/cam0"), &imu)?;
+    attach_truth(&root.as_ref().join("mav0/mocap0/data.csv"), &mut images)?;
     Ok(TumViSequence {
         camera,
         imu,
