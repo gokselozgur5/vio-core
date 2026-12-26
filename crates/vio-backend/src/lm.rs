@@ -8,6 +8,10 @@ pub struct LmOptions {
     pub initial_damping: f64,
     /// Minimum gain ratio in [0, 1). Accepted trials must also reduce cost.
     pub min_gain_ratio: f64,
+    /// Largest absolute gradient entry treated as converged. Disabled by default.
+    pub gradient_tolerance: Option<f64>,
+    /// Largest absolute entry of an accepted step treated as small. Disabled by default.
+    pub step_tolerance: Option<f64>,
 }
 
 impl Default for LmOptions {
@@ -16,6 +20,8 @@ impl Default for LmOptions {
             max_trials: 20,
             initial_damping: 1e-3,
             min_gain_ratio: 1e-4,
+            gradient_tolerance: None,
+            step_tolerance: None,
         }
     }
 }
