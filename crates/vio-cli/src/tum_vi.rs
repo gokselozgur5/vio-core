@@ -410,6 +410,14 @@ fn opens_key(text: &str) -> bool {
     if text.starts_with(['{', '[', '#']) {
         return false;
     }
+    // An anchor or a tag may precede a quoted key.
+    let mut key = text;
+    while key.starts_with(['&', '!']) {
+        let rest = key.split_once([' ', '\t']).map_or("", |(_, rest)| rest);
+        key = rest.trim_start_matches([' ', '\t']);
+    }
+    let quoted = key.starts_with(['"', '\'']);
+    let text = if quoted { key } else { text };
     // A `#` opens a comment only after a blank, and not inside quotes.
     let tail = &text[quoted_length(text)..];
     let end = tail.find(" #").into_iter().chain(tail.find("\t#")).min();
