@@ -136,3 +136,17 @@ fn unrepresentable_hosts_do_not_hide_a_usable_one() {
         assert_eq!(alone, Err(VioError::NonFiniteInput));
     }
 }
+
+#[test]
+fn finite_host_with_overflowing_inverse_does_not_hide_a_usable_one() {
+    let origin = Se3::identity();
+    let distant = pose(core::f64::consts::FRAC_PI_4, [1.7e308, 0.0, 1.7e308]);
+    assert_eq!(distant.inverse(), Err(VioError::NonFiniteInput));
+    let landmark = old_landmark();
+    for (hosts, host) in [([origin, distant], 0), ([distant, origin], 1)] {
+        let expected = Ok(Reanchor::Moved { host, landmark });
+        assert_eq!(reanchor(&landmark, &origin, &hosts), expected);
+    }
+    let alone = reanchor(&landmark, &origin, &[distant]);
+    assert_eq!(alone, Err(VioError::NonFiniteInput));
+}
