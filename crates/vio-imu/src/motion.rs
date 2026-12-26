@@ -35,6 +35,9 @@ pub struct MotionIntegrator<T: Scalar = EstimatorScalar> {
     end_ns: Option<i64>,
     noise: Option<ImuNoise<T>>,
     covariance: MotionCovariance<T>,
+    // Cross covariance of the state with the noise of the last sample, which
+    // the next interval reads again.
+    shared: Matrix<T, 9, 6>,
     rotation_gyro_bias_jacobian: Matrix<T, 3, 3>,
     velocity_gyro_bias_jacobian: Matrix<T, 3, 3>,
     velocity_accel_bias_jacobian: Matrix<T, 3, 3>,
@@ -67,6 +70,7 @@ impl<T: Scalar + From<u8>> MotionIntegrator<T> {
             end_ns: None,
             noise: None,
             covariance: MotionCovariance::zero(),
+            shared: Matrix::zeros(),
             rotation_gyro_bias_jacobian: Matrix::zeros(),
             velocity_gyro_bias_jacobian: Matrix::zeros(),
             velocity_accel_bias_jacobian: Matrix::zeros(),
@@ -137,6 +141,7 @@ impl<T: Scalar + From<u8>> MotionIntegrator<T> {
         self.delta = MotionDelta::identity();
         self.end_ns = None;
         self.covariance = MotionCovariance::zero();
+        self.shared = Matrix::zeros();
         self.rotation_gyro_bias_jacobian = Matrix::zeros();
         self.velocity_gyro_bias_jacobian = Matrix::zeros();
         self.velocity_accel_bias_jacobian = Matrix::zeros();
@@ -279,6 +284,7 @@ macro_rules! impl_integrate {
 
                 let mut delta = self.delta;
                 let mut covariance = self.covariance;
+                let mut shared = self.shared;
                 let mut rotation_jacobian = self.rotation_gyro_bias_jacobian;
                 let mut velocity_jacobian = self.velocity_gyro_bias_jacobian.into_rows();
                 let mut position_jacobian = self.position_gyro_bias_jacobian.into_rows();
@@ -334,9 +340,10 @@ macro_rules! impl_integrate {
                     )?;
                     rotation_jacobian = end_jacobian;
                     if let Some(noise) = &self.noise {
-                        covariance = covariance.propagate_interval(
-                            rotation.into_rows(),
-                            force_skew.into_rows(),
+                        (covariance, shared) = covariance.propagate_interval(
+                            &shared,
+                            [rotation.into_rows(), end_matrix.into_rows()],
+                            [force_skew.into_rows(), end_skew.into_rows()],
                             transport.into_rows(),
                             local,
                             dt,
@@ -353,6 +360,7 @@ macro_rules! impl_integrate {
 
                 self.delta = delta;
                 self.covariance = covariance;
+                self.shared = shared;
                 self.rotation_gyro_bias_jacobian = rotation_jacobian;
                 self.velocity_gyro_bias_jacobian = Matrix::from_rows(velocity_jacobian);
                 self.position_gyro_bias_jacobian = Matrix::from_rows(position_jacobian);
