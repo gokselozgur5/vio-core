@@ -305,10 +305,13 @@ fn opens_key(text: &str) -> bool {
     let tail = &text[quoted_length(text)..];
     let end = tail.find(" #").into_iter().chain(tail.find("\t#")).min();
     let code = &tail[..end.unwrap_or(tail.len())];
+    // Only the first colon after a quoted key counts, and only blanks may precede it.
+    if quoted_length(text) != 0 {
+        let value = code.trim().strip_prefix(':');
+        return value.is_some_and(|value| value.is_empty() || value.starts_with([' ', '\t']));
+    }
     // A key needs a blank or the end of the line after its colon.
-    let key = code.trim_end().ends_with(':') || code.contains(": ") || code.contains(":\t");
-    // Only the colon may follow a quoted key.
-    key && (quoted_length(text) == 0 || code.trim_start().starts_with(':'))
+    code.trim_end().ends_with(':') || code.contains(": ") || code.contains(":\t")
 }
 
 // An indented line under a closed list or a model name may only open the next key,
