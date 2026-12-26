@@ -85,11 +85,22 @@ where
         m.source = core::array::from_fn(|i| m.source[i] + share(w) * p[i][0]);
         m.target = core::array::from_fn(|i| m.target[i] + share(w) * q[i][0]);
     }
+    // Those sums lose precision far from the origin, so average what they missed.
+    let (near_p, near_q) = (m.source, m.target);
+    let (mut rest_p, mut rest_q) = ([T::ZERO; 3], [T::ZERO; 3]);
+    for ((p, q), &w) in source.iter().zip(target).zip(weights) {
+        let (p, q) = (p.into_rows(), q.into_rows());
+        rest_p = core::array::from_fn(|i| rest_p[i] + share(w) * (p[i][0] - near_p[i]));
+        rest_q = core::array::from_fn(|i| rest_q[i] + share(w) * (q[i][0] - near_q[i]));
+    }
+    m.source = core::array::from_fn(|i| near_p[i] + rest_p[i]);
+    m.target = core::array::from_fn(|i| near_q[i] + rest_q[i]);
     for ((p, q), &w) in source.iter().zip(target).zip(weights) {
         let (p, q) = (p.into_rows(), q.into_rows());
         let (raw_p, raw_q) = (p.map(|[v]| v), q.map(|[v]| v));
-        let p: [T; 3] = core::array::from_fn(|i| raw_p[i] - m.source[i]);
-        let q: [T; 3] = core::array::from_fn(|i| raw_q[i] - m.target[i]);
+        // Two steps: the rounded centroid would shift every point by its own error.
+        let p: [T; 3] = core::array::from_fn(|i| raw_p[i] - near_p[i] - rest_p[i]);
+        let q: [T; 3] = core::array::from_fn(|i| raw_q[i] - near_q[i] - rest_q[i]);
         // A stored coordinate is within half a unit in the last place of the real one.
         let half_ulp = T::EPSILON / (T::ONE + T::ONE);
         let noise = |raw, other| share(w) * half_ulp * peak(raw) * peak(other);
