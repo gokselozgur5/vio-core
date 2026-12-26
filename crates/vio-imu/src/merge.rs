@@ -196,3 +196,42 @@ macro_rules! impl_preintegrated {
 
 impl_preintegrated!(f32);
 impl_preintegrated!(f64);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn interval(seconds: [i64; 2]) -> Preintegrated<f64> {
+        let vector = |v: [f64; 3]| Vec3::from_rows(v.map(|x| [x]));
+        let samples = seconds.map(|s| MotionSample {
+            timestamp_ns: s * 1_000_000_000,
+            angular_velocity: vector([0.1, 0.0, 0.0]),
+            acceleration: vector([1.0, 2.0, 3.0]),
+        });
+        let zero = vector([0.0; 3]);
+        Preintegrated::<f64>::integrate(&samples, zero, zero).unwrap()
+    }
+
+    #[test]
+    fn rejects_each_nonfinite_composed_jacobian() {
+        type Field = fn(&mut Preintegrated<f64>) -> &mut Matrix<f64, 3, 3>;
+        // Entries are fractions of `f64::MAX` small enough that every matrix
+        // product stays finite, so only the sum of both sides overflows.
+        let fields: [(&str, Field, f64, f64); 5] = [
+            ("rotation_gyro", |p| &mut p.rotation_gyro, 1e-3, 1.0),
+            ("velocity_gyro", |p| &mut p.velocity_gyro, 0.7, 0.7),
+            ("position_gyro", |p| &mut p.position_gyro, 0.7, 0.7),
+            ("velocity_accel", |p| &mut p.velocity_accel, 0.7, 0.7),
+            ("position_accel", |p| &mut p.position_accel, 0.7, 0.7),
+        ];
+        let (a, b) = (interval([0, 4]), interval([4, 8]));
+        assert!(a.merge(&b).is_ok());
+        let expected = MergeError::Math(VioError::NonFiniteInput);
+        for (name, field, first, second) in fields {
+            let (mut a, mut b) = (a, b);
+            let huge = |part: f64| Matrix::from_rows([[part * f64::MAX; 3]; 3]);
+            (*field(&mut a), *field(&mut b)) = (huge(first), huge(second));
+            assert_eq!(a.merge(&b).unwrap_err(), expected, "{name}");
+        }
+    }
+}
