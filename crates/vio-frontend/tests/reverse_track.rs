@@ -177,3 +177,13 @@ fn keeps_a_tiny_blob_when_coarse_steps_alternate() {
         assert!((position.0 - end).hypot(position.1 - 32.0) < 0.02);
     }
 }
+
+#[test]
+fn keeps_the_tight_alternation_bound_at_level_zero() {
+    // The steps alternate by more than 0.1 px but by less than 0.25 px.
+    let (before, after) = (blob(32.0), blob(32.25).map(|pixel| pixel + 3));
+    let reference = [GrayImage::new(&before, SIZE, SIDE).unwrap()];
+    let target = [GrayImage::new(&after, SIZE, SIDE).unwrap()];
+    let at = (32.0, 32.0);
+    assert_eq!(track(&reference, &target, at, at), Err(KltError::Diverged));
+}
