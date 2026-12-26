@@ -28,6 +28,8 @@ mod landmark;
 pub use landmark::InverseDepthLandmark;
 mod landmark_window;
 pub use landmark_window::{LandmarkError, LandmarkHandle, LandmarkWindow};
+mod reanchor;
+pub use reanchor::{reanchor, Reanchor};
 
 mod frozen;
 pub use frozen::FrozenReprojection;
