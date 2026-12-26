@@ -465,6 +465,8 @@ fn rejects_an_indented_line_after_a_calibration_list() {
             (coefficients, "0.0004]\n    - 999"),
             (LAST_ROW, "  - [0.0, 0.0, 0.0, 1.0]\n    999\n"),
             (resolution, "resolution: [512, 512]\n    12:30"),
+            (resolution, "resolution: [512, 512]\n      extra: 1"),
+            (LAST_ROW, "  - [0.0, 0.0, 0.0, 1.0]\n      extra: 1\n"),
         ],
     );
 }
@@ -504,6 +506,11 @@ fn rejects_an_indented_line_after_a_model_name() {
         &[
             (camera, longer),
             (lens, "distortion_model: equidistant\n    999"),
+            (
+                camera,
+                "camera_model: pinhole\n    a: 1\n  distortion_coeffs",
+            ),
+            (lens, "distortion_model: equidistant\n    a: 1"),
         ],
     );
 }
@@ -513,4 +520,11 @@ fn accepts_an_indented_comment_after_a_model_name() {
     let from = "camera_model: pinhole\n  distortion_coeffs";
     let to = "camera_model: pinhole\n    # note\n  distortion_coeffs";
     assert_loads("model-note", &[CAMCHAIN.replace(from, to)]);
+}
+
+#[test]
+fn accepts_a_sibling_key_after_a_model_name() {
+    let from = "camera_model: pinhole\n  distortion_coeffs";
+    let to = "camera_model: pinhole\n  rostopic: /cam0\n  distortion_coeffs";
+    assert_loads("model-sibling", &[CAMCHAIN.replace(from, to)]);
 }
