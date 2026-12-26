@@ -83,3 +83,27 @@ fn rejects_non_finite_values_even_in_unmatched_runs() {
         }
     }
 }
+
+#[test]
+fn rejects_records_the_writer_would_refuse() {
+    let edits: [fn(&mut SequenceMetrics); 4] = [
+        |record| record.ate_rmse_m = -1.0,
+        |record| record.rpe_interval_ns = 0,
+        |record| record.matched = 0,
+        |record| record.sequence.clear(),
+    ];
+    for edit in edits {
+        let mut bad = run("A", 1.0);
+        edit(&mut bad);
+        let good = run("A", 1.0);
+        let expected = |side| CompareError::InvalidRecord {
+            side,
+            sequence: bad.sequence.clone(),
+        };
+        let (bad_one, good_one) = (std::slice::from_ref(&bad), std::slice::from_ref(&good));
+        let error = compare_reports(bad_one, good_one).unwrap_err();
+        assert_eq!(error, expected(ReportSide::Baseline));
+        let error = compare_reports(good_one, bad_one).unwrap_err();
+        assert_eq!(error, expected(ReportSide::Candidate));
+    }
+}
