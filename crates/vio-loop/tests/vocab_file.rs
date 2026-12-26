@@ -96,3 +96,25 @@ fn reports_capacity_for_small_storage() {
     assert_eq!(written.err(), full);
     assert_eq!(short, [0; 1024]);
 }
+
+/// Offset of the level field of node `index`; first child and count follow.
+const fn fields_at(index: usize) -> usize {
+    16 + index * (DESCRIPTOR_BYTES + 12) + DESCRIPTOR_BYTES
+}
+
+#[test]
+fn rejects_nodes_that_do_not_form_one_tree() {
+    let mut bytes = [0; 1024];
+    let size = trained().write(&mut bytes).unwrap();
+    let loaded = Vocabulary::<8>::read(&bytes[..size]).unwrap();
+    assert_eq!(WORDS.map(|word| loaded.query(&word).unwrap()), [0, 2, 1, 3]);
+
+    // Node 2 takes the children of node 1.
+    let shared = read_damaged(|bytes| set(bytes, fields_at(2) + 4, 3));
+    assert_eq!(shared, INVALID, "shared children");
+    // Nodes 2, 5 and 6 lose their parent.
+    let orphaned = read_damaged(|bytes| set(bytes, ROOT_CHILDREN_AT, 1));
+    assert_eq!(orphaned, INVALID, "orphaned nodes");
+    let deep = read_damaged(|bytes| set(bytes, fields_at(1), 9));
+    assert_eq!(deep, INVALID, "wrong level");
+}
