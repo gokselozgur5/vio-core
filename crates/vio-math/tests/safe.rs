@@ -51,6 +51,17 @@ fn split_attribute(text: &str) -> Option<(&str, &str)> {
             '/' if !quoted && (text[i..].starts_with("//") || text[i..].starts_with("/*")) => {
                 resume = text.len() - skip_trivia(&text[i..]).len();
             }
+            '\'' if !quoted => {
+                let rest = &text[i + 1..];
+                let body = rest.strip_prefix('\\').unwrap_or(rest);
+                let tail = &body[body.chars().next()?.len_utf8()..];
+                match tail.find('\'') {
+                    Some(end) if end == 0 || body.len() < rest.len() => {
+                        resume = text.len() - tail.len() + end + 1;
+                    }
+                    _ => {}
+                }
+            }
             'r' if !quoted
                 && !text[..i]
                     .strip_suffix(['b', 'c'])
