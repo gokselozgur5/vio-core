@@ -28,6 +28,7 @@ fn track_level(
     target: GrayImage<'_>,
     (x, y): (f64, f64),
     (mut u, mut v): (f64, f64),
+    max_alternation: f64,
 ) -> Result<(f64, f64), KltError> {
     let radius = RADIUS as f64;
     let mut template = [PatchSample {
@@ -76,7 +77,8 @@ fn track_level(
         }
         // The gradients jump at pixel centers, so steps can alternate around one.
         let (su, sv) = (du + previous.0, dv + previous.1);
-        let alternates = step <= 0.1 * 0.1 && su * su + sv * sv <= 0.001 * 0.001;
+        let alternates =
+            step <= max_alternation * max_alternation && su * su + sv * sv <= 0.001 * 0.001;
         if step <= 0.001 * 0.001 || alternates {
             if squared_error > AREA as f64 * 20.0 * 20.0 {
                 return Err(KltError::Diverged);
@@ -103,8 +105,9 @@ fn track_level(
 /// allows 24 iterations, caps individual steps at four pixels, and converges
 /// at a step of at most 0.001 pixels if RMS intensity error is at most 20 gray
 /// levels. Both patches must have usable gradients in two directions.
-/// A step of at most 0.1 pixels that cancels the previous one to within 0.001
-/// pixels also converges, at the midpoint and under the same intensity limit.
+/// A step that cancels the previous one to within 0.001 pixels also converges,
+/// at the midpoint and under the same intensity limit, if it is at most 0.1
+/// pixels at level zero or 0.25 pixels of that level at coarser levels.
 pub fn track(
     reference: &[GrayImage<'_>],
     target: &[GrayImage<'_>],
@@ -135,6 +138,7 @@ pub fn track(
             target[level],
             (x / scale, y / scale),
             estimate,
+            if level == 0 { 0.1 } else { 0.25 },
         )?;
         if level > 0 {
             estimate = (2.0 * estimate.0, 2.0 * estimate.1);
