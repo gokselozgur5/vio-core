@@ -1,4 +1,4 @@
-use crate::{Matrix, Scalar, So3, Vec3, VioError};
+use crate::{Matrix, Scalar, Sim3, So3, Vec3, VioError};
 use core::ops::{Add, Div, Mul, Neg, Sub};
 
 /// Cyclic Jacobi sweeps: eigenvalues on the diagonal, eigenvectors in columns.
@@ -104,6 +104,61 @@ where
         [b, d, yy - xx - zz, f],
         [c, e, f, zz - xx - yy],
     ]
+}
+
+/// Fits `target = scale * rot * source + trans` by weighted least squares.
+///
+/// The rotation is always proper, including for mirrored targets. Returns
+/// `SingularMatrix` when no unique rotation exists (for example collinear
+/// points), `InvalidParameter` for unequal lengths, a negative weight or no
+/// positive weight, and `NonFiniteInput` for non-finite input or overflow.
+pub fn estimate_similarity<T>(
+    source: &[Vec3<T>],
+    target: &[Vec3<T>],
+    weights: &[T],
+) -> Result<Sim3<T>, VioError>
+where
+    T: Scalar + From<u8> + From<f32> + Neg<Output = T>,
+    T: Add<Output = T> + Sub<Output = T> + Mul<Output = T> + Div<Output = T>,
+{
+    let m = moments(source, target, weights)?;
+    let mut n = horn(m.cross);
+    let size = n
+        .iter()
+        .flatten()
+        .fold(T::ZERO, |x, v| if v.abs() > x { v.abs() } else { x });
+    if !size.is_finite() || !m.variance.is_finite() {
+        return Err(VioError::NonFiniteInput);
+    }
+    if size == T::ZERO {
+        return Err(VioError::SingularMatrix);
+    }
+    n = n.map(|row| row.map(|v| v / size));
+    let (values, vectors) = jacobi(n);
+    let best = (1..4).fold(0, |b, i| if values[i] > values[b] { i } else { b });
+    let gap = <T as From<f32>>::from(1024.0) * T::EPSILON;
+    if (0..4).any(|i| i != best && values[best] - values[i] <= gap * values[best]) {
+        return Err(VioError::SingularMatrix);
+    }
+    let rot = rotation(vectors.map(|row| row[best]))?;
+    let scale = values[best] * size / m.variance;
+    if !scale.is_finite() || scale <= T::ZERO {
+        return Err(VioError::NonFiniteInput);
+    }
+    let mut sim = Sim3 {
+        scale,
+        rot,
+        trans: Matrix::from_rows([[T::ZERO]; 3]),
+    };
+    let moved = sim
+        .act(&Matrix::from_rows(m.source.map(|v| [v])))?
+        .into_rows();
+    let trans: [T; 3] = core::array::from_fn(|i| m.target[i] - moved[i][0]);
+    if !trans.iter().all(|v| v.is_finite()) {
+        return Err(VioError::NonFiniteInput);
+    }
+    sim.trans = Matrix::from_rows(trans.map(|v| [v]));
+    Ok(sim)
 }
 
 fn rotation<T>(q: [T; 4]) -> Result<So3<T>, VioError>
