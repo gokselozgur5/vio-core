@@ -118,3 +118,18 @@ fn empty_source_image_is_rejected() {
         assert_eq!(result, Err(VioError::InvalidParameter));
     }
 }
+#[test]
+fn huge_coordinates_are_rejected_without_overflow() {
+    let narrow = [RemapSample::<f32>::invalid(); 4];
+    let wide = [RemapSample::<f64>::invalid(); 4];
+    let narrow = UndistortMap::new(2, 2, &narrow).unwrap();
+    let wide = UndistortMap::new(2, 2, &wide).unwrap();
+    for point in [[1e30, 0.0], [0.0, 1e30]] {
+        let result = narrow.interpolate(point);
+        assert_eq!(result, Err(VioError::InvalidProjection));
+    }
+    for point in [[1e30, 0.0], [0.0, 1e30]] {
+        let result = wide.interpolate(point);
+        assert_eq!(result, Err(VioError::InvalidProjection));
+    }
+}
