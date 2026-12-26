@@ -250,9 +250,14 @@ fn mapping(text: &str) -> Result<&str, VioError> {
     };
     if parent.is_some_and(|line| {
         let (column, text) = (key_column(line), &line[key_column(line)..]);
+        // The block may follow a `?` marker, so only the text after it can be a value.
+        let after = text
+            .strip_prefix('?')
+            .filter(|rest| !rest.starts_with(|c| !BLANK.contains(&c)));
+        let inner = after.unwrap_or(text).trim_start_matches(BLANK);
         // The text of a sequence entry that opens no key is a value as well.
-        let scalar = column > indent_of(line) && !is_entry(text) && !opens_key(text);
-        column < indent && (has_value(text) || (scalar && holds_text(text))) && !beside(line)
+        let scalar = column > indent_of(line) && !is_entry(inner) && !opens_key(inner);
+        column < indent && (has_value(text) || (scalar && holds_text(inner))) && !beside(line)
     }) {
         return Err(VioError::InvalidParameter);
     }
