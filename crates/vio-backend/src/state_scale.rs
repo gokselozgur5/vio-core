@@ -1,6 +1,17 @@
 use crate::NormalEquations;
 use vio_math::{Cholesky, Matrix, VioError};
 
+/// Refuses a non-finite scale first, then a zero or negative one.
+pub(crate) fn validate_scale(scale: &[f64]) -> Result<(), VioError> {
+    if !scale.iter().all(|value| value.is_finite()) {
+        return Err(VioError::NonFiniteInput);
+    }
+    if scale.iter().any(|&value| value <= 0.0) {
+        return Err(VioError::InvalidParameter);
+    }
+    Ok(())
+}
+
 impl<const N: usize> NormalEquations<N> {
     /// Solves `H delta = -g` in scaled units and returns `delta` unscaled.
     ///
@@ -46,12 +57,7 @@ impl<const N: usize> NormalEquations<N> {
 
     fn solve_scaled(&self, scale: &[f64; N], damping: f64) -> Result<[f64; N], VioError> {
         self.validate_lm()?;
-        if !scale.iter().all(|value| value.is_finite()) {
-            return Err(VioError::NonFiniteInput);
-        }
-        if scale.iter().any(|&value| value <= 0.0) {
-            return Err(VioError::InvalidParameter);
-        }
+        validate_scale(scale)?;
         // Taking the factors in index order keeps both triangles bit-identical.
         let scaled: [[f64; N]; N] = core::array::from_fn(|i| {
             core::array::from_fn(|j| self.hessian[i][j] * scale[i.min(j)] * scale[i.max(j)])
