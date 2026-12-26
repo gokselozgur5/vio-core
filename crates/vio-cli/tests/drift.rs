@@ -109,5 +109,16 @@ fn counts_one_segment_start_per_standstill() {
         let report = distance_drift(&track(&points), &reference, 2.0).unwrap();
         assert_eq!(report.segment_drift_m.len(), 9);
         assert!((report.drift_ratio - 1.5 / 18.0).abs() < 1e-12);
+        assert_eq!(report.skipped, 2);
     }
+}
+
+#[test]
+fn counts_skipped_starts_and_discarded_samples_of_both_tracks() {
+    let reference = track(&[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [2.0, 0.0, 0.0]]);
+    let report = distance_drift(&reference, &reference, 2.0).unwrap();
+    assert_eq!((report.skipped, report.discarded), (2, 0));
+    let estimated = [reference[0], reference[2]];
+    let report = distance_drift(&estimated, &reference, 2.0).unwrap();
+    assert_eq!((report.skipped, report.discarded), (1, 1));
 }
