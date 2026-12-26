@@ -215,13 +215,18 @@ fn mapping(text: &str) -> Result<&str, VioError> {
     Ok(&text[start..start + length])
 }
 
-// Returns the text after `key` where it opens exactly one line of the block.
+// Returns the text after `key` and its colon where they open exactly one line of
+// the block. YAML allows blanks between the two.
 fn entry<'a>(block: &'a str, key: &str) -> Result<&'a str, VioError> {
+    let name = key.trim_end_matches(':');
     let mut end = 0;
     let mut found = None;
     for line in block.split_inclusive('\n') {
         end += line.len();
-        if let Some(value) = line.trim_start_matches(BLANK).strip_prefix(key) {
+        let after = line.trim_start_matches(BLANK).strip_prefix(name);
+        if let Some(value) =
+            after.and_then(|rest| rest.trim_start_matches([' ', '\t']).strip_prefix(':'))
+        {
             if found.replace(&block[end - value.len()..]).is_some() {
                 return Err(VioError::InvalidParameter);
             }
