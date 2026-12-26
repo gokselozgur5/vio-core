@@ -238,23 +238,31 @@ fn mapping(text: &str) -> Result<&str, VioError> {
     Ok(block)
 }
 
-// Returns the text after `key` and its colon where they open exactly one line of
-// the block at its own indentation, so keys of a nested mapping are not matched.
-fn entry<'a>(block: &'a str, key: &str) -> Result<&'a str, VioError> {
-    let name = key.trim_end_matches(':');
-    let indent = |line: &str| line.len() - line.trim_start_matches([' ', '\t']).len();
-    let depth = block
+fn indent_of(line: &str) -> usize {
+    line.len() - line.trim_start_matches([' ', '\t']).len()
+}
+
+// The indentation of the first line of the block that is not blank or a comment.
+fn block_depth(block: &str) -> usize {
+    block
         .lines()
         .find(|line| {
             let rest = line.trim_start_matches(BLANK);
             !rest.is_empty() && !rest.starts_with('#')
         })
-        .map_or(0, indent);
+        .map_or(0, indent_of)
+}
+
+// Returns the text after `key` and its colon where they open exactly one line of
+// the block at its own indentation, so keys of a nested mapping are not matched.
+fn entry<'a>(block: &'a str, key: &str) -> Result<&'a str, VioError> {
+    let name = key.trim_end_matches(':');
+    let depth = block_depth(block);
     let mut end = 0;
     let mut found = None;
     for line in block.split_inclusive('\n') {
         end += line.len();
-        let value = (indent(line) == depth)
+        let value = (indent_of(line) == depth)
             .then(|| line.trim_start_matches(BLANK))
             .and_then(|rest| after_key(rest, name));
         if let Some(value) = value {
@@ -266,9 +274,10 @@ fn entry<'a>(block: &'a str, key: &str) -> Result<&'a str, VioError> {
     found.ok_or(VioError::InvalidParameter)
 }
 
-// An indented line under a closed list or a model name may only open the next key.
+// An indented line under a closed list or a model name may only open the next key,
+// and not one deeper than the keys of the block, which are at `depth`.
 // Unindented lines are not judged here.
-fn continues_list(rest: &str) -> bool {
+fn continues_list(rest: &str, depth: usize) -> bool {
     let next = rest.lines().skip(1).find(|line| {
         let line = line.trim();
         !line.is_empty() && !line.starts_with('#')
@@ -281,7 +290,7 @@ fn continues_list(rest: &str) -> bool {
         let row = text.starts_with("- ") || text.starts_with("-\t");
         // A key needs a blank or the end of the line after its colon.
         let key = code.trim_end().ends_with(':') || code.contains(": ") || code.contains(":\t");
-        text.len() < line.len() && (row || !key)
+        indent_of(line) > depth || (text.len() < line.len() && (row || !key))
     })
 }
 
@@ -309,9 +318,9 @@ fn row<const N: usize>(text: &str) -> Result<([f64; N], &str), VioError> {
 }
 
 // Parses a list that no matrix row or stray value may follow.
-fn list<const N: usize>(text: &str) -> Result<[f64; N], VioError> {
+fn list<const N: usize>(text: &str, depth: usize) -> Result<[f64; N], VioError> {
     let (values, rest) = row(text)?;
-    if continues_list(rest) {
+    if continues_list(rest, depth) {
         return Err(VioError::InvalidParameter);
     }
     Ok(values)
@@ -329,7 +338,7 @@ fn skip_comments(mut text: &str) -> &str {
 }
 
 // Reads four consecutive `- [...]` rows that end in the homogeneous row.
-fn transform(mut text: &str) -> Result<[[f64; 4]; 4], VioError> {
+fn transform(mut text: &str, depth: usize) -> Result<[[f64; 4]; 4], VioError> {
     let mut rows = [[0.0; 4]; 4];
     for values in &mut rows {
         let value = skip_comments(text)
@@ -340,7 +349,7 @@ fn transform(mut text: &str) -> Result<[[f64; 4]; 4], VioError> {
         (*values, text) = row(value)?;
     }
     let fifth = skip_comments(text).starts_with('-');
-    if fifth || continues_list(text) || rows[3] != [0.0, 0.0, 0.0, 1.0] {
+    if fifth || continues_list(text, depth) || rows[3] != [0.0, 0.0, 0.0, 1.0] {
         return Err(VioError::InvalidParameter);
     }
     Ok(rows)
@@ -348,17 +357,18 @@ fn transform(mut text: &str) -> Result<[[f64; 4]; 4], VioError> {
 
 fn parse_camchain(text: &str) -> Result<FisheyeCalibration, VioError> {
     let block = mapping(text)?;
+    let depth = block_depth(block);
     let has = |key: &str, model: &str| {
         entry(block, key).map(|value| {
             let line = value.lines().next().unwrap_or("");
             // A `#` opens a comment only after a blank.
             let end = line.find(" #").into_iter().chain(line.find("\t#")).min();
             let plain = line[..end.unwrap_or(line.len())].trim();
-            line.starts_with([' ', '\t']) && plain == model && !continues_list(value)
+            line.starts_with([' ', '\t']) && plain == model && !continues_list(value, depth)
         })
     };
-    let resolution = list::<2>(entry(block, "resolution:")?)?;
-    let intrinsics = list::<4>(entry(block, "intrinsics:")?)?;
+    let resolution = list::<2>(entry(block, "resolution:")?, depth)?;
+    let intrinsics = list::<4>(entry(block, "intrinsics:")?, depth)?;
     if !has("camera_model:", "pinhole")?
         || !has("distortion_model:", "equidistant")?
         || resolution.iter().any(|v| *v < 1.0 || v.fract() != 0.0)
@@ -370,8 +380,8 @@ fn parse_camchain(text: &str) -> Result<FisheyeCalibration, VioError> {
     Ok(FisheyeCalibration {
         resolution: resolution.map(|v| v as usize),
         intrinsics,
-        coefficients: list(entry(block, "distortion_coeffs:")?)?,
-        t_cam_imu: transform(entry(block, "T_cam_imu:")?)?,
+        coefficients: list(entry(block, "distortion_coeffs:")?, depth)?,
+        t_cam_imu: transform(entry(block, "T_cam_imu:")?, depth)?,
     })
 }
 
