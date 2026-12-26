@@ -73,6 +73,22 @@ impl<const N: usize, const M: usize> TrackIndex<N, M> {
         Ok(())
     }
 
+    /// Drops every observation of a removed landmark and returns how many were cleared.
+    ///
+    /// The remaining observations of each frame keep their insertion order.
+    pub fn remove_landmark(&mut self, landmark: LandmarkHandle) -> usize {
+        let mut removed = 0;
+        for row in &mut self.rows {
+            let mut entries = row.landmarks.iter();
+            if let Some(position) = entries.position(|&entry| entry == Some(landmark)) {
+                row.landmarks[position] = None;
+                row.landmarks[position..].rotate_left(1);
+                removed += 1;
+            }
+        }
+        removed
+    }
+
     /// Returns the number of stored observations.
     pub fn len(&self) -> usize {
         let entries = self.rows.iter().flat_map(|row| &row.landmarks);
