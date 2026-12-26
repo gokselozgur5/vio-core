@@ -63,6 +63,21 @@ fn lists_a_different_rpe_interval_as_not_comparable() {
 }
 
 #[test]
+fn lists_a_different_alignment_as_not_comparable() {
+    let se3 = [run("D", 1.0)];
+    let mut sim3 = [run("D", 3.0)];
+    sim3[0].alignment = Alignment::Sim3;
+    sim3[0].scale = 2.0;
+    for (baseline, candidate) in [(&se3, &sim3), (&sim3, &se3)] {
+        let report = compare_reports(baseline, candidate).unwrap();
+        assert_eq!(report.not_comparable, ["D"]);
+        assert!(report.changes.is_empty());
+        assert!(report.only_in_baseline.is_empty());
+        assert!(report.only_in_candidate.is_empty());
+    }
+}
+
+#[test]
 fn rejects_non_finite_values_even_in_unmatched_runs() {
     for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
         for field in 0..3 {
