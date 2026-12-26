@@ -1,6 +1,6 @@
 use vio_backend::{reanchor, InverseDepthLandmark, Reanchor};
 use vio_camera::Pinhole;
-use vio_math::{Se3, So3, Vec3};
+use vio_math::{Se3, So3, Vec3, VioError};
 
 const WORLD: [f64; 3] = [0.5, 0.2, 4.0];
 
@@ -40,4 +40,27 @@ fn moved_anchor_preserves_world_point_and_projection() {
     let observed = camera.project(&in_third).unwrap();
     let residual = landmark.residual(&camera, &new_host, &third, observed);
     assert!(residual.unwrap().into_iter().all(|v| v.abs() < 1e-12));
+}
+
+#[test]
+fn hosts_behind_the_point_are_skipped_then_retired() {
+    let behind = pose(core::f64::consts::PI, [0.0; 3]);
+    let ahead = pose(0.3, [1.0, 0.0, 0.0]);
+    let run = |hosts: &[Se3<f64>]| reanchor(&old_landmark(), &Se3::identity(), hosts);
+    assert_eq!(run(&[behind, behind]), Ok(Reanchor::Retire));
+    assert_eq!(run(&[]), Ok(Reanchor::Retire));
+    assert!(matches!(
+        run(&[behind, ahead]),
+        Ok(Reanchor::Moved { host: 1, .. })
+    ));
+}
+
+#[test]
+fn nonfinite_poses_are_rejected() {
+    let good = pose(0.3, [1.0, 0.0, 0.0]);
+    let bad = pose(0.0, [f64::NAN, 0.0, 0.0]);
+    let error = Err(VioError::NonFiniteInput);
+    assert_eq!(reanchor(&old_landmark(), &bad, &[good]), error);
+    assert_eq!(reanchor(&old_landmark(), &bad, &[]), error);
+    assert_eq!(reanchor(&old_landmark(), &good, &[good, bad]), error);
 }
