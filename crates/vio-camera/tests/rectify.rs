@@ -110,8 +110,25 @@ fn tilted_baseline_depth_survives_a_common_rig_rotation() {
 
 #[test]
 fn swapped_pair_is_rejected() {
-    assert_eq!(
-        StereoRectification::new(&pose([0.0; 3], [-0.1, 0.0, 0.0])),
-        Err(VioError::InvalidParameter)
-    );
+    let turn = [0.0, 5.0_f64.to_radians(), 0.0];
+    for (rotation, trans) in [
+        ([0.0; 3], [-0.1, 0.0, 0.0]),
+        (turn, [-0.1, 0.0, 0.0]),
+        // There is no tolerance on the sign of x.
+        ([0.0; 3], [-1e-9, 0.1, 0.0]),
+    ] {
+        let result = StereoRectification::new(&pose(rotation, trans));
+        assert_eq!(result, Err(VioError::InvalidParameter), "{trans:?}");
+    }
+}
+
+#[test]
+fn vertical_pair_is_accepted_in_either_order() {
+    for sign in [1.0, -1.0] {
+        let pair = pose([0.0; 3], [0.0, sign * 0.1, 0.0]);
+        let rectification = StereoRectification::new(&pair).unwrap();
+        let rows = rectification.rect_from_left().matrix().into_rows();
+        let expected = [[0.0, sign, 0.0], [-sign, 0.0, 0.0], [0.0, 0.0, 1.0]];
+        assert_eq!(rows, expected);
+    }
 }
