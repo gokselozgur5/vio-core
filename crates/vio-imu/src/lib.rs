@@ -18,3 +18,5 @@ pub use gap::GapOutcome;
 
 mod boundary;
 pub use boundary::ImageSpan;
+mod saturation;
+pub use saturation::{SaturationFlags, SaturationMonitor};
