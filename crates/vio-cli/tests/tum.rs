@@ -686,3 +686,28 @@ fn accepts_an_entry_of_a_compact_nested_sequence_after_the_cam0_block() {
     let stray = format!("- - name: a\n{deep} - b\n");
     assert_rejected("compact-stray", &[(CAMCHAIN, stray.as_str())]);
 }
+
+#[test]
+fn rejects_a_key_after_the_cam0_block_in_no_enclosing_column() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let deep = indented(&indented(block));
+    let texts = [
+        format!("cameras:\n{deep}  cam2: 1\n"),
+        format!("rigs:\n  - name: a\n{deep}  cam2: 1\n"),
+    ];
+    let edits = texts.each_ref().map(|text| (CAMCHAIN, text.as_str()));
+    assert_rejected("column", &edits);
+}
+
+#[test]
+fn accepts_a_key_after_the_cam0_block_in_an_enclosing_column() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let deep = indented(&indented(block));
+    let texts = [
+        format!("rigs:\n- name: a\n{}cam2: 1\n", indented(block)),
+        format!("- outer:\n{deep}  cam2: 1\n"),
+        format!("a:\n  b:\n{deep}  cam2: 1\n"),
+        format!("a:\n  b:\n{deep}cam2: 1\n"),
+    ];
+    assert_loads("enclosing-key", &texts);
+}
