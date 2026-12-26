@@ -146,6 +146,8 @@ fn inline_dependency_tables_are_rejected() {
     for manifest in [
         "dependencies = { nalgebra = \"0.33\" }\n",
         "[target.'cfg(unix)']\ndependencies = { nalgebra = \"0.33\" }\n",
+        "[target]\n'cfg(unix)' = { dependencies = { nalgebra = \"0.33\" } }\n",
+        "target = { 'cfg(unix)' = { dependencies = { nalgebra = \"0.33\" } } }\n",
     ] {
         let found = violations("vio-imu", manifest);
         assert_eq!(found, [INLINE_TABLE], "{manifest}");
