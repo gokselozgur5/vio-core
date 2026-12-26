@@ -628,3 +628,22 @@ fn accepts_a_sequence_entry_shallower_than_the_cam0_block() {
         &["- b", "- name: b"].map(|end| format!("{rig}{end}\n")),
     );
 }
+
+#[test]
+fn rejects_a_flow_collection_that_ends_the_cam0_block() {
+    let from = "resolution: [512, 512]";
+    for line in ["{a: b}", "[a: b]"] {
+        let flat = CAMCHAIN.replace(from, &format!("{from}\n{line}"));
+        let nested = format!("cameras:\n{}", indented(&flat));
+        assert_rejected("flow", &[(CAMCHAIN, &flat), (CAMCHAIN, &nested)]);
+    }
+    let inside = format!("{from}\n  {{a: b}}");
+    assert_rejected("flow-inside", &[(from, inside.as_str())]);
+}
+
+#[test]
+fn accepts_a_flow_collection_as_the_value_of_a_key_after_the_cam0_block() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let ends = ["cam2: {a: 1}", "cam2: [a, b]"];
+    assert_loads("flow-value", &ends.map(|end| format!("{block}{end}\n")));
+}
