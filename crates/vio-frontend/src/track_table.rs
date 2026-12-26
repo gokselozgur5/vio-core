@@ -108,4 +108,17 @@ impl<const N: usize> TrackTable<N> {
         *slot.ok_or(TrackTableError::UnknownTrack(id))? = None;
         Ok(())
     }
+
+    pub fn get(&self, id: TrackId) -> Option<&Track> {
+        self.tracks().find(|track| track.id == id)
+    }
+
+    /// Records where a live track was seen. Errors leave the table untouched.
+    pub fn observe(&mut self, id: TrackId, position: (f64, f64)) -> Result<(), TrackTableError> {
+        let mut tracks = self.slots.iter_mut().flatten();
+        let track = tracks.find(|track| track.id == id);
+        let track = track.ok_or(TrackTableError::UnknownTrack(id))?;
+        track.position = finite(position)?;
+        Ok(())
+    }
 }
