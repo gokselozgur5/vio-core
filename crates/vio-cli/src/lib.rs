@@ -2,6 +2,7 @@
 
 mod align;
 mod ate;
+mod drift;
 mod euroc;
 mod events;
 mod gap_interp;
@@ -19,6 +20,7 @@ mod tum_vi;
 
 pub use align::{align_rigid, AlignError};
 pub use ate::{absolute_trajectory_error, AteError, AtePercentiles, AteReport};
+pub use drift::{DriftError, DriftReport};
 pub use euroc::{
     load_euroc, CameraCalibration, EurocError, EurocSequence, ImageRecord, StereoView,
 };
