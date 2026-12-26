@@ -225,7 +225,7 @@ fn mapping(text: &str) -> Result<&str, VioError> {
         .ok_or(VioError::InvalidParameter)?;
     let inside = |line: &&str| {
         let rest = line.trim_start_matches([' ', '\t']);
-        line.len() - rest.len() > indent || rest.starts_with(['#', '\r', '\n'])
+        line.len() - rest.len() > indent || rest.is_empty() || rest.starts_with(['#', '\r', '\n'])
     };
     let length: usize = lines.take_while(inside).map(str::len).sum();
     let (block, rest) = text[start..].split_at(length);
