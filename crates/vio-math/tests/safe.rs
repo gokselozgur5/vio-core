@@ -108,6 +108,8 @@ fn estimation_crates_do_not_depend_on_ffi() {
     ));
     assert!(names_ffi("dependencies.vio-ffi.path = \"../vio-ffi\""));
     assert!(!names_ffi("[dependencies]\n# vio-ffi is not allowed"));
+    let hash = "[target.'cfg(feature = \"a#b\")'.dependencies]\nvio-ffi = \"1\"";
+    assert!(names_ffi(hash));
     assert!(!names_ffi("[package]\ndescription = \"used by vio-ffi\""));
     for name in CRATES {
         let manifest = read(name, "Cargo.toml");
