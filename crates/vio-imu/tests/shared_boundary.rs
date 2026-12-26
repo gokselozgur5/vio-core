@@ -46,3 +46,31 @@ fn assert_rejected(mut motion: MotionIntegrator, boundary: MotionSample) {
 fn rejects_a_different_acceleration_at_the_shared_timestamp() {
     assert_rejected(start(), samples()[3]);
 }
+
+#[test]
+fn rejects_a_different_angular_velocity_alone() {
+    let mut boundary = samples()[1];
+    boundary.angular_velocity = vector([0.0, 0.0, 0.2]);
+    assert_rejected(start(), boundary);
+}
+
+#[test]
+fn a_rejected_call_still_accepts_the_stored_sample() {
+    let [a, b, c, b2] = samples();
+    let mut split = start();
+    let mut whole = split.clone();
+    split.integrate(&[a, b]).unwrap();
+    split.integrate(&[b2, c]).unwrap_err();
+    split.integrate(&[b, c]).unwrap();
+    whole.integrate(&[a, b, c]).unwrap();
+    assert_eq!(split.delta(), whole.delta());
+}
+
+#[test]
+fn reset_forgets_the_boundary_sample() {
+    let [a, b, c, b2] = samples();
+    let mut motion = start();
+    motion.integrate(&[a, b]).unwrap();
+    motion.reset();
+    assert_eq!(motion.integrate(&[b2, c]), Ok(()));
+}
