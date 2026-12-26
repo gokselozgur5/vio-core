@@ -842,3 +842,12 @@ fn accepts_a_cam0_key_beside_a_key_after_an_explicit_key_marker() {
     ];
     assert_loads("explicit-key", &texts);
 }
+
+#[test]
+fn rejects_a_cam0_block_under_an_anchored_key_that_has_a_value() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let nested = indented(block);
+    let texts = ["&x \"a: b\": 1", "&x a: 1"].map(|head| format!("{head}\n{nested}"));
+    let edits = texts.each_ref().map(|text| (CAMCHAIN, text.as_str()));
+    assert_rejected("anchored-value", &edits);
+}

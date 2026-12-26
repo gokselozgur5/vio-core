@@ -382,6 +382,11 @@ fn opens_key(text: &str) -> bool {
 // Whether `text`, a line without its indentation, opens a key with a value on its
 // line. A comment, an anchor or a tag is not a value.
 fn has_value(text: &str) -> bool {
+    // An anchor or a tag may precede the key.
+    if text.starts_with(['&', '!']) {
+        let rest = text.split_once([' ', '\t']).map_or("", |(_, rest)| rest);
+        return has_value(rest.trim_start_matches([' ', '\t']));
+    }
     let tail = &text[quoted_length(text)..];
     // The first colon counts, whether a space or a tab follows it.
     let colon = tail.find(": ").into_iter().chain(tail.find(":\t")).min();
