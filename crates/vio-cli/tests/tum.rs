@@ -1156,3 +1156,29 @@ fn matches_a_cam0_key_after_an_anchor_or_a_tag() {
     let single = ["&x cam0:", "!!str cam0:"].map(|key| CAMCHAIN.replace("cam0:", key));
     assert_loads("anchored-cam0", &single);
 }
+
+#[test]
+fn rejects_a_cam0_block_under_a_line_that_is_only_a_value() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let nested = indented(block);
+    let heads = ["a", "\"a: b\"", "&x \"a: b\"", "!t 'a: b'", "{}"];
+    let texts = heads.map(|head| format!("{head}\n{nested}"));
+    let edits = texts.each_ref().map(|text| (CAMCHAIN, text.as_str()));
+    assert_rejected("scalar-line", &edits);
+}
+
+#[test]
+fn accepts_an_indented_cam0_block_under_a_line_without_a_value() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let nested = indented(block);
+    let heads = [
+        "---",
+        "--- # n",
+        "%YAML 1.1\n---",
+        "&x",
+        "!t &x # n",
+        "?",
+        "-",
+    ];
+    assert_loads("open-line", &heads.map(|head| format!("{head}\n{nested}")));
+}
