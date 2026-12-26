@@ -266,7 +266,7 @@ fn entry<'a>(block: &'a str, key: &str) -> Result<&'a str, VioError> {
     found.ok_or(VioError::InvalidParameter)
 }
 
-// An indented line under a closed list may only open the next key.
+// An indented line under a closed list or a model name may only open the next key.
 // Unindented lines are not judged here.
 fn continues_list(rest: &str) -> bool {
     let next = rest.lines().skip(1).find(|line| {
@@ -354,7 +354,7 @@ fn parse_camchain(text: &str) -> Result<FisheyeCalibration, VioError> {
             // A `#` opens a comment only after a blank.
             let end = line.find(" #").into_iter().chain(line.find("\t#")).min();
             let plain = line[..end.unwrap_or(line.len())].trim();
-            line.starts_with([' ', '\t']) && plain == model
+            line.starts_with([' ', '\t']) && plain == model && !continues_list(value)
         })
     };
     let resolution = list::<2>(entry(block, "resolution:")?)?;

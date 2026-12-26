@@ -507,3 +507,10 @@ fn rejects_an_indented_line_after_a_model_name() {
         ],
     );
 }
+
+#[test]
+fn accepts_an_indented_comment_after_a_model_name() {
+    let from = "camera_model: pinhole\n  distortion_coeffs";
+    let to = "camera_model: pinhole\n    # note\n  distortion_coeffs";
+    assert_loads("model-note", &[CAMCHAIN.replace(from, to)]);
+}
