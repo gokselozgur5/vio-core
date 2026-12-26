@@ -131,3 +131,32 @@ pub fn track(
     }
     Ok(estimate)
 }
+
+/// Tracks a feature in both directions and checks its return distance.
+///
+/// Uses the forward endpoint as the starting estimate for the backward
+/// pass. Returns the forward position and the Euclidean distance between
+/// the original and returned positions, both in level-zero pixels.
+/// Propagates tracking errors from either pass. A return distance above
+/// the limit, or a negative or non-finite limit, yields [`KltError::Diverged`].
+pub fn track_forward_backward(
+    reference: &[GrayImage<'_>],
+    target: &[GrayImage<'_>],
+    origin: (f64, f64),
+    estimate: (f64, f64),
+    max_return_distance: f64,
+) -> Result<((f64, f64), f64), KltError> {
+    if !max_return_distance.is_finite() || max_return_distance < 0.0 {
+        return Err(KltError::Diverged);
+    }
+
+    let forward = track(reference, target, origin, estimate)?;
+    let returned = track(target, reference, forward, forward)?;
+    let dx = returned.0 - origin.0;
+    let dy = returned.1 - origin.1;
+    let distance = vio_math::Scalar::sqrt(dx * dx + dy * dy);
+    if distance > max_return_distance {
+        return Err(KltError::Diverged);
+    }
+    Ok((forward, distance))
+}
