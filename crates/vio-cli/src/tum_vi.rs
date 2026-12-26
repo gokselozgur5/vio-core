@@ -205,16 +205,19 @@ fn mapping(text: &str) -> &str {
     &text[..end]
 }
 
-// Returns the text after `key` where it first opens a line of the block.
+// Returns the text after `key` where it opens exactly one line of the block.
 fn entry<'a>(block: &'a str, key: &str) -> Result<&'a str, VioError> {
     let mut end = 0;
+    let mut found = None;
     for line in block.split_inclusive('\n') {
         end += line.len();
         if let Some(value) = line.trim_start_matches(BLANK).strip_prefix(key) {
-            return Ok(&block[end - value.len()..]);
+            if found.replace(&block[end - value.len()..]).is_some() {
+                return Err(VioError::InvalidParameter);
+            }
         }
     }
-    Err(VioError::InvalidParameter)
+    found.ok_or(VioError::InvalidParameter)
 }
 
 // Parses a `[...]` list preceded only by blanks and returns the text after it.
@@ -264,6 +267,9 @@ fn parse_camchain(text: &str) -> Result<FisheyeCalibration, VioError> {
     let has = |entry: &str| block.lines().any(|line| line.trim() == entry);
     let resolution = list::<2>(entry(block, "resolution:")?)?.0;
     let intrinsics = list::<4>(entry(block, "intrinsics:")?)?.0;
+    // The model lines are matched whole below; this rejects a second one.
+    entry(block, "camera_model:")?;
+    entry(block, "distortion_model:")?;
     if !has("camera_model: pinhole")
         || !has("distortion_model: equidistant")
         || resolution.iter().any(|v| *v < 1.0 || v.fract() != 0.0)
