@@ -104,3 +104,31 @@ fn damping_is_added_in_scaled_units() {
         assert!((actual - expected).abs() < 1e-12, "{step:?}");
     }
 }
+
+#[test]
+fn a_unit_scale_matches_the_unscaled_damped_step() {
+    let coupled = equations([[2.0, 1.0], [1.0, 3.0]], [1.0, 2.0]);
+    let subnormal = equations([[1e-310, 0.0], [0.0, 3.0]], [1.0, 2.0]);
+    for system in [coupled, subnormal] {
+        let scaled = system.scaled_damped_step(&[1.0, 1.0], 1.0);
+        assert_eq!(scaled, system.damped_step(1.0));
+        assert!(scaled.is_ok(), "{scaled:?}");
+    }
+}
+
+#[test]
+fn a_damped_step_refuses_bad_damping_and_scales() {
+    let system = equations([[2.0, 1.0], [1.0, 3.0]], [1.0, 2.0]);
+    for bad in [-1.0, f64::NAN, f64::INFINITY] {
+        let refused = system.scaled_damped_step(&[1.0, 1.0], bad);
+        assert_eq!(refused.err(), system.damped_step(bad).err(), "{bad}");
+    }
+    for (bad, error) in [
+        (0.0, VioError::InvalidParameter),
+        (f64::NAN, VioError::NonFiniteInput),
+        (1e-161, VioError::InvalidParameter),
+    ] {
+        let refused = system.scaled_damped_step(&[1.0, bad], 1.0);
+        assert_eq!(refused, Err(error), "{bad}");
+    }
+}
