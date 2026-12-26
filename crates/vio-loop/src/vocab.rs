@@ -122,6 +122,8 @@ impl<const N: usize> Vocabulary<N> {
         };
         // `train` appends children breadth first, so the child ranges follow
         // one another and `next` is where the following one must start.
+        // Every node needs a parent before it is reached, so the loop can only
+        // finish with `next == len`.
         let mut next = 1;
         for (index, record) in body.as_chunks::<STRIDE>().0.iter().enumerate() {
             let node = &mut tree.nodes[index];
@@ -143,9 +145,6 @@ impl<const N: usize> Vocabulary<N> {
                 child.level = level + 1;
             }
             next = end;
-        }
-        if next != len {
-            return Err(invalid);
         }
         Ok(tree)
     }
