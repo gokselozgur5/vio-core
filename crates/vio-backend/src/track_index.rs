@@ -58,6 +58,16 @@ impl<const N: usize, const M: usize> TrackIndex<N, M> {
         Ok(row.landmarks[..resident].iter().flatten().copied())
     }
 
+    /// Drops the observations of a removed frame and rejects its handle afterwards.
+    pub fn remove_frame(&mut self, frame: FrameHandle) -> Result<(), TrackError> {
+        let row = self.rows.get_mut(frame.slot).ok_or(TrackError::Full)?;
+        let current = row.generation.filter(|&known| known <= frame.generation);
+        current.ok_or(TrackError::StaleHandle)?;
+        row.generation = frame.generation.checked_add(1);
+        row.landmarks = [None; M];
+        Ok(())
+    }
+
     /// Returns the number of stored observations.
     pub fn len(&self) -> usize {
         let entries = self.rows.iter().flat_map(|row| &row.landmarks);
