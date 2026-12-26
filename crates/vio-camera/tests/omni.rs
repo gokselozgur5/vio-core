@@ -103,3 +103,15 @@ fn invalid_mirror_parameters_are_typed_errors() {
         Err(VioError::NonFiniteInput)
     );
 }
+
+#[test]
+fn partly_underflowed_norm_is_refused() {
+    let camera = camera(0.8);
+    assert_eq!(
+        camera.project(&point(1.6e-162, 0.0, 1.6e-162)),
+        Err(VioError::InvalidProjection)
+    );
+    let expected = camera.project(&point(1.0, 0.0, 1.0)).unwrap();
+    let small = camera.project(&point(1e-150, 0.0, 1e-150)).unwrap();
+    assert!((small[0] - expected[0]).abs() < 1e-9);
+}
