@@ -136,7 +136,47 @@ macro_rules! impl_preintegrated {
                 if velocity.iter().chain(&position).any(|[v]| !v.is_finite()) {
                     return Err(MergeError::Math(VioError::NonFiniteInput));
                 }
+                let math = MergeError::Math;
+                let ra = a.rotation.matrix();
+                let turned = |jb: &Matrix<$scalar, 3, 3>| ra.checked_mul(jb).map_err(math);
+                // Ra [x] JRa: how a change of the first rotation moves `x`.
+                let skewed = |x: Vec3<$scalar>| {
+                    let ra_skew = turned(&x.skew().map_err(math)?)?;
+                    ra_skew.checked_mul(&self.rotation_gyro).map_err(math)
+                };
+                let jva_gyro = self.velocity_gyro.into_rows();
+                let jva_accel = self.velocity_accel.into_rows();
+                let sum = |f: &dyn Fn(usize, usize) -> $scalar| {
+                    let rows: [[$scalar; 3]; 3] =
+                        core::array::from_fn(|i| core::array::from_fn(|j| f(i, j)));
+                    if rows.iter().flatten().any(|v| !v.is_finite()) {
+                        return Err(math(VioError::NonFiniteInput));
+                    }
+                    Ok(Matrix::from_rows(rows))
+                };
+                let rb_inverse = b.rotation.inverse().matrix();
+                let jra = rb_inverse.checked_mul(&self.rotation_gyro).map_err(math)?;
+                let (jra, jrb) = (jra.into_rows(), next.rotation_gyro.into_rows());
+                let rotation_gyro = sum(&|i, j| jra[i][j] + jrb[i][j])?;
+                let jvb = turned(&next.velocity_gyro)?.into_rows();
+                let skew = skewed(b.velocity)?.into_rows();
+                let velocity_gyro = sum(&|i, j| jva_gyro[i][j] + jvb[i][j] - skew[i][j])?;
+                let jpa = self.position_gyro.into_rows();
+                let jpb = turned(&next.position_gyro)?.into_rows();
+                let skew = skewed(b.position)?.into_rows();
+                let position_gyro =
+                    sum(&|i, j| jpa[i][j] + jva_gyro[i][j] * dt + jpb[i][j] - skew[i][j])?;
+                let jvb = turned(&next.velocity_accel)?.into_rows();
+                let velocity_accel = sum(&|i, j| jva_accel[i][j] + jvb[i][j])?;
+                let jpa = self.position_accel.into_rows();
+                let jpb = turned(&next.position_accel)?.into_rows();
+                let position_accel = sum(&|i, j| jpa[i][j] + jva_accel[i][j] * dt + jpb[i][j])?;
                 Ok(Self {
+                    rotation_gyro,
+                    velocity_gyro,
+                    position_gyro,
+                    velocity_accel,
+                    position_accel,
                     delta: MotionDelta {
                         rotation: a.rotation.compose(&b.rotation).map_err(MergeError::Math)?,
                         velocity: Vec3::from_rows(velocity),
