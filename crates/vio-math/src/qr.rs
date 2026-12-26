@@ -59,15 +59,23 @@ pub struct RankedSolution<T: Scalar, const N: usize> {
     pub rank: usize,
 }
 
-/// Solves `||A x - b||₂` like [`solve_least_squares`] and reports how it factored.
+/// Solves `||A x - b||₂` with column pivoting and estimates the numerical rank.
+///
+/// A pivot counts while its ratio to the first (largest) pivot is above
+/// `relative_tolerance`, which must be in `[0, 1)`. A rank-deficient system
+/// yields the basic solution: unknowns of the rejected columns are zero.
+///
+/// Returns `InvalidParameter` for a wide matrix, zero columns or a tolerance
+/// outside that range, and `NonFiniteInput` for non-finite input or arithmetic.
 pub fn solve_least_squares_ranked<T, const M: usize, const N: usize>(
     matrix: &Matrix<T, M, N>,
     rhs: &Matrix<T, M, 1>,
+    relative_tolerance: T,
 ) -> Result<RankedSolution<T, N>, VioError>
 where
     T: Scalar + Add<Output = T> + Sub<Output = T> + Mul<Output = T> + Div<Output = T>,
 {
-    if M < N || N == 0 {
+    if M < N || N == 0 || !(T::ZERO..T::ONE).contains(&relative_tolerance) {
         return Err(VioError::InvalidParameter);
     }
     let mut upper = matrix.into_rows();
@@ -77,6 +85,7 @@ where
         return Err(VioError::NonFiniteInput);
     }
     let mut column_order = core::array::from_fn(|col| col);
+    let (mut rank, mut first) = (0, T::ZERO);
     for col in 0..N {
         let (mut pivot, mut largest) = (col, T::ZERO);
         for candidate in col..N {
@@ -85,11 +94,18 @@ where
                 (pivot, largest) = (candidate, norm);
             }
         }
+        if col == 0 {
+            first = largest;
+        }
+        if largest == T::ZERO || largest / first <= relative_tolerance {
+            break;
+        }
         column_order.swap(col, pivot);
         upper.iter_mut().for_each(|row| row.swap(col, pivot));
         rotate_below(&mut upper, &mut transformed, col)?;
+        rank += 1;
     }
-    let pivoted = back_substitute(&upper, &transformed, N)?;
+    let pivoted = back_substitute(&upper, &transformed, rank)?;
     let mut solution = [[T::ZERO]; N];
     for (value, &col) in pivoted.iter().zip(&column_order) {
         solution[col] = *value;
@@ -97,7 +113,7 @@ where
     Ok(RankedSolution {
         solution: Matrix::from_rows(solution),
         column_order,
-        rank: N,
+        rank,
     })
 }
 
