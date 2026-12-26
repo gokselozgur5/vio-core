@@ -150,3 +150,46 @@ fn the_earliest_excessive_gap_is_named_even_when_a_later_one_is_larger() {
     assert_eq!(report.first_excessive_inertial_gap_row, Some(2));
     assert_eq!(report.largest_inertial_gap_row, Some(3));
 }
+
+fn replay_process(input: &str, extra: &[&str]) -> std::process::Output {
+    use std::{io::Write, process::Stdio};
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_vio-cli"))
+        .arg("replay")
+        .args(extra)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let stdin = child.stdin.take().unwrap().write_all(input.as_bytes());
+    stdin.unwrap();
+    child.wait_with_output().unwrap()
+}
+
+const AUDITED: [&str; 2] = ["--image-period-ns", "100000000"];
+const HOLE: &str = "\
+imu 0 0 0 0 0 0 9.81
+imu 300000000 0 0 0 0 0 9.81
+frame 0 1 1 0
+frame 100000000 1 1 0
+frame 300000000 1 1 0";
+
+#[test]
+fn replay_with_a_period_refuses_a_missing_image_before_any_pose() {
+    let output = replay_process(HOLE, &AUDITED);
+    assert!(!output.status.success());
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("missing images: 1"), "{stderr}");
+    assert!(stderr.contains("first finding at input line 5"), "{stderr}");
+    assert!(replay_process(HOLE, &[]).status.success());
+}
+
+#[test]
+fn replay_with_a_period_leaves_clean_output_unchanged() {
+    let full = HOLE.replace("frame 300", "frame 200000000 1 1 0\nframe 300");
+    let (audited, plain) = (replay_process(&full, &AUDITED), replay_process(&full, &[]));
+    assert!(audited.status.success(), "{:?}", audited.stderr);
+    assert!(plain.status.success());
+    assert_eq!(audited.stdout, plain.stdout);
+}
