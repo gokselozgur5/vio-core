@@ -34,7 +34,7 @@ pub use metrics::{
 };
 pub use output::write_poses;
 pub use replay::{replay, TimedPose};
-pub use rpe::{relative_pose_error, RpeError, RpeReport};
+pub use rpe::{relative_pose_error, relative_pose_error_within_islands, RpeError, RpeReport};
 pub use stamp_pairs::{associate_stamps, StampPairError, StampPairReport};
 pub use stream::{replay_stream, StreamError, StreamReplay};
 pub use trajectory_file::{read_poses, TrajectoryError};

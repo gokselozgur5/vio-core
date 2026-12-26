@@ -1,3 +1,4 @@
+use crate::truth_mask::island_of;
 use crate::TimedPose;
 use vio_math::{Se3, VioError};
 
@@ -128,13 +129,46 @@ pub fn relative_pose_error(
     reference: &[TimedPose],
     interval_ns: i64,
 ) -> Result<RpeReport, RpeError> {
+    masked_pose_error(estimated, reference, interval_ns, None)
+}
+
+/// Like [`relative_pose_error`], but skips pairs whose ends are not in the same
+/// ground truth island, splitting the reference wherever neighboring stamps are
+/// more than `max_spacing_ns` apart.
+pub fn relative_pose_error_within_islands(
+    estimated: &[TimedPose],
+    reference: &[TimedPose],
+    interval_ns: i64,
+    max_spacing_ns: u64,
+) -> Result<RpeReport, RpeError> {
+    masked_pose_error(estimated, reference, interval_ns, Some(max_spacing_ns))
+}
+
+fn masked_pose_error(
+    estimated: &[TimedPose],
+    reference: &[TimedPose],
+    interval_ns: i64,
+    max_spacing_ns: Option<u64>,
+) -> Result<RpeReport, RpeError> {
     if interval_ns == 0 {
         return Err(RpeError::ZeroInterval);
     }
     validate_track(estimated)?;
     validate_track(reference)?;
     let (est_matched, ref_matched) = match_tracks(estimated, reference);
-    let (pairs, skipped) = collect_pairs(&est_matched, &ref_matched, interval_ns);
+    let (mut pairs, mut skipped) = collect_pairs(&est_matched, &ref_matched, interval_ns);
+    if let Some(max_spacing_ns) = max_spacing_ns {
+        let reference_ns: Vec<i64> = reference.iter().map(|pose| pose.timestamp_ns).collect();
+        let matched_ns: Vec<i64> = est_matched.iter().map(|pose| pose.timestamp_ns).collect();
+        let islands = island_of(&reference_ns, &matched_ns, max_spacing_ns);
+        let island_at = |pose: &TimedPose| {
+            let index = matched_ns.binary_search(&pose.timestamp_ns).ok()?;
+            islands[index]
+        };
+        let found = pairs.len();
+        pairs.retain(|(from, to, _, _)| island_at(from) == island_at(to));
+        skipped += found - pairs.len();
+    }
     if pairs.is_empty() {
         return Err(RpeError::EmptyPairs);
     }
