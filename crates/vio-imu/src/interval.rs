@@ -1,5 +1,9 @@
 use vio_math::{EstimatorScalar, So3, Vec3, VioError};
 
+// Relative rounding allowance on a squared norm limit. An interpolated sample
+// can exceed a limit by a few units in the last place.
+pub(crate) const LIMIT_ALLOWANCE: f64 = 1e-6;
+
 /// An angular velocity measurement at an integer nanosecond timestamp.
 #[derive(Debug, Clone, Copy)]
 pub struct AngularSample {
@@ -17,7 +21,8 @@ pub struct AngularSample {
 /// Increments are composed on the right in timestamp order.
 ///
 /// Returns `InvalidImuSample` for fewer than two samples or a used rate whose
-/// norm exceeds 35 rad/s, `NonMonotonicTimestamp` for equal or decreasing
+/// norm exceeds 35 rad/s, with a small allowance for rounding,
+/// `NonMonotonicTimestamp` for equal or decreasing
 /// timestamps, and `InvalidParameter` for a duration that exceeds `i64::MAX`
 /// nanoseconds. Non-finite rates return `NonFiniteInput`. Any error discards
 /// the entire accumulated rotation.
@@ -51,7 +56,8 @@ pub(crate) fn check_angular_rate(rate: [[f64; 1]; 3]) -> Result<(), VioError> {
     if !rate.iter().all(|[value]| value.is_finite()) {
         return Err(VioError::NonFiniteInput);
     }
-    if rate.iter().map(|[value]| value * value).sum::<f64>() > 35.0 * 35.0 {
+    if rate.iter().map(|[value]| value * value).sum::<f64>() > 35.0 * 35.0 * (1.0 + LIMIT_ALLOWANCE)
+    {
         return Err(VioError::InvalidImuSample);
     }
     Ok(())

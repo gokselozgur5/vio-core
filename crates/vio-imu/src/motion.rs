@@ -1,7 +1,7 @@
 use core::ops::{Add, Div, Mul, Neg, Sub};
 use vio_math::{EstimatorScalar, Matrix, Scalar, So3, Vec3, VioError};
 
-use crate::interval::{check_angular_rate, interval_ns};
+use crate::interval::{check_angular_rate, interval_ns, LIMIT_ALLOWANCE};
 use crate::{ImuNoise, MotionCovariance};
 
 /// An IMU measurement at an integer nanosecond timestamp.
@@ -201,7 +201,7 @@ where
             return Err(VioError::NonFiniteInput);
         }
         const MAX_ACCELERATION: f64 = 160.0;
-        if norm_squared > MAX_ACCELERATION * MAX_ACCELERATION {
+        if norm_squared > MAX_ACCELERATION * MAX_ACCELERATION * (1.0 + LIMIT_ALLOWANCE) {
             return Err(VioError::InvalidImuSample);
         }
         Ok((Vec3::from_rows(rate), Vec3::from_rows(acceleration)))
@@ -266,7 +266,8 @@ macro_rules! impl_integrate {
             /// Initial velocity and gravity are applied separately by the caller.
             ///
             /// Returns `InvalidImuSample` for fewer than two samples or a corrected
-            /// angular rate norm above 35 rad/s or acceleration norm above 160 m/s²,
+            /// angular rate norm above 35 rad/s or acceleration norm above 160 m/s²
+            /// (both limits have a small allowance for rounding),
             /// `NonMonotonicTimestamp` for unordered pairs, and `InvalidParameter`
             /// for a mismatched boundary or interval overflow. On a continued
             /// call, a non-finite first sample fails the shared-boundary
