@@ -2,6 +2,19 @@ use vio_math::{EstimatorScalar, Scalar, Vec3, VioError};
 
 use crate::{MotionDelta, MotionIntegrator, MotionSample};
 
+/// Why two increments cannot be composed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MergeError {
+    /// The second interval starts after the first one ends.
+    Gap { end_ns: i64, start_ns: i64 },
+    /// The second interval starts before the first one ends.
+    Overlap { end_ns: i64, start_ns: i64 },
+    /// The intervals were integrated at different biases.
+    BiasMismatch,
+    /// The composed increment or its duration is not representable.
+    Math(VioError),
+}
+
 /// A motion increment together with its time span and bias reference.
 #[derive(Debug, Clone, Copy)]
 pub struct Preintegrated<T: Scalar = EstimatorScalar> {

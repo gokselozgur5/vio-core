@@ -22,4 +22,4 @@ mod saturation;
 pub use saturation::{SaturationFlags, SaturationMonitor};
 
 mod merge;
-pub use merge::Preintegrated;
+pub use merge::{MergeError, Preintegrated};
