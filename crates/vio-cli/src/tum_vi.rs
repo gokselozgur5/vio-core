@@ -216,14 +216,25 @@ fn mapping(text: &str) -> Result<&str, VioError> {
 }
 
 // Returns the text after `key` and its colon where they open exactly one line of
-// the block. YAML allows blanks between the two.
+// the block at its own indentation, so keys of a nested mapping are not matched.
+// YAML allows blanks between the two.
 fn entry<'a>(block: &'a str, key: &str) -> Result<&'a str, VioError> {
     let name = key.trim_end_matches(':');
+    let indent = |line: &str| line.len() - line.trim_start_matches([' ', '\t']).len();
+    let depth = block
+        .lines()
+        .find(|line| {
+            let rest = line.trim_start_matches(BLANK);
+            !rest.is_empty() && !rest.starts_with('#')
+        })
+        .map_or(0, indent);
     let mut end = 0;
     let mut found = None;
     for line in block.split_inclusive('\n') {
         end += line.len();
-        let after = line.trim_start_matches(BLANK).strip_prefix(name);
+        let after = (indent(line) == depth)
+            .then(|| line.trim_start_matches(BLANK))
+            .and_then(|rest| rest.strip_prefix(name));
         if let Some(value) =
             after.and_then(|rest| rest.trim_start_matches([' ', '\t']).strip_prefix(':'))
         {
