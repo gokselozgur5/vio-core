@@ -30,6 +30,16 @@ impl<T: Scalar> Preintegrated<T> {
     pub fn delta(&self) -> MotionDelta<T> {
         self.delta
     }
+
+    /// Returns the start and end timestamps in nanoseconds.
+    pub fn span_ns(&self) -> (i64, i64) {
+        (self.start_ns, self.end_ns)
+    }
+
+    /// Returns the gyroscope and accelerometer biases used to integrate.
+    pub fn biases(&self) -> (Vec3<T>, Vec3<T>) {
+        (self.gyro_bias, self.accel_bias)
+    }
 }
 
 macro_rules! impl_preintegrated {
