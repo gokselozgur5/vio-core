@@ -111,3 +111,42 @@ fn one_inertial_row_is_refused_before_the_solve() {
         Err(DatasetAuditError::TooFewInertialRows)
     );
 }
+
+/// Images over five seconds, inertial rows every 10 ms with none strictly
+/// between 1 s and 4 s.
+fn inertial_dropout() -> (Vec<i64>, Vec<i64>) {
+    let images = (0..=50).map(|step| step * PERIOD_NS).collect();
+    let steps = (0..=100).chain(400..=500);
+    (images, steps.map(|step| step * 10_000_000).collect())
+}
+
+#[test]
+fn an_inertial_gap_above_the_limit_blocks_the_solve() {
+    let (images, inertial) = inertial_dropout();
+    let limit = NonZeroU64::new(20_000_000).unwrap();
+    let result = require_clean_streams(&images, &inertial, PERIOD_NS, limit);
+    let Err(DatasetAuditError::Anomalies(report)) = result else {
+        panic!("expected anomalies, got {result:?}");
+    };
+    assert_eq!(report.first_excessive_inertial_gap_row, Some(101));
+    assert_eq!(report.largest_inertial_gap_ns, 3_000_000_000);
+    assert!(report
+        .to_string()
+        .contains("inertial gap over limit: (first at inertial row 101)"));
+}
+
+#[test]
+fn an_inertial_gap_equal_to_the_limit_passes() {
+    let (images, inertial) = inertial_dropout();
+    let limit = NonZeroU64::new(3_000_000_000).unwrap();
+    let report = require_clean_streams(&images, &inertial, PERIOD_NS, limit).unwrap();
+    assert_eq!(report.first_excessive_inertial_gap_row, None);
+}
+
+#[test]
+fn the_earliest_excessive_gap_is_named_even_when_a_later_one_is_larger() {
+    let limit = NonZeroU64::new(20).unwrap();
+    let report = audit_streams(&[0], &[0, 10, 40, 100], 100, limit).unwrap();
+    assert_eq!(report.first_excessive_inertial_gap_row, Some(2));
+    assert_eq!(report.largest_inertial_gap_row, Some(3));
+}
