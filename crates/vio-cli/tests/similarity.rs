@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-use vio_cli::{align_rigid, align_similarity, TimedPose};
+use vio_cli::{align_rigid, align_similarity, AlignError, TimedPose};
 use vio_math::{Se3, So3, Vec3};
 
 const PLANAR: [[f64; 3]; 3] = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
@@ -34,4 +34,24 @@ fn recovers_planted_scale_that_a_rigid_fit_cannot() {
         rigid_residual += distance(rigid.act(&from.pose.trans).unwrap(), to.pose.trans);
     }
     assert!(rigid_residual > 0.1, "{rigid_residual}");
+}
+
+fn assert_both_reject(source: &[[f64; 3]], target: &[[f64; 3]], expected: AlignError) {
+    let source: Vec<_> = source.iter().copied().map(pose).collect();
+    let target: Vec<_> = target.iter().copied().map(pose).collect();
+    assert_eq!(align_similarity(&source, &target), Err(expected));
+    assert_eq!(align_rigid(&source, &target), Err(expected));
+}
+
+#[test]
+fn rejects_degenerate_input_like_the_rigid_fit() {
+    let line = [[0.0, 0.0, 0.0], [1.0, 1.0, 1.0], [2.0, 2.0, 2.0]];
+    assert_both_reject(&line, &line, AlignError::Unobservable);
+    assert_both_reject(&[[1.0; 3]; 3], &PLANAR, AlignError::Unobservable);
+    assert_both_reject(&PLANAR, &PLANAR[..2], AlignError::LengthMismatch);
+    assert_both_reject(&PLANAR[..2], &PLANAR[..2], AlignError::TooFewPoses);
+    let mut broken = PLANAR;
+    broken[1][2] = f64::NAN;
+    assert_both_reject(&broken, &PLANAR, AlignError::NonFiniteInput);
+    assert_both_reject(&PLANAR, &broken, AlignError::NonFiniteInput);
 }
