@@ -70,6 +70,12 @@ fn rejects_an_occluded_patch_and_retains_its_equally_displaced_neighbor() {
     let (_, rejected) =
         track_forward_backward(&reference, &target, occluded, occluded, 2.0).unwrap();
     assert!(rejected > 1.0);
+    // A prediction lowers the return distance, but not below the tight limit.
+    let predicted =
+        |limit| track_forward_backward(&reference, &target, occluded, (23.0, 32.0), limit);
+    assert_eq!(predicted(0.2), Err(KltError::Diverged));
+    let (_, lowered) = predicted(2.0).unwrap();
+    assert!(lowered > 0.5 && lowered < rejected);
     let (position, distance) =
         track_forward_backward(&reference, &target, visible, visible, 0.2).unwrap();
     assert!((position.0 - 47.0).hypot(position.1 - 32.0) < 0.01);
@@ -86,8 +92,13 @@ fn keeps_a_large_displacement_with_a_good_prediction() {
     let (before, after) = (blob(25.0), blob(35.0));
     let reference = [GrayImage::new(&before, SIZE, SIDE).unwrap()];
     let target = [GrayImage::new(&after, SIZE, SIDE).unwrap()];
-    let (position, distance) =
-        track_forward_backward(&reference, &target, (25.0, 32.0), (35.0, 32.0), 0.2).unwrap();
-    assert!((position.0 - 35.0).hypot(position.1 - 32.0) < 0.01);
-    assert!(distance < 0.01);
+    let origin = (25.0, 32.0);
+    let run = |estimate| track_forward_backward(&reference, &target, origin, estimate, 0.2);
+    for estimate in [(35.0, 32.0), (34.0, 32.0), (36.5, 31.0)] {
+        let (position, distance) = run(estimate).unwrap();
+        assert!((position.0 - 35.0).hypot(position.1 - 32.0) < 0.01);
+        assert!(distance < 0.01);
+    }
+    // Without a prediction the displacement is out of reach in one level.
+    assert_eq!(run(origin), Err(KltError::Diverged));
 }
