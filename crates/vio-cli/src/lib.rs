@@ -20,7 +20,7 @@ mod tum_vi;
 
 pub use align::{align_rigid, AlignError};
 pub use ate::{absolute_trajectory_error, AteError, AtePercentiles, AteReport};
-pub use drift::{DriftError, DriftReport};
+pub use drift::{distance_drift, DriftError, DriftReport};
 pub use euroc::{
     load_euroc, CameraCalibration, EurocError, EurocSequence, ImageRecord, StereoView,
 };
