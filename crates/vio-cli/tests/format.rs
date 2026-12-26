@@ -112,3 +112,21 @@ fn inexact_or_malformed_timestamps_are_rejected() {
         );
     }
 }
+
+#[test]
+fn non_finite_translations_are_not_written() {
+    for (value, name) in [(f64::NAN, "NaN"), (f64::INFINITY, "inf")] {
+        let poses = [TimedPose {
+            timestamp_ns: 1,
+            pose: Se3 {
+                rot: So3::exp(&Vec3::from_rows([[0.0]; 3])).unwrap(),
+                trans: Vec3::from_rows([[value], [0.0], [0.0]]),
+            },
+        }];
+        let mut bytes = Vec::new();
+        let error = write_poses(&mut bytes, &poses).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
+        assert!(error.to_string().contains(name), "{error}");
+        assert!(bytes.is_empty());
+    }
+}
