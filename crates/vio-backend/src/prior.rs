@@ -1,5 +1,6 @@
 use crate::KeyframeWindow as Window;
 use crate::{fej::reference_delta, FrameHandle, NavigationState, NormalEquations, WindowError};
+use vio_math::VioError;
 
 /// A dense quadratic on `K` retained frames with `N = 15 * K` coordinates.
 /// Frame order and first-estimate references stay fixed for its lifetime.
@@ -60,7 +61,7 @@ impl<const W: usize> Window<W, f64> {
     ) -> Result<DensePrior<N, K>, WindowError> {
         self.validate_selection(frames, B)?;
         let origin = *self.first_estimate(evicted)?;
-        let invalid = WindowError::Numerical(vio_math::VioError::InvalidParameter);
+        let invalid = WindowError::Numerical(VioError::InvalidParameter);
         let start = frames
             .iter()
             .position(|&frame| frame == evicted)
@@ -92,6 +93,20 @@ impl<const N: usize, const K: usize> DensePrior<N, K> {
         &self.quadratic
     }
 
+    /// The stored quadratic expressed about the tangent origin `shift`, so its
+    /// value at `d - shift` equals the stored value at `d`. The curvature is
+    /// unchanged, and so is the prior with its first-estimate data.
+    /// A non-finite input or result returns `VioError::NonFiniteInput`.
+    pub fn recentered(&self, shift: &[f64; N]) -> Result<NormalEquations<N>, VioError> {
+        let mut local = self.quadratic.clone();
+        local.cost = self.quadratic.quadratic_cost(shift)?;
+        for (gradient, row) in local.gradient.iter_mut().zip(&local.hessian) {
+            *gradient += row.iter().zip(shift).map(|(&h, &d)| h * d).sum::<f64>();
+        }
+        local.validate_finite()?;
+        Ok(local)
+    }
+
     /// Evaluates cost and shifts the gradient to the live states, keeping the
     /// first-estimate Jacobians fixed. Columns follow the prior's frame order.
     /// Away from the reference, the result uses the frozen chart derivative
@@ -100,17 +115,8 @@ impl<const N: usize, const K: usize> DensePrior<N, K> {
         &self,
         window: &Window<W, f64>,
     ) -> Result<NormalEquations<N>, WindowError> {
-        let delta = self.offset(window)?;
-        let mut local = self.quadratic.clone();
-        local.cost = self
-            .quadratic
-            .quadratic_cost(&delta)
-            .map_err(WindowError::Numerical)?;
-        for (gradient, row) in local.gradient.iter_mut().zip(&local.hessian) {
-            *gradient += row.iter().zip(delta).map(|(&h, d)| h * d).sum::<f64>();
-        }
-        local.validate_finite().map_err(WindowError::Numerical)?;
-        Ok(local)
+        self.recentered(&self.offset(window)?)
+            .map_err(WindowError::Numerical)
     }
 }
 
@@ -140,7 +146,7 @@ impl<const N: usize, const K: usize> DensePrior<N, K> {
             let index = frames
                 .iter()
                 .position(|&handle| handle == frame)
-                .ok_or(WindowError::Numerical(vio_math::VioError::InvalidParameter))?;
+                .ok_or(WindowError::Numerical(VioError::InvalidParameter))?;
             *offset = index * 15;
         }
         let column = |i: usize| offsets[i / 15] + i % 15;
