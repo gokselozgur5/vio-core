@@ -306,3 +306,19 @@ fn rejects_a_key_found_only_after_an_indented_cam0_block() {
 fn loads_a_file_with_a_byte_order_mark() {
     assert_loads("bom", &[format!("\u{feff}{CAMCHAIN}")]);
 }
+
+#[test]
+fn rejects_a_duplicate_key_with_a_blank_before_the_colon() {
+    let spaced = "  intrinsics : [1.0, 1.0, 1.0, 1.0]\n  intrinsics:";
+    let tabbed = "  intrinsics\t: [1.0, 1.0, 1.0, 1.0]\n  intrinsics:";
+    assert_rejected(
+        "spaced-duplicate",
+        &[("  intrinsics:", spaced), ("  intrinsics:", tabbed)],
+    );
+}
+
+#[test]
+fn does_not_take_a_longer_key_for_a_calibration_key() {
+    let longer = "  intrinsics_extra: [1.0, 1.0, 1.0, 1.0]\n  intrinsics:";
+    assert_loads("longer-key", &[CAMCHAIN.replace("  intrinsics:", longer)]);
+}
