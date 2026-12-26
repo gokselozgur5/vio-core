@@ -190,3 +190,10 @@ fn single_precision_cloud_with_a_million_points_still_fits() {
         .collect();
     assert_scale_and_rotation_f32(fit_f32(&source, &target).unwrap());
 }
+
+#[test]
+fn overflowing_cross_covariance_is_reported_as_non_finite() {
+    let cloud = |scale: f32| SOURCE.map(|p| p.map(|v| v as f32 * scale));
+    let result = fit_f32(&cloud(1e10), &cloud(1e30)).err();
+    assert_eq!(result, Some(VioError::NonFiniteInput));
+}
