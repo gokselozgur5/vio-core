@@ -307,6 +307,8 @@ fn continues_list(rest: &str, depth: usize) -> bool {
         let row = text.starts_with("- ") || text.starts_with("-\t");
         // A key needs a blank or the end of the line after its colon.
         let key = code.trim_end().ends_with(':') || code.contains(": ") || code.contains(":\t");
+        // Only the colon may follow a quoted key.
+        let key = key && (quoted_length(text) == 0 || code.trim_start().starts_with(':'));
         indent_of(line) != depth || row || !key
     })
 }
