@@ -70,11 +70,27 @@ fn forbids_unsafe(mut source: &str) -> bool {
     false
 }
 
+/// Cuts a TOML line at the first `#` outside a quoted string.
+fn strip_comment(line: &str) -> &str {
+    let (mut quote, mut escaped) = (None, false);
+    for (i, c) in line.char_indices() {
+        match c {
+            _ if escaped => escaped = false,
+            '\\' if quote == Some('"') => escaped = true,
+            '"' | '\'' if quote.is_none() => quote = Some(c),
+            _ if quote == Some(c) => quote = None,
+            '#' if quote.is_none() => return &line[..i],
+            _ => {}
+        }
+    }
+    line
+}
+
 /// Whether any dependency table or dotted dependency key mentions the FFI crate.
 fn names_ffi(manifest: &str) -> bool {
     let mut table = "";
     manifest.lines().any(|line| {
-        let line = line.split('#').next().unwrap_or("").trim();
+        let line = strip_comment(line).trim();
         if line.starts_with('[') {
             table = line;
         }
