@@ -48,6 +48,9 @@ fn split_attribute(text: &str) -> Option<(&str, &str)> {
     for (i, c) in text.char_indices() {
         match c {
             _ if i < resume => {}
+            '/' if !quoted && (text[i..].starts_with("//") || text[i..].starts_with("/*")) => {
+                resume = text.len() - skip_trivia(&text[i..]).len();
+            }
             'r' if !quoted && !text[..i].ends_with(identifier) => {
                 let rest = &text[i + 1..];
                 let hashes = rest.len() - rest.trim_start_matches('#').len();
