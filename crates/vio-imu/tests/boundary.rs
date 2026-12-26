@@ -193,3 +193,51 @@ fn a_reading_held_at_the_limit_survives_the_split() {
     assert_split_keeps!(f32, 35.0, 0.0, 64_000);
     assert_split_keeps!(f32, 0.0, 160.0, 10_000);
 }
+
+// Splits 5 ms of readings along z and returns the integration result and boundary.
+macro_rules! split_z {
+    ($scalar:ty, $first:expr, $second:expr, $image_ns:expr) => {{
+        let at = |timestamp_ns, [rate, force]: [$scalar; 2]| MotionSample::<$scalar> {
+            timestamp_ns,
+            angular_velocity: Vec3::from_rows([[0.0], [0.0], [rate]]),
+            acceleration: Vec3::from_rows([[0.0], [0.0], [force]]),
+        };
+        let samples = [at(0, $first), at(5_000_000, $second)];
+        let span = ImageSpan::new(&samples).unwrap();
+        let (before, after) = span.split_at($image_ns).unwrap();
+        let boundary = before.samples().last().unwrap();
+        let zero = Vec3::from_rows([[0.0]; 3]);
+        let mut integrator = MotionIntegrator::<$scalar>::new(zero, zero).unwrap();
+        let result = before
+            .integrate(&mut integrator)
+            .and_then(|()| after.integrate(&mut integrator));
+        let rate = boundary.angular_velocity.into_rows()[2][0];
+        let force = boundary.acceleration.into_rows()[2][0];
+        (result, [rate, force])
+    }};
+}
+
+#[test]
+fn nearly_equal_readings_at_the_limit_survive_the_split() {
+    macro_rules! check {
+        ($scalar:ty, $rate:expr, $force:expr, $image_ns:expr) => {{
+            let first: [$scalar; 2] = [$rate, $force];
+            let second = first.map(|v| if v == 0.0 { v } else { v.next_down() });
+            // Both directions, so either reading can be the lower one.
+            for (a, b) in [(first, second), (second, first)] {
+                let (result, boundary) = split_z!($scalar, a, b, $image_ns);
+                for i in 0..2 {
+                    assert!(
+                        (second[i]..=first[i]).contains(&boundary[i]),
+                        "{boundary:?}"
+                    );
+                }
+                assert_eq!(result, Ok(()));
+            }
+        }};
+    }
+    check!(f64, 35.0, 0.0, 2_000);
+    check!(f64, 0.0, 160.0, 1_000);
+    check!(f32, 35.0, 0.0, 66_000);
+    check!(f32, 0.0, 160.0, 10_000);
+}
