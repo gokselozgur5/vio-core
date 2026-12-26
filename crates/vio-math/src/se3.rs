@@ -90,4 +90,16 @@ where
         let [a, b, c] = theta.into_rows();
         Ok(Matrix::from_rows([x, y, z, a, b, c]))
     }
+
+    /// Interpolates toward `end` along a constant body twist, as a right update:
+    /// `self * Exp(fraction * Log(self^-1 * end))`.
+    ///
+    /// Fractions 0 and 1 give the endpoints up to rounding; others outside that
+    /// range extrapolate. The relative rotation follows [`So3::log`]'s principal
+    /// branch. Returns `NonFiniteInput` for non-finite values or overflow.
+    pub fn interpolate(&self, end: &Self, fraction: T) -> Result<Self, VioError> {
+        let twist = self.inverse()?.compose(end)?.log()?;
+        let step = twist.into_rows().map(|[value]| [fraction * value]);
+        self.compose(&Self::exp(&Matrix::from_rows(step))?)
+    }
 }
