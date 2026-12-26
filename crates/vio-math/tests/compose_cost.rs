@@ -1,10 +1,14 @@
 //! Cost of `So3::compose` against a plain 3x3 product without the correction step.
 
-use core::ops::{Add, Mul};
-use vio_math::{Matrix, So3, Vec3};
+use core::ops::{Add, Div, Mul, Neg, Sub};
+use std::hint::black_box;
+use std::time::Instant;
+use vio_math::{Matrix, Scalar, So3, Vec3};
+
+const CALLS: usize = 1_000_000;
+const ROUNDS: usize = 7;
 
 /// The textbook product `a * b`, with no finiteness check and no correction.
-#[inline(never)]
 fn plain_product<T>(a: &[[T; 3]; 3], b: &[[T; 3]; 3]) -> [[T; 3]; 3]
 where
     T: Copy + Add<Output = T> + Mul<Output = T>,
@@ -31,4 +35,45 @@ fn plain_product_agrees_with_compose() {
     {
         assert!((p - c).abs() < 1e-12, "plain {p} compose {c}");
     }
+}
+
+/// Nanoseconds per call of `step` chained over `inputs`, best of `ROUNDS`.
+fn time<A: Copy>(start: A, inputs: &[A], step: impl Fn(&A, &A) -> A) -> f64 {
+    let round = || {
+        let mut acc = black_box(start);
+        let clock = Instant::now();
+        for input in inputs.iter().cycle().take(CALLS) {
+            acc = black_box(step(&acc, black_box(input)));
+        }
+        clock.elapsed().as_secs_f64() * 1e9 / CALLS as f64
+    };
+    (0..ROUNDS).map(|_| round()).fold(f64::INFINITY, f64::min)
+}
+
+fn report<T>(label: &str)
+where
+    T: Scalar + From<f32> + From<u8>,
+    T: Add<Output = T> + Sub<Output = T> + Mul<Output = T>,
+    T: Div<Output = T> + Neg<Output = T>,
+{
+    let chain: Vec<So3<T>> = (1..=64u8)
+        .map(|k| {
+            let k = f32::from(k);
+            let vector = [0.01 * k, -0.007 * k, 0.3];
+            So3::exp(&Vec3::from_rows(vector.map(|x| [T::from(x)]))).unwrap()
+        })
+        .collect();
+    let rows: Vec<[[T; 3]; 3]> = chain.iter().map(|r| r.matrix().into_rows()).collect();
+    let identity = So3::<T>::identity();
+    let composed = time(identity, &chain, |a, b| a.compose(b).unwrap());
+    let plain = time(identity.matrix().into_rows(), &rows, plain_product);
+    let ratio = composed / plain;
+    println!("{label}: compose {composed:.2} ns, plain {plain:.2} ns, ratio {ratio:.2}");
+}
+
+#[test]
+#[ignore = "timing measurement; run in release with --ignored --nocapture"]
+fn compose_cost_against_plain_product() {
+    report::<f32>("f32");
+    report::<f64>("f64");
 }
