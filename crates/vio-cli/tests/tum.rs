@@ -464,6 +464,7 @@ fn rejects_an_indented_line_after_a_calibration_list() {
             (resolution, "resolution: [512, 512]\n    - 999"),
             (coefficients, "0.0004]\n    - 999"),
             (LAST_ROW, "  - [0.0, 0.0, 0.0, 1.0]\n    999\n"),
+            (resolution, "resolution: [512, 512]\n    12:30"),
         ],
     );
 }
