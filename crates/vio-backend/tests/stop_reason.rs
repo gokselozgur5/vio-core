@@ -1,4 +1,6 @@
-use vio_backend::{KeyframeWindow, LmError, LmOptions, NavigationState};
+use vio_backend::{
+    FrameHandle, KeyframeWindow, LmError, LmOptions, LmStop, NavigationState, NormalEquations,
+};
 use vio_math::{Se3, Vec3, VioError};
 
 fn state() -> NavigationState {
@@ -37,4 +39,48 @@ fn invalid_tolerances_are_rejected_before_evaluation() {
             assert_eq!(result, Err(LmError::Numerical(error)));
         }
     }
+}
+
+/// Quadratic in the first velocity axis with identity Hessian and minimum at `target`.
+/// A negative `sign` reverses the gradient, so every proposed step goes uphill.
+fn quadratic(
+    window: &KeyframeWindow<1>,
+    frame: FrameHandle,
+    target: f64,
+    sign: f64,
+) -> NormalEquations<15> {
+    let error = window.get(frame).unwrap().velocity.into_rows()[0][0] - target;
+    let mut equations = NormalEquations {
+        cost: 0.5 * error * error,
+        ..NormalEquations::default()
+    };
+    equations.gradient[6] = sign * error;
+    for (i, row) in equations.hessian.iter_mut().enumerate() {
+        row[i] = 1.0;
+    }
+    equations
+}
+
+#[test]
+fn rejected_tiny_step_reports_the_trial_limit_and_initial_cost() {
+    let mut window = KeyframeWindow::<1>::new();
+    let frame = window.insert(state()).unwrap();
+    let options = LmOptions {
+        max_trials: 1,
+        gradient_tolerance: Some(1e-9),
+        step_tolerance: Some(1e-6),
+        ..LmOptions::default()
+    };
+    let mut trials = Vec::new();
+    let report = window.optimize_lm_report(
+        &[frame],
+        options,
+        |window| Ok(quadratic(window, frame, 1e-8, -1.0)),
+        |trial| trials.push(trial),
+    );
+    let initial_cost = 0.5 * 1e-8 * 1e-8;
+    assert_eq!(report, Ok((LmStop::TrialLimit, initial_cost)));
+    assert_eq!(trials.len(), 1);
+    assert!(!trials[0].accepted);
+    assert_eq!(window.get(frame), Ok(&state()));
 }
