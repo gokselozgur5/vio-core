@@ -1,5 +1,5 @@
 use vio_imu::{ImageSpan, MotionSample};
-use vio_math::Vec3;
+use vio_math::{Vec3, VioError};
 
 fn sample(timestamp_ns: i64, rate: f64) -> MotionSample {
     MotionSample {
@@ -23,4 +23,25 @@ fn covers_the_trace_from_first_to_last_sample() {
     let span = ImageSpan::new(&samples).unwrap();
     assert_eq!(span.duration_ns(), 25_000_000);
     assert_eq!(span.samples().count(), 3);
+}
+
+#[test]
+fn an_image_on_a_sample_adds_no_duplicate() {
+    let samples = trace();
+    let span = ImageSpan::new(&samples).unwrap();
+    for (image_ns, counts) in [(0, [1, 3]), (10_000_000, [2, 2]), (25_000_000, [3, 1])] {
+        let (before, after) = span.split_at(image_ns).unwrap();
+        assert_eq!([before.samples().count(), after.samples().count()], counts);
+        assert_eq!(before.duration_ns() + after.duration_ns(), 25_000_000);
+    }
+}
+
+#[test]
+fn rejects_an_image_outside_the_span() {
+    let samples = trace();
+    let span = ImageSpan::new(&samples).unwrap();
+    for image_ns in [i64::MIN, -1, 25_000_001, i64::MAX] {
+        let error = span.split_at(image_ns).unwrap_err();
+        assert_eq!(error, VioError::InvalidParameter);
+    }
 }
