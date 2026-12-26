@@ -1193,3 +1193,18 @@ fn accepts_an_indented_cam0_block_under_a_flow_collection_key() {
     let edits = texts.each_ref().map(|text| (CAMCHAIN, text.as_str()));
     assert_rejected("flow-value", &edits);
 }
+
+#[test]
+fn rejects_a_cam0_block_under_a_value_after_a_document_start() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let nested = indented(block);
+    let heads = ["--- a", "--- {}", "--- |", "--- a:", "--- &x a"];
+    let texts = heads.map(|head| format!("{head}\n{nested}"));
+    let edits = texts.each_ref().map(|text| (CAMCHAIN, text.as_str()));
+    assert_rejected("document-value", &edits);
+    let heads = ["--- &x", "--- !t # n", "---\t# n", " --- a:"];
+    assert_loads(
+        "document-open",
+        &heads.map(|head| format!("{head}\n{}", indented(&nested))),
+    );
+}
