@@ -258,7 +258,9 @@ fn mapping(text: &str) -> Result<&str, VioError> {
             });
             // No key above the start of the document encloses the block.
             above.is_some_and(|above| {
-                key_column(above) == depth && above.split([' ', '\t']).next() != Some("---")
+                key_column(above) == depth
+                    && above.split([' ', '\t']).next() != Some("---")
+                    && opens_key(&above[depth..])
             })
         };
         !(marker || (opens_key(text) && enclosed()))
