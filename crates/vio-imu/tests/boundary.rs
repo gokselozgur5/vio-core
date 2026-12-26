@@ -241,3 +241,20 @@ fn nearly_equal_readings_at_the_limit_survive_the_split() {
     check!(f32, 35.0, 0.0, 66_000);
     check!(f32, 0.0, 160.0, 10_000);
 }
+
+#[test]
+fn a_nan_reading_on_one_side_is_still_rejected_after_the_split() {
+    macro_rules! check {
+        ($scalar:ty) => {{
+            let nan = [<$scalar>::NAN; 2];
+            let finite = [1.0; 2];
+            for (a, b) in [(nan, finite), (finite, nan)] {
+                let (result, boundary) = split_z!($scalar, a, b, 2_000);
+                assert!(boundary.iter().all(|v| v.is_nan()), "{boundary:?}");
+                assert_eq!(result, Err(VioError::NonFiniteInput));
+            }
+        }};
+    }
+    check!(f64);
+    check!(f32);
+}
