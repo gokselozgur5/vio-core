@@ -139,3 +139,14 @@ fn comments_are_not_dependencies() {
         assert!(violations("vio-imu", manifest).is_empty(), "{manifest}");
     }
 }
+
+#[test]
+fn inline_dependency_tables_are_rejected() {
+    for manifest in [
+        "dependencies = { nalgebra = \"0.33\" }\n",
+        "[target.'cfg(unix)']\ndependencies = { nalgebra = \"0.33\" }\n",
+    ] {
+        let found = violations("vio-imu", manifest);
+        assert_eq!(found, [INLINE_TABLE], "{manifest}");
+    }
+}
