@@ -71,3 +71,35 @@ fn underflowed_norm_is_refused() {
         Err(VioError::InvalidProjection)
     );
 }
+
+#[test]
+fn unequal_focal_lengths_scale_their_own_axis() {
+    let camera = OmniCamera::new([300.0, 200.0, 320.0, 240.0], 0.8).unwrap();
+    // d = 3 and z + xi * d = 4.4 for the point (1, 2, 2).
+    let pixel = camera.project(&point(1.0, 2.0, 2.0)).unwrap();
+    assert!((pixel[0] - (320.0 + 300.0 / 4.4)).abs() < 1e-9);
+    assert!((pixel[1] - (240.0 + 400.0 / 4.4)).abs() < 1e-9);
+    let ray = camera.unproject(&pixel).unwrap().into_rows();
+    for (axis, expected) in [1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0].into_iter().enumerate() {
+        assert!((ray[axis][0] - expected).abs() < 1e-9);
+    }
+    let (_, jacobian) = camera.project_with_jacobian(&point(1.0, 2.0, 2.0)).unwrap();
+    let step = 1e-6;
+    let plus = camera.project(&point(1.0, 2.0 + step, 2.0)).unwrap();
+    let minus = camera.project(&point(1.0, 2.0 - step, 2.0)).unwrap();
+    let numeric = (plus[1] - minus[1]) / (2.0 * step);
+    assert!((jacobian.into_rows()[1][1] - numeric).abs() < 1e-6);
+}
+
+#[test]
+fn invalid_mirror_parameters_are_typed_errors() {
+    let intrinsics = [300.0, 300.0, 320.0, 240.0];
+    assert_eq!(
+        OmniCamera::new(intrinsics, -0.1),
+        Err(VioError::InvalidParameter)
+    );
+    assert_eq!(
+        OmniCamera::new(intrinsics, f64::NAN),
+        Err(VioError::NonFiniteInput)
+    );
+}
