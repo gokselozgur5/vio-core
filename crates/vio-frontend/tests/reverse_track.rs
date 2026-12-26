@@ -114,3 +114,14 @@ fn keeps_a_border_track_when_the_predicted_backward_start_lacks_support() {
     assert!((position.0 - 6.5).hypot(position.1 - 32.0) < 0.01);
     assert!(distance < 0.01);
 }
+
+#[test]
+fn applies_the_return_limit_to_a_retried_backward_pass() {
+    let (before, after) = (blob(4.5), blob(6.5));
+    let reference = [GrayImage::new(&before, SIZE, SIDE).unwrap()];
+    let target = [GrayImage::new(&after, SIZE, SIDE).unwrap()];
+    let run = |limit| track_forward_backward(&reference, &target, (4.5, 32.0), (8.0, 32.0), limit);
+    let (_, distance) = run(0.2).unwrap();
+    assert!(distance > 0.0);
+    assert_eq!(run(distance / 2.0), Err(KltError::Diverged));
+}

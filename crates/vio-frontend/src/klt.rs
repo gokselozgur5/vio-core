@@ -136,7 +136,9 @@ pub fn track(
 ///
 /// The backward pass starts at `forward - (estimate - origin)`, so it uses
 /// the caller's motion prediction in reverse; with `estimate == origin` it
-/// starts at the forward endpoint. Returns the forward position and the
+/// starts at the forward endpoint. If the pass from that predicted start lacks
+/// sampling support, as an overshoot near the border can cause, it is retried
+/// from the forward endpoint under the same return limit. Returns the forward position and the
 /// Euclidean distance between the original and returned positions, both in
 /// level-zero pixels.
 ///
@@ -162,7 +164,12 @@ pub fn track_forward_backward(
         forward.0 - (estimate.0 - origin.0),
         forward.1 - (estimate.1 - origin.1),
     );
-    let returned = track(target, reference, forward, backward_start)?;
+    let returned = match track(target, reference, forward, backward_start) {
+        Err(KltError::Sampling(PatchError::IncompleteSupport)) => {
+            track(target, reference, forward, forward)
+        }
+        result => result,
+    }?;
     let dx = returned.0 - origin.0;
     let dy = returned.1 - origin.1;
     let distance = vio_math::Scalar::sqrt(dx * dx + dy * dy);
