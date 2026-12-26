@@ -2,7 +2,7 @@
 
 use std::fmt::Debug;
 use std::panic::catch_unwind;
-use vio_cli::{parse_frame, parse_imu, RecordError};
+use vio_cli::{parse_frame, parse_imu, read_poses, RecordError, TrajectoryError};
 use vio_frontend::pyramid::PyramidError;
 
 /// Runs one named input and reports it if the parser panics or answers differently.
@@ -62,4 +62,44 @@ fn malformed_frame_records_return_typed_errors() {
                 .err()
         });
     }
+}
+
+#[test]
+fn malformed_pose_files_return_typed_errors() {
+    let header = "timestamp_ns,x_m,y_m,z_m,r00,r01,r02,r10,r11,r12,r20,r21,r22";
+    let row = "1,0,0,0,1,0,0,0,1,0,0,0,1";
+    let file = |rows: &str| format!("{header}\n{rows}\n").into_bytes();
+    let cut = &row[..row.len() - 1];
+    let cut_header = &header[..header.len() - "r22".len()];
+    let record = "InvalidRecord { line: 2 }";
+    for (name, input, error) in [
+        ("empty input", Vec::new(), "InvalidHeader"),
+        ("cut header", cut_header.into(), "InvalidHeader"),
+        (
+            "extra header column",
+            format!("{header},r23").into_bytes(),
+            "InvalidHeader",
+        ),
+        ("row cut after the last separator", file(cut), record),
+        ("row cut after the timestamp", file("1,"), record),
+        ("blank row", file(""), record),
+        (
+            "cut second row",
+            file(&format!("{row}\n{cut}")),
+            "InvalidRecord { line: 3 }",
+        ),
+    ] {
+        check(name, Some(error.to_string()), || {
+            read_poses(input.as_slice()).err().map(|e| format!("{e:?}"))
+        });
+    }
+}
+
+#[test]
+fn non_utf8_pose_row_is_an_io_error() {
+    let mut input = b"timestamp_ns,x_m,y_m,z_m,r00,r01,r02,r10,r11,r12,r20,r21,r22\n".to_vec();
+    input.push(0xff);
+    check("non-UTF-8 row", true, || {
+        matches!(read_poses(input.as_slice()), Err(TrajectoryError::Io(_)))
+    });
 }
