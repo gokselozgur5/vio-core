@@ -262,7 +262,9 @@ fn mapping(text: &str) -> Result<&str, VioError> {
         let value = has_value(text) || tabbed || (scalar && holds_text(inner));
         // Between a dash and the text after it no key can stand.
         let left = indent < column && holds_text(text);
-        left || (column < indent && value && !beside(line))
+        // Neither can one stand in the column of a nested dash or left of it.
+        let nested = (indent..line.len()).any(|at| opens_entry_at(line, at));
+        left || nested || (column < indent && value && !beside(line))
     }) {
         return Err(VioError::InvalidParameter);
     }
