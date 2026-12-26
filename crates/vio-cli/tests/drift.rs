@@ -122,3 +122,11 @@ fn counts_skipped_starts_and_discarded_samples_of_both_tracks() {
     let report = distance_drift(&estimated, &reference, 2.0).unwrap();
     assert_eq!((report.skipped, report.discarded), (1, 1));
 }
+
+#[test]
+fn skips_starts_whose_path_to_the_last_matched_pair_is_short() {
+    let points: Vec<_> = (0..=10).map(|step| [f64::from(step), 0.0, 0.0]).collect();
+    let report = distance_drift(&track(&points[..4]), &track(&points), 2.0).unwrap();
+    assert_eq!(report.segment_drift_m.len(), 2);
+    assert_eq!((report.skipped, report.discarded), (2, 7));
+}
