@@ -74,6 +74,8 @@ fn split_attribute(text: &str) -> Option<(&str, &str)> {
                 if let Some(raw) = rest[hashes..].strip_prefix('"') {
                     let close = format!("\"{}", &rest[..hashes]);
                     resume = text.len() - raw.len() + raw.find(&close)? + close.len();
+                    let after = &text[resume..];
+                    resume += after.len() - after.trim_start_matches(identifier).len();
                 }
             }
             _ if escaped => escaped = false,
