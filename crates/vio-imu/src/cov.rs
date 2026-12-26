@@ -166,7 +166,9 @@ macro_rules! impl_covariance {
                     f.checked_mul(&self.0)?.checked_mul(&f.transpose())?,
                     cross,
                     cross.transpose(),
-                    start.checked_mul(&noise.0)?.checked_mul(&start.transpose())?,
+                    start
+                        .checked_mul(&noise.0)?
+                        .checked_mul(&start.transpose())?,
                     end_noise.checked_mul(&end.transpose())?,
                 ];
                 Ok((Self::conditioned(&parts.map(Matrix::into_rows))?, end_noise))

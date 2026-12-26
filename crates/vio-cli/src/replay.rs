@@ -19,12 +19,32 @@ pub(crate) fn delta_at_time(
         time if time == start.timestamp_ns => motion.delta(),
         _ => {
             let mut partial = motion.clone();
-            let mut boundary = end;
-            boundary.timestamp_ns = timestamp_ns;
+            let boundary = interpolated(start, end, timestamp_ns);
             partial.integrate(&[start, boundary])?;
             partial.delta()
         }
     })
+}
+
+// The measurement at a time inside an interval, on the line between its ends.
+fn interpolated(
+    start: vio_imu::MotionSample<f64>,
+    end: vio_imu::MotionSample<f64>,
+    timestamp_ns: i64,
+) -> vio_imu::MotionSample<f64> {
+    let part = (timestamp_ns - start.timestamp_ns) as f64;
+    let weight = part / (end.timestamp_ns - start.timestamp_ns) as f64;
+    let mix = |from: vio_math::Vec3<f64>, to: vio_math::Vec3<f64>| {
+        let (from, to) = (from.into_rows(), to.into_rows());
+        vio_math::Vec3::from_rows(core::array::from_fn(|i| {
+            [(1.0 - weight) * from[i][0] + weight * to[i][0]]
+        }))
+    };
+    vio_imu::MotionSample {
+        timestamp_ns,
+        angular_velocity: mix(start.angular_velocity, end.angular_velocity),
+        acceleration: mix(start.acceleration, end.acceleration),
+    }
 }
 
 pub(crate) fn pose_from_delta(
@@ -70,20 +90,6 @@ pub fn replay(
             poses.push(pose_from_delta(imu[0].timestamp_ns, timestamp_ns, delta));
         }
         motion = at_end;
-    }
-    // The integrator only consumes the leading measurement of each interval.
-    // Check the terminal measurement in isolation without extending replay.
-    if let Some(&last) = imu.last() {
-        motion.reset();
-        let start = vio_imu::MotionSample {
-            timestamp_ns: 0,
-            ..last
-        };
-        let end = vio_imu::MotionSample {
-            timestamp_ns: 1,
-            ..last
-        };
-        motion.integrate(&[start, end])?;
     }
     Ok(poses)
 }
