@@ -1,5 +1,5 @@
 use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::cell::Cell;
 use std::sync::Mutex;
 
 use vio_frontend::klt::track;
@@ -55,12 +55,18 @@ fn track_pair(
 }
 
 struct CountingAlloc;
-static ALLOCATIONS: AtomicUsize = AtomicUsize::new(0);
+thread_local! {
+    static ALLOCATIONS: Cell<usize> = const { Cell::new(0) };
+}
 static LOCK: Mutex<()> = Mutex::new(());
+
+fn count_allocation() {
+    let _ = ALLOCATIONS.try_with(|count| count.set(count.get() + 1));
+}
 
 unsafe impl GlobalAlloc for CountingAlloc {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        ALLOCATIONS.fetch_add(1, Ordering::SeqCst);
+        count_allocation();
         unsafe { System.alloc(layout) }
     }
 
@@ -69,7 +75,7 @@ unsafe impl GlobalAlloc for CountingAlloc {
     }
 
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
-        ALLOCATIONS.fetch_add(1, Ordering::SeqCst);
+        count_allocation();
         unsafe { System.realloc(ptr, layout, new_size) }
     }
 }
@@ -80,10 +86,10 @@ static ALLOCATOR: CountingAlloc = CountingAlloc;
 #[test]
 fn counting_allocator_observes_setup_heap_growth() {
     let _guard = LOCK.lock().unwrap();
-    let before = ALLOCATIONS.load(Ordering::SeqCst);
+    let before = ALLOCATIONS.with(Cell::get);
     let len = 64;
     let workspace = vec![0u8; len];
-    assert!(ALLOCATIONS.load(Ordering::SeqCst) > before);
+    assert!(ALLOCATIONS.with(Cell::get) > before);
     assert_eq!(workspace.len(), len);
 }
 
@@ -139,7 +145,7 @@ fn steady_state_pyramid_and_optical_flow_allocate_nothing_after_warmup() {
             &mut target_storage,
         );
     }
-    let before = ALLOCATIONS.load(Ordering::SeqCst);
+    let before = ALLOCATIONS.with(Cell::get);
     for _ in 0..SAMPLES {
         track_pair(
             &reference,
@@ -148,7 +154,7 @@ fn steady_state_pyramid_and_optical_flow_allocate_nothing_after_warmup() {
             &mut target_storage,
         );
     }
-    assert_eq!(ALLOCATIONS.load(Ordering::SeqCst), before);
+    assert_eq!(ALLOCATIONS.with(Cell::get), before);
 }
 
 #[test]
@@ -168,12 +174,12 @@ fn larger_than_maximum_frame_is_rejected_without_workspace_growth() {
         let image = GrayImage::new(&pixels, size, size.0).unwrap();
         let capacity = storage.capacity();
         let before_bytes = storage.clone();
-        let before = ALLOCATIONS.load(Ordering::SeqCst);
+        let before = ALLOCATIONS.with(Cell::get);
         assert_eq!(
             build_pyramid(image, LEVELS, &mut storage).err(),
             Some(PyramidError::OutputTooShort)
         );
-        assert_eq!(ALLOCATIONS.load(Ordering::SeqCst), before);
+        assert_eq!(ALLOCATIONS.with(Cell::get), before);
         assert_eq!(storage.capacity(), capacity);
         assert_eq!(storage.len(), bytes);
         assert_eq!(storage, before_bytes);
