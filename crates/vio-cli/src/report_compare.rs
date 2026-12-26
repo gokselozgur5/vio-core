@@ -29,6 +29,8 @@ pub struct ReportComparison {
     pub changes: Vec<SequenceChange>,
     pub only_in_baseline: Vec<String>,
     pub only_in_candidate: Vec<String>,
+    /// In both reports, but with a different alignment or RPE interval.
+    pub not_comparable: Vec<String>,
 }
 
 fn by_sequence(
@@ -58,6 +60,10 @@ pub fn compare_reports(
             report.only_in_baseline.push(name.to_string());
             continue;
         };
+        if old.alignment != new.alignment || old.rpe_interval_ns != new.rpe_interval_ns {
+            report.not_comparable.push(name.to_string());
+            continue;
+        }
         report.changes.push(SequenceChange {
             sequence: name.to_string(),
             ate_rmse_m: new.ate_rmse_m - old.ate_rmse_m,
