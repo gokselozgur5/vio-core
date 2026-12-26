@@ -16,3 +16,19 @@ fn rejects_invalid_lengths_and_parameters() {
     assert_eq!(Vocabulary::<3>::train(&FAMILIES, 1, 1).err(), invalid);
     assert_eq!(Vocabulary::<3>::train(&FAMILIES, 2, 0).err(), invalid);
 }
+
+#[test]
+fn stays_within_node_capacity() {
+    let full = Some(TrainError::CapacityExceeded);
+    assert_eq!(Vocabulary::<0>::train(&FAMILIES, 2, 1).err(), full);
+    assert_eq!(Vocabulary::<2>::train(&FAMILIES, 2, 1).err(), full);
+    assert!(Vocabulary::<3>::train(&FAMILIES, 2, 1).is_ok());
+}
+
+#[test]
+fn branches_no_wider_than_the_distinct_words() {
+    let words: [&[u8]; 3] = [&[0x00], &[0x00], &[0xFF]];
+    let vocabulary = Vocabulary::<3>::train(&words, 3, 4).unwrap();
+    assert_eq!(vocabulary.query(&[0x00]), Ok(0));
+    assert_eq!(vocabulary.query(&[0xFF]), Ok(1));
+}
