@@ -593,3 +593,13 @@ fn accepts_blanks_at_the_end_of_a_nested_cam0_block() {
     let ends = [" ", "  ", "\t", "\n  "];
     assert_loads("trailing-blanks", &ends.map(|end| format!("{nested}{end}")));
 }
+
+#[test]
+fn rejects_a_stray_line_with_a_colon_that_ends_the_cam0_block() {
+    let from = "resolution: [512, 512]";
+    for line in ["999 # a: b", "12:30", r#""a: b""#] {
+        let flat = CAMCHAIN.replace(from, &format!("{from}\n{line}"));
+        let nested = format!("cameras:\n{}", indented(&flat));
+        assert_rejected("stray-colon", &[(CAMCHAIN, &flat), (CAMCHAIN, &nested)]);
+    }
+}
