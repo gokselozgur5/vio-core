@@ -1,0 +1,38 @@
+use vio_cli::{audit_streams, require_clean_streams, DatasetAuditError};
+
+fn ms(stamps: &[i64]) -> Vec<i64> {
+    stamps.iter().map(|stamp| stamp * 1_000_000).collect()
+}
+
+const PERIOD_NS: i64 = 100_000_000;
+
+#[test]
+fn counts_and_locates_each_anomaly_and_blocks_the_solve() {
+    let (images, inertial) = (ms(&[0, 100, 300]), ms(&[0, 10, 10, 50]));
+    let report = audit_streams(&images, &inertial, PERIOD_NS).unwrap();
+    assert_eq!(
+        (report.missing_images, report.first_missing_row),
+        (1, Some(2))
+    );
+    assert_eq!(report.duplicate_times, 1);
+    assert_eq!(report.first_image_duplicate_row, None);
+    assert_eq!(report.first_inertial_duplicate_row, Some(2));
+    assert_eq!(report.largest_inertial_gap_ns, 40_000_000);
+    assert_eq!(report.largest_inertial_gap_row, Some(3));
+    assert_eq!(report.overlap_ns, 50_000_000);
+    assert!(report
+        .to_string()
+        .contains("missing images: 1 (first at image row 2)"));
+    assert_eq!(
+        require_clean_streams(&images, &inertial, PERIOD_NS),
+        Err(DatasetAuditError::Anomalies(Box::new(report)))
+    );
+}
+
+#[test]
+fn clean_streams_pass_the_gate() {
+    let inertial: Vec<i64> = (0..=20).map(|step| step * 10_000_000).collect();
+    let report = require_clean_streams(&ms(&[0, 100, 200]), &inertial, PERIOD_NS).unwrap();
+    assert_eq!((report.missing_images, report.duplicate_times), (0, 0));
+    assert_eq!(report.overlap_ns, 200_000_000);
+}
