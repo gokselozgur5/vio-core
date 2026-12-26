@@ -1015,3 +1015,23 @@ fn accepts_a_cam0_block_beside_a_quoted_key_after_an_anchor_or_a_tag() {
         &heads.map(|head| format!("{head}\n{below}")),
     );
 }
+
+#[test]
+fn accepts_an_explicit_key_after_the_cam0_block() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let below = indented(block);
+    let texts = [
+        format!("{block}? k\n"),
+        format!("{block}?\n: v\n"),
+        format!("r:\n{below}  ? k\n  : v\n"),
+        format!("r:\n{below}? k\n"),
+    ];
+    assert_loads("explicit-after", &texts);
+}
+
+#[test]
+fn rejects_an_explicit_key_after_the_cam0_block_in_no_enclosing_column() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let text = format!("r:\n{}  ? k\n", indented(&indented(block)));
+    assert_rejected("explicit-stray", &[(CAMCHAIN, &text)]);
+}
