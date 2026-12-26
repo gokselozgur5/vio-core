@@ -18,17 +18,23 @@ flowchart TD
 
     MATH --> CAM
     MATH --> IMU
-    CAM --> FE
+    MATH --> FE
+    CAM -.-> FE
     CAM --> BE
     IMU --> BE
-    FE --> BE
-    BE --> LOOP
+    IMU --> CLI
+    FE -.-> BE
+    FE --> LOOP
+    FE --> CLI
+    BE -.-> LOOP
     BE --> FFI
-    LOOP --> FFI
-    BE --> CLI
-    LOOP --> CLI
-    CLI --> VIZ
+    LOOP -.-> FFI
+    BE -.-> CLI
+    LOOP -.-> CLI
+    CLI -.-> VIZ
 ```
+
+Solid arrows are dependencies in the manifests today and dashed arrows are planned (including `vio-frontend` to `vio-backend` in #253 and the `vio-viz` crate in #79), an arrow points from a crate to the crate that uses it, and direct `vio-math` dependencies implied by another edge are not drawn.
 
 ## 2. Contention-Free Directory & Module Ownership Rules
 
