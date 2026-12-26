@@ -809,3 +809,14 @@ fn accepts_a_cam0_block_under_a_key_with_a_comment_an_anchor_or_a_tag() {
         &heads.map(|head| format!("{head}\n{nested}")),
     );
 }
+
+#[test]
+fn accepts_a_cam0_block_under_a_key_with_a_tab_before_its_comment() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let nested = indented(block);
+    let heads = ["a:\t# n: x", "\"a\":\t# n: x", "a:\t&x # n: y"];
+    assert_loads(
+        "tab-comment",
+        &heads.map(|head| format!("{head}\n{nested}")),
+    );
+}
