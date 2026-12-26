@@ -45,4 +45,9 @@ impl<T: Scalar> SaturationMonitor<T> {
     pub fn flags(&self) -> SaturationFlags {
         self.flags
     }
+
+    /// Clears the flags; call this at each new keyframe.
+    pub fn reset(&mut self) {
+        self.flags = SaturationFlags::default();
+    }
 }
