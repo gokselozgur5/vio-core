@@ -726,6 +726,19 @@ fn rejects_a_key_after_the_cam0_block_beside_a_bare_dash_or_a_document_start() {
 }
 
 #[test]
+fn rejects_a_key_after_the_cam0_block_beside_a_nested_bare_dash_or_a_document_end() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let nested = indented(block);
+    let texts = [
+        format!("- -\n{}  cam2: 1\n", indented(&nested)),
+        format!("rigs:\n- -\n{}  cam2: 1\n", indented(&nested)),
+        format!("x: 1\n...\n{nested}cam2: 1\n"),
+    ];
+    let edits = texts.each_ref().map(|text| (CAMCHAIN, text.as_str()));
+    assert_rejected("nested-bare-dash-key", &edits);
+}
+
+#[test]
 fn accepts_a_key_after_the_cam0_block_of_a_bare_dash_in_an_enclosing_mapping() {
     let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
     let nested = indented(block);
