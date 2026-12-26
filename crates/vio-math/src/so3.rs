@@ -1,4 +1,5 @@
 use crate::{Matrix, Scalar};
+use core::any::Any;
 use core::ops::{Add, Div, Mul, Neg, Sub};
 
 /// A three-dimensional rotation acting on column vectors.
@@ -142,9 +143,12 @@ impl<T: Scalar> So3<T> {
 
 impl<T: Scalar + Add<Output = T> + Mul<Output = T>> So3<T> {
     /// Composes rotations, applying the right-hand rotation first.
+    /// The product is re-orthonormalized so that rounding drift does not accumulate.
     pub fn compose(&self, rhs: &Self) -> Result<Self, crate::VioError> {
+        let mut rows = self.apply(&rhs.mat)?.into_rows();
+        reorthonormalize(&mut rows);
         Ok(Self {
-            mat: self.apply(&rhs.mat)?,
+            mat: Matrix::from_rows(rows),
         })
     }
 
@@ -159,6 +163,33 @@ impl<T: Scalar + Add<Output = T> + Mul<Output = T>> So3<T> {
     ) -> Result<Matrix<T, 3, C>, crate::VioError> {
         checked_apply(&self.mat, rhs)
     }
+}
+
+// Dispatch on the concrete scalar: the generic bounds of `compose` offer no subtraction.
+fn reorthonormalize<T: Scalar>(rows: &mut [[T; 3]; 3]) {
+    let rows: &mut dyn Any = rows;
+    if let Some(rows) = rows.downcast_mut::<[[f64; 3]; 3]>() {
+        *rows = polar_step(*rows);
+    } else if let Some(rows) = rows.downcast_mut::<[[f32; 3]; 3]>() {
+        let wide = polar_step(rows.map(|row| row.map(f64::from)));
+        *rows = wide.map(|row| row.map(|entry| entry as f32));
+    }
+}
+
+/// One Newton step towards the nearest rotation: `R - R (R^T R - I) / 2`.
+fn polar_step(r: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
+    let error: [[f64; 3]; 3] = core::array::from_fn(|i| {
+        core::array::from_fn(|j| {
+            let dot = r[0][i] * r[0][j] + r[1][i] * r[1][j] + r[2][i] * r[2][j];
+            dot - if i == j { 1.0 } else { 0.0 }
+        })
+    });
+    core::array::from_fn(|i| {
+        core::array::from_fn(|j| {
+            let correction: f64 = (0..3).map(|k| r[i][k] * error[k][j]).sum();
+            r[i][j] - 0.5 * correction
+        })
+    })
 }
 
 pub(crate) fn checked_apply<T: Scalar + Add<Output = T> + Mul<Output = T>, const C: usize>(
