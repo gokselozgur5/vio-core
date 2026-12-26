@@ -49,8 +49,8 @@ fn violations(krate: &str, manifest: &str) -> Vec<String> {
         if let Some(header) = line.strip_prefix('[') {
             table = segments(header.rsplit_once(']').map_or(header, |h| h.0));
             path = table.clone();
-        } else if let Some((key, _)) = line.split_once('=') {
-            path = [table.clone(), segments(key)].concat();
+        } else if let Some(end) = line.find(unquoted('=')) {
+            path = [table.clone(), segments(&line[..end])].concat();
         } else {
             continue;
         }
