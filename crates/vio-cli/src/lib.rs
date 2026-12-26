@@ -14,6 +14,7 @@ mod rpe;
 mod stamp_pairs;
 mod stream;
 mod stream_window;
+mod trajectory_file;
 
 pub use align::{align_rigid, AlignError};
 pub use ate::{absolute_trajectory_error, AteError, AtePercentiles, AteReport};
@@ -32,3 +33,4 @@ pub use replay::{replay, TimedPose};
 pub use rpe::{relative_pose_error, RpeError, RpeReport};
 pub use stamp_pairs::{associate_stamps, StampPairError, StampPairReport};
 pub use stream::{replay_stream, StreamError, StreamReplay};
+pub use trajectory_file::TrajectoryError;
