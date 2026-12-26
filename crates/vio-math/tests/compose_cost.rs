@@ -50,9 +50,9 @@ fn time<A: Copy>(start: A, inputs: &[A], step: impl Fn(&A, &A) -> A) -> f64 {
     (0..ROUNDS).map(|_| round()).fold(f64::INFINITY, f64::min)
 }
 
-fn report<T>(label: &str)
+fn report<T>(label: &str, tolerance: f64)
 where
-    T: Scalar + From<f32> + From<u8>,
+    T: Scalar + From<f32> + From<u8> + Into<f64>,
     T: Add<Output = T> + Sub<Output = T> + Mul<Output = T>,
     T: Div<Output = T> + Neg<Output = T>,
 {
@@ -65,8 +65,18 @@ where
         .collect();
     let rows: Vec<[[T; 3]; 3]> = chain.iter().map(|r| r.matrix().into_rows()).collect();
     let identity = So3::<T>::identity();
-    let composed = time(identity, &chain, |a, b| a.compose(b).unwrap());
-    let plain = time(identity.matrix().into_rows(), &rows, plain_product);
+    let (composed, rotation) = time(identity, &chain, |a, b| a.compose(b).unwrap());
+    let (plain, product) = time(identity.matrix().into_rows(), &rows, plain_product);
+    for (c, p) in rotation
+        .matrix()
+        .into_rows()
+        .iter()
+        .flatten()
+        .zip(product.iter().flatten())
+    {
+        let (c, p): (f64, f64) = ((*c).into(), (*p).into());
+        assert!((c - p).abs() < tolerance, "{label}: compose {c} plain {p}");
+    }
     let ratio = composed / plain;
     println!("{label}: compose {composed:.2} ns, plain {plain:.2} ns, ratio {ratio:.2}");
 }
@@ -74,6 +84,6 @@ where
 #[test]
 #[ignore = "timing measurement; run in release with --ignored --nocapture"]
 fn compose_cost_against_plain_product() {
-    report::<f32>("f32");
-    report::<f64>("f64");
+    report::<f32>("f32", 1e-2);
+    report::<f64>("f64", 1e-9);
 }
