@@ -118,9 +118,7 @@ fn composes_the_five_bias_jacobians_of_the_split_trace() {
         let (gyro, accel) = (vector([0.05, -0.03, 0.02]), vector([0.1, 0.2, -0.1]));
         <Preintegrated>::integrate(samples, gyro, accel).unwrap()
     };
-    let merged = biased(&samples[..2])
-        .merge(&biased(&samples[1..]))
-        .unwrap();
+    let merged = biased(&samples[..2]).merge(&biased(&samples[1..])).unwrap();
     let whole = biased(&samples);
 
     for (actual, expected) in [

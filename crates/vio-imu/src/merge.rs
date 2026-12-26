@@ -1,4 +1,4 @@
-use vio_math::{EstimatorScalar, Scalar, Vec3, VioError};
+use vio_math::{EstimatorScalar, Matrix, Scalar, Vec3, VioError};
 
 use crate::{MotionDelta, MotionIntegrator, MotionSample};
 
@@ -23,6 +23,12 @@ pub struct Preintegrated<T: Scalar = EstimatorScalar> {
     end_ns: i64,
     gyro_bias: Vec3<T>,
     accel_bias: Vec3<T>,
+    // Named after the `MotionIntegrator` accessors that fill them.
+    rotation_gyro: Matrix<T, 3, 3>,
+    velocity_gyro: Matrix<T, 3, 3>,
+    position_gyro: Matrix<T, 3, 3>,
+    velocity_accel: Matrix<T, 3, 3>,
+    position_accel: Matrix<T, 3, 3>,
 }
 
 impl<T: Scalar> Preintegrated<T> {
@@ -39,6 +45,32 @@ impl<T: Scalar> Preintegrated<T> {
     /// Returns the gyroscope and accelerometer biases used to integrate.
     pub fn biases(&self) -> (Vec3<T>, Vec3<T>) {
         (self.gyro_bias, self.accel_bias)
+    }
+
+    /// Derivative of the rotation increment with respect to gyroscope bias,
+    /// as a right tangent.
+    pub fn rotation_gyro_bias_jacobian(&self) -> Matrix<T, 3, 3> {
+        self.rotation_gyro
+    }
+
+    /// Derivative of the velocity increment with respect to gyroscope bias.
+    pub fn velocity_gyro_bias_jacobian(&self) -> Matrix<T, 3, 3> {
+        self.velocity_gyro
+    }
+
+    /// Derivative of the position increment with respect to gyroscope bias.
+    pub fn position_gyro_bias_jacobian(&self) -> Matrix<T, 3, 3> {
+        self.position_gyro
+    }
+
+    /// Derivative of the velocity increment with respect to accelerometer bias.
+    pub fn velocity_accel_bias_jacobian(&self) -> Matrix<T, 3, 3> {
+        self.velocity_accel
+    }
+
+    /// Derivative of the position increment with respect to accelerometer bias.
+    pub fn position_accel_bias_jacobian(&self) -> Matrix<T, 3, 3> {
+        self.position_accel
     }
 }
 
@@ -60,6 +92,11 @@ macro_rules! impl_preintegrated {
                     end_ns: samples[samples.len() - 1].timestamp_ns,
                     gyro_bias,
                     accel_bias,
+                    rotation_gyro: integrator.rotation_gyro_bias_jacobian(),
+                    velocity_gyro: integrator.velocity_gyro_bias_jacobian(),
+                    position_gyro: integrator.position_gyro_bias_jacobian(),
+                    velocity_accel: integrator.velocity_accel_bias_jacobian(),
+                    position_accel: integrator.position_accel_bias_jacobian(),
                 })
             }
 
