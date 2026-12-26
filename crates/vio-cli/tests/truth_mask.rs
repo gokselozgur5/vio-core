@@ -78,3 +78,23 @@ fn relative_pose_error_never_pairs_across_a_truth_hole() {
     assert_eq!(report.translation_residuals.len(), 4);
     assert_eq!(report.skipped, 2);
 }
+
+#[test]
+fn relative_pose_error_counts_a_cross_island_pair_as_skipped() {
+    let poses = track(&[0, 10, 20, 30, 40, 70]);
+    let report =
+        relative_pose_error_within_islands(&poses, &poses, 30_000_000, MAX_SPACING_NS).unwrap();
+    // Three starts have no partner and the 40 to 70 ms pair crosses the hole.
+    assert_eq!(report.translation_residuals.len(), 2);
+    assert_eq!(report.skipped, 4);
+}
+
+#[test]
+fn relative_pose_error_splits_islands_on_the_full_reference() {
+    let reference = track(&[0, 10, 20]);
+    let estimate = track(&[0, 20]);
+    let report =
+        relative_pose_error_within_islands(&estimate, &reference, 20_000_000, 10_000_000).unwrap();
+    assert_eq!(report.translation_residuals.len(), 1);
+    assert_eq!(report.skipped, 1);
+}
