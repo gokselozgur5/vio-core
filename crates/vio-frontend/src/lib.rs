@@ -18,4 +18,5 @@ pub mod sampling;
 mod scoring;
 pub mod track;
 pub mod track_table;
+pub mod triangulate;
 pub mod twopoint;
