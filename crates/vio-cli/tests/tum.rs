@@ -863,3 +863,20 @@ fn rejects_a_cam0_block_under_an_explicit_key_that_has_a_value() {
     let edits = texts.each_ref().map(|text| (CAMCHAIN, text.as_str()));
     assert_rejected("explicit-value", &edits);
 }
+
+#[test]
+fn rejects_a_cam0_block_under_a_sequence_entry_that_is_a_value() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let deep = indented(&indented(block));
+    let texts = ["- a", "- \"a\"", "- {}", "- |"].map(|head| format!("{head}\n{deep}"));
+    let edits = texts.each_ref().map(|text| (CAMCHAIN, text.as_str()));
+    assert_rejected("scalar-entry", &edits);
+}
+
+#[test]
+fn accepts_a_cam0_block_under_a_sequence_entry_without_a_value() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let deep = indented(&indented(block));
+    let heads = ["-", "- # n", "- &x", "- !t"];
+    assert_loads("open-entry", &heads.map(|head| format!("{head}\n{deep}")));
+}
