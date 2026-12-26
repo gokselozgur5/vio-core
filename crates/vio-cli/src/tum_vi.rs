@@ -271,6 +271,22 @@ fn mapping(text: &str) -> Result<&str, VioError> {
     }) {
         return Err(VioError::InvalidParameter);
     }
+    // An entry in the column of the block has to belong to a key in that column.
+    let mut entries = false;
+    let owner = text_above.lines().rev().skip(1).find(|above| {
+        let rest = above.trim_start_matches(BLANK);
+        let entry = indent_of(above) == indent && is_entry(rest);
+        entries |= entry;
+        !rest.is_empty() && !rest.starts_with('#') && !entry && indent_of(above) <= indent
+    });
+    let owned = owner.is_some_and(|line| {
+        let column = key_column(line);
+        let marker = line[column..].starts_with(['?', ':']);
+        marker || (column == indent && !line.starts_with("---"))
+    });
+    if entries && !owned {
+        return Err(VioError::InvalidParameter);
+    }
     // The line that ends the block has to be a key, a document marker or an entry
     // of an enclosing sequence.
     let stray = rest.lines().next().is_some_and(|line| {
