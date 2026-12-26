@@ -34,3 +34,17 @@ fn joins_shuffled_reports_by_sequence_with_signed_changes() {
     assert_eq!(report.only_in_candidate, ["C"]);
     assert!(report.only_in_baseline.is_empty());
 }
+
+#[test]
+fn rejects_a_sequence_repeated_inside_one_report() {
+    let twice = [run("A", 1.0), run("A", 2.0)];
+    let once = [run("A", 1.0)];
+    let duplicate = |side| CompareError::DuplicateSequence {
+        side,
+        sequence: "A".to_string(),
+    };
+    let error = compare_reports(&twice, &once).unwrap_err();
+    assert_eq!(error, duplicate(ReportSide::Baseline));
+    let error = compare_reports(&once, &twice).unwrap_err();
+    assert_eq!(error, duplicate(ReportSide::Candidate));
+}
