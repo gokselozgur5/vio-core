@@ -14,21 +14,26 @@ fn sample(timestamp_ns: i64, rate: [f64; 3], accel: [f64; 3]) -> MotionSample {
 }
 
 #[test]
-fn single_interval_uses_starting_rotation_and_reset_clears_derivatives() {
+fn single_interval_uses_both_boundary_rotations_and_reset_clears_derivatives() {
     let bias = [0.1, 0.2, 0.3];
     let mut motion = MotionIntegrator::new(vector(bias), vector([0.0; 3])).unwrap();
     let start = sample(0, bias, [3.0, -4.0, 2.0]);
-    let end = sample(500_000_000, [f64::NAN; 3], [f64::NAN; 3]);
+    let end = sample(500_000_000, bias, [3.0, -4.0, 2.0]);
     motion.integrate(&[start, end]).unwrap();
     let expected = [[-0.5, 0.0, 0.0], [0.0, -0.5, 0.0], [0.0, 0.0, -0.5]];
     assert_eq!(motion.rotation_gyro_bias_jacobian().into_rows(), expected);
+    // Only the end force sees the rotation error: skew(force) / 8 and / 32.
     assert_eq!(
         motion.velocity_gyro_bias_jacobian().into_rows(),
-        [[0.0; 3]; 3]
+        [[0.0, -0.25, -0.5], [0.25, 0.0, -0.375], [0.5, 0.375, 0.0]]
     );
     assert_eq!(
         motion.position_gyro_bias_jacobian().into_rows(),
-        [[0.0; 3]; 3]
+        [
+            [0.0, -0.0625, -0.125],
+            [0.0625, 0.0, -0.09375],
+            [0.125, 0.09375, 0.0]
+        ]
     );
 
     motion.reset();
@@ -47,7 +52,7 @@ fn gyro_bias_columns_match_noncommuting_reintegrations() {
         sample(0, [1.3, 0.1, -0.2], [1.0, 2.0, 3.0]),
         sample(140_000_000, [0.1, -1.8, -0.2], [-2.0, 3.0, 1.0]),
         sample(510_000_000, [0.1, 0.1, 1.5], [4.0, -1.0, 2.0]),
-        sample(740_000_000, [f64::NAN; 3], [f64::NAN; 3]),
+        sample(740_000_000, [0.5, -0.4, 0.3], [1.0, 1.0, -2.0]),
     ];
     let integrate = |bias| {
         let mut motion = MotionIntegrator::new(vector(bias), vector([0.2, -0.3, 0.4])).unwrap();

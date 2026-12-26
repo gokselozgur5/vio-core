@@ -47,7 +47,7 @@ macro_rules! check_changing_orientation {
                 sample(0, [1.2, 0.0, 0.0], [1.0, 2.0, 3.0]),
                 sample(140_000_000, [0.0, -1.8, 0.0], [-2.0, 3.0, 1.0]),
                 sample(510_000_000, [0.0, 0.0, 1.5], [4.0, -1.0, 2.0]),
-                sample(740_000_000, [<$scalar>::NAN; 3], [<$scalar>::NAN; 3]),
+                sample(740_000_000, [0.5, -0.4, 0.3], [1.0, 1.0, -2.0]),
             ];
             let integrate = |bias| {
                 let zero = vector([0.0 as $scalar; 3]);
