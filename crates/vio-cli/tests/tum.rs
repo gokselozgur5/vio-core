@@ -322,3 +322,15 @@ fn does_not_take_a_longer_key_for_a_calibration_key() {
     let longer = "  intrinsics_extra: [1.0, 1.0, 1.0, 1.0]\n  intrinsics:";
     assert_loads("longer-key", &[CAMCHAIN.replace("  intrinsics:", longer)]);
 }
+
+#[test]
+fn rejects_a_calibration_key_found_only_in_a_nested_mapping() {
+    let nested = "  other:\n    intrinsics:";
+    assert_rejected("nested-only", &[("  intrinsics:", nested)]);
+}
+
+#[test]
+fn ignores_a_calibration_key_of_a_nested_mapping() {
+    let nested = "  other:\n    intrinsics: [1.0, 1.0, 1.0, 1.0]\n  intrinsics:";
+    assert_loads("nested-extra", &[CAMCHAIN.replace("  intrinsics:", nested)]);
+}
