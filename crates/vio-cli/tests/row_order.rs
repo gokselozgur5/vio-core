@@ -1,4 +1,6 @@
-use vio_cli::{read_poses, TimedPose, TrajectoryError};
+use std::io::ErrorKind;
+use vio_cli::{read_poses, write_poses, TimedPose, TrajectoryError};
+use vio_math::{Se3, So3, Vec3};
 
 const COLUMNS: &str = "x_m,y_m,z_m,r00,r01,r02,r10,r11,r12,r20,r21,r22";
 const POSE: &str = "1.5,-2,0.25,0,-1,0,1,0,0,0,0,1";
@@ -55,4 +57,29 @@ fn a_malformed_decreasing_row_is_an_invalid_record() {
         result,
         Err(TrajectoryError::InvalidRecord { line: 3 })
     ));
+}
+
+fn at(stamps: [i64; 2]) -> [TimedPose; 2] {
+    let pose = Se3 {
+        rot: So3::exp(&Vec3::zeros()).unwrap(),
+        trans: Vec3::zeros(),
+    };
+    stamps.map(|timestamp_ns| TimedPose { timestamp_ns, pose })
+}
+
+#[test]
+fn writing_a_decreasing_timestamp_fails_before_any_output() {
+    let mut bytes = Vec::new();
+    let error = write_poses(&mut bytes, &at([2, 1])).unwrap_err();
+    assert_eq!(error.kind(), ErrorKind::InvalidInput);
+    assert!(error.to_string().contains("earlier than the previous pose"));
+    assert!(bytes.is_empty());
+}
+
+#[test]
+fn written_equal_timestamps_load_again() {
+    let poses = at([1, 1]);
+    let mut bytes = Vec::new();
+    write_poses(&mut bytes, &poses).unwrap();
+    assert_eq!(read_poses(bytes.as_slice()).unwrap(), poses);
 }
