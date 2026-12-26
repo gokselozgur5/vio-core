@@ -554,3 +554,19 @@ fn accepts_a_sibling_key_after_a_model_name() {
     let to = "camera_model: pinhole\n  rostopic: /cam0\n  distortion_coeffs";
     assert_loads("model-sibling", &[CAMCHAIN.replace(from, to)]);
 }
+
+#[test]
+fn rejects_text_between_a_quoted_key_and_its_colon() {
+    let from = "resolution: [512, 512]";
+    for line in [r#""a" b: 1"#, r#""a #b" c: 1"#, "'a' b: 1"] {
+        let to = format!("{from}\n  {line}");
+        assert_rejected("quoted-tail", &[(from, to.as_str())]);
+    }
+}
+
+#[test]
+fn accepts_a_blank_between_a_quoted_key_and_its_colon() {
+    let from = "resolution: [512, 512]";
+    let to = format!("{from}\n  \"a\" : 1");
+    assert_loads("quoted-blank", &[CAMCHAIN.replace(from, &to)]);
+}
