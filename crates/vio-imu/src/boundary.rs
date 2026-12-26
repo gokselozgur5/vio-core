@@ -29,4 +29,16 @@ impl<'a, T: Scalar> ImageSpan<'a, T> {
             last: *last,
         })
     }
+
+    /// Nanoseconds covered by the span.
+    pub fn duration_ns(&self) -> i64 {
+        self.last.timestamp_ns - self.first.timestamp_ns
+    }
+
+    /// Yields each boundary and interior sample once, in time order.
+    pub fn samples(&self) -> impl Iterator<Item = MotionSample<T>> + 'a {
+        let last = (self.duration_ns() > 0).then_some(self.last);
+        let interior = self.interior.iter().copied();
+        core::iter::once(self.first).chain(interior).chain(last)
+    }
 }
