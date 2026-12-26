@@ -194,8 +194,8 @@ fn load_images(cam0: &Path, imu: &[MotionSample<f64>]) -> Result<Vec<TumViImage>
 const BLANK: [char; 4] = [' ', '\t', '\r', '\n'];
 
 // The block is what follows the `cam0:` line, up to the next line that is neither
-// indented deeper than it, blank nor a comment. A second `cam0:` key at the same
-// indentation is rejected.
+// indented deeper than it, blank nor a comment. A later `cam0:` key at the same
+// or a shallower indentation is rejected.
 fn mapping(text: &str) -> Result<&str, VioError> {
     let mut lines = text.split_inclusive('\n');
     let mut start = 0;
@@ -218,7 +218,10 @@ fn mapping(text: &str) -> Result<&str, VioError> {
     };
     let length: usize = lines.take_while(inside).map(str::len).sum();
     let (block, rest) = text[start..].split_at(length);
-    if rest.lines().any(|line| cam0(line) == Some(indent)) {
+    if rest
+        .lines()
+        .any(|line| cam0(line).is_some_and(|depth| depth <= indent))
+    {
         return Err(VioError::InvalidParameter);
     }
     Ok(block)
