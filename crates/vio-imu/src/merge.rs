@@ -52,6 +52,53 @@ macro_rules! impl_preintegrated {
                     accel_bias,
                 })
             }
+
+            /// Composes this increment with the one that starts where it ends,
+            /// as R = Ra Rb, v = va + Ra vb and p = pa + va dtb + Ra pb.
+            /// Covariance and bias Jacobians are not composed. The readings at
+            /// the shared timestamp are not compared.
+            ///
+            /// Returns `Gap` or `Overlap` for spans that are not adjacent,
+            /// `BiasMismatch` for unequal biases, and `Math` if the result is
+            /// not finite or its duration overflows.
+            pub fn merge(&self, next: &Self) -> Result<Self, MergeError> {
+                let (end_ns, start_ns) = (self.end_ns, next.start_ns);
+                if start_ns > end_ns {
+                    return Err(MergeError::Gap { end_ns, start_ns });
+                }
+                if start_ns < end_ns {
+                    return Err(MergeError::Overlap { end_ns, start_ns });
+                }
+                if self.gyro_bias.into_rows() != next.gyro_bias.into_rows()
+                    || self.accel_bias.into_rows() != next.accel_bias.into_rows()
+                {
+                    return Err(MergeError::BiasMismatch);
+                }
+                next.end_ns
+                    .checked_sub(self.start_ns)
+                    .ok_or(MergeError::Math(VioError::InvalidParameter))?;
+                let dt = (next.end_ns - next.start_ns) as $scalar / 1_000_000_000.0;
+                let (a, b) = (self.delta, next.delta);
+                let turned_v = a.rotation.act(&b.velocity).map_err(MergeError::Math)?;
+                let turned_p = a.rotation.act(&b.position).map_err(MergeError::Math)?;
+                let (va, pa) = (a.velocity.into_rows(), a.position.into_rows());
+                let (vb, pb) = (turned_v.into_rows(), turned_p.into_rows());
+                let velocity: [[$scalar; 1]; 3] = core::array::from_fn(|i| [va[i][0] + vb[i][0]]);
+                let position: [[$scalar; 1]; 3] =
+                    core::array::from_fn(|i| [pa[i][0] + va[i][0] * dt + pb[i][0]]);
+                if velocity.iter().chain(&position).any(|[v]| !v.is_finite()) {
+                    return Err(MergeError::Math(VioError::NonFiniteInput));
+                }
+                Ok(Self {
+                    delta: MotionDelta {
+                        rotation: a.rotation.compose(&b.rotation).map_err(MergeError::Math)?,
+                        velocity: Vec3::from_rows(velocity),
+                        position: Vec3::from_rows(position),
+                    },
+                    end_ns: next.end_ns,
+                    ..*self
+                })
+            }
         }
     };
 }
