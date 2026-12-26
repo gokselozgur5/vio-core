@@ -12,6 +12,19 @@ pub enum DatasetAuditError {
     Anomalies(Box<DatasetAuditReport>),
 }
 
+impl fmt::Display for DatasetAuditError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::EmptyStream => f.write_str("the audit needs image and inertial rows"),
+            Self::TooFewInertialRows => f.write_str("at least two inertial rows are required"),
+            Self::NonPositivePeriod => f.write_str("the image period must be positive"),
+            Self::Anomalies(report) => report.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for DatasetAuditError {}
+
 /// Synchronization findings. Rows are zero-based indices into the input slices.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DatasetAuditReport {
