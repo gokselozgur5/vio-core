@@ -42,3 +42,48 @@ impl<'a, T: Scalar> ImageSpan<'a, T> {
         core::iter::once(self.first).chain(interior).chain(last)
     }
 }
+
+macro_rules! impl_span {
+    ($scalar:ty) => {
+        impl ImageSpan<'_, $scalar> {
+            /// Splits the span at an image timestamp. Both parts share one
+            /// boundary sample, and an image on an end leaves that part empty.
+            ///
+            /// Returns `InvalidParameter` for a timestamp outside the span or
+            /// between two samples.
+            pub fn split_at(&self, image_ns: i64) -> Result<(Self, Self), VioError> {
+                if image_ns < self.first.timestamp_ns || image_ns > self.last.timestamp_ns {
+                    return Err(VioError::InvalidParameter);
+                }
+                // Interior samples strictly before and strictly after the image.
+                let head = self.interior.partition_point(|s| s.timestamp_ns < image_ns);
+                let tail = self
+                    .interior
+                    .partition_point(|s| s.timestamp_ns <= image_ns);
+                let left = head.checked_sub(1).map_or(self.first, |i| self.interior[i]);
+                let right = *self.interior.get(head).unwrap_or(&self.last);
+                let boundary = if right.timestamp_ns == image_ns {
+                    right
+                } else if left.timestamp_ns == image_ns {
+                    left
+                } else {
+                    return Err(VioError::InvalidParameter);
+                };
+                let before = Self {
+                    interior: &self.interior[..head],
+                    last: boundary,
+                    ..*self
+                };
+                let after = Self {
+                    first: boundary,
+                    interior: &self.interior[tail..],
+                    ..*self
+                };
+                Ok((before, after))
+            }
+        }
+    };
+}
+
+impl_span!(f32);
+impl_span!(f64);
