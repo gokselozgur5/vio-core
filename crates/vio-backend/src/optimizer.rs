@@ -31,6 +31,14 @@ impl<const W: usize> KeyframeWindow<W, f64> {
         equations.validate_lm().map_err(LmError::Numerical)?;
         let mut damping = options.initial_damping;
         let mut singular_attempts = 0;
+        let converged = |equations: &NormalEquations<N>| {
+            options
+                .gradient_tolerance
+                .is_some_and(|tolerance| equations.gradient.iter().all(|g| g.abs() <= tolerance))
+        };
+        if converged(&equations) {
+            return Ok((LmStop::Converged, equations.cost));
+        }
         for _ in 0..options.max_trials {
             let trial = match equations.damped_step(damping) {
                 Ok(step) => {
@@ -52,6 +60,9 @@ impl<const W: usize> KeyframeWindow<W, f64> {
             };
             observe(trial);
             damping = trial.next_damping;
+            if trial.accepted && converged(&equations) {
+                return Ok((LmStop::Converged, equations.cost));
+            }
             if singular_attempts == 6 {
                 return Ok((LmStop::SingularSystem, equations.cost));
             }
