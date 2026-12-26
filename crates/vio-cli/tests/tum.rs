@@ -672,3 +672,17 @@ fn accepts_a_flow_collection_as_the_value_of_a_key_after_the_cam0_block() {
     let ends = ["cam2: {a: 1}", "cam2: [a, b]"];
     assert_loads("flow-value", &ends.map(|end| format!("{block}{end}\n")));
 }
+
+#[test]
+fn accepts_an_entry_of_a_compact_nested_sequence_after_the_cam0_block() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let deep = indented(&indented(block));
+    let texts = [
+        format!("- - name: a\n{deep}  - b\n"),
+        format!("- - name: a\n{deep}- b\n"),
+        format!("rigs:\n- - name: a\n{deep}  - b\n"),
+    ];
+    assert_loads("compact", &texts);
+    let stray = format!("- - name: a\n{deep} - b\n");
+    assert_rejected("compact-stray", &[(CAMCHAIN, stray.as_str())]);
+}
