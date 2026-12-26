@@ -81,3 +81,18 @@ fn integrates_each_span_up_to_the_image() {
     after.integrate(&mut joined).unwrap();
     assert!((angle(&joined) - 0.06).abs() < 1e-12);
 }
+
+#[test]
+fn a_rejected_span_leaves_the_integrator_unchanged() {
+    let mut samples = trace();
+    samples[2] = sample(25_000_000, 40.0);
+    let zero = Vec3::from_rows([[0.0]; 3]);
+    let mut integrator = MotionIntegrator::new(zero, zero).unwrap();
+    let span = ImageSpan::new(&samples).unwrap();
+    let error = span.integrate(&mut integrator).unwrap_err();
+    assert_eq!(error, VioError::InvalidImuSample);
+    assert_eq!(
+        integrator.delta(),
+        MotionIntegrator::new(zero, zero).unwrap().delta()
+    );
+}
