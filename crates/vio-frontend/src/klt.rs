@@ -160,8 +160,19 @@ pub fn track(
 /// the original and returned positions, both in level-zero pixels.
 ///
 /// A prediction starts the backward pass nearer the origin, which can lower
-/// the return distance of an occluded patch. Choose the limit with that in
-/// mind.
+/// the return distance of an occluded patch. It can also let the forward pass
+/// converge on a covered patch. Do not reuse a limit tuned without predictions.
+///
+/// False accepts of a covered patch over nine synthetic occluder offsets, with
+/// a 2 pixel motion and an exact prediction:
+///
+/// | limit (px)         | 0.2 | 0.5 | 0.7 | 1.0 | 2.0 |
+/// |--------------------|-----|-----|-----|-----|-----|
+/// | without prediction |   0 |   0 |   0 |   0 |   1 |
+/// | with prediction    |   0 |   1 |   3 |   7 |   7 |
+///
+/// With predictions, start near 0.2 pixels and validate any looser limit on
+/// the target imagery. The rate on real images is not measured.
 ///
 /// Propagates tracking errors from either pass. A return distance above
 /// the limit, or a negative or non-finite limit, yields [`KltError::Diverged`].
