@@ -21,3 +21,6 @@ pub use camjac::{BearingJacobian, ProjectionJacobian};
 
 mod undistort_map;
 pub use undistort_map::{fill_undistort_map, PixelCoord, RemapSample, UndistortMap};
+
+mod rectify;
+pub use rectify::StereoRectification;
