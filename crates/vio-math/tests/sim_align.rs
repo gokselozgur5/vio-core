@@ -102,3 +102,29 @@ fn assert_near_shifted(mut sim: Sim3<f64>, shift: f64) {
     sim.trans = Vec3::from_rows(trans);
     assert_near(sim, 1e-9);
 }
+
+fn fit_f32(source: &[[f32; 3]], target: &[[f32; 3]]) -> Result<Sim3<f32>, VioError> {
+    let points = |v: &[[f32; 3]]| -> Vec<Vec3<f32>> {
+        v.iter().map(|p| Vec3::from_rows(p.map(|v| [v]))).collect()
+    };
+    estimate_similarity(&points(source), &points(target), &vec![1.0; source.len()])
+}
+
+/// `SOURCE` and `TARGET` in `f32` with `offset` added to every coordinate.
+fn fit_shifted_f32(offset: f32) -> Result<Sim3<f32>, VioError> {
+    let shift = |v: [[f64; 3]; 4]| v.map(|p| p.map(|v| v as f32 + offset));
+    fit_f32(&shift(SOURCE), &shift(TARGET))
+}
+
+fn assert_scale_and_rotation_f32(sim: Sim3<f32>) {
+    assert!((sim.scale - 2.0).abs() < 1e-5, "scale {}", sim.scale);
+    let rot = sim.rot.matrix().into_rows();
+    for (a, b) in rot.iter().flatten().zip(RZ.iter().flatten()) {
+        assert!((a - *b as f32).abs() < 1e-5, "rotation {rot:?}");
+    }
+}
+
+#[test]
+fn single_precision_cloud_far_from_the_origin_still_fits() {
+    assert_scale_and_rotation_f32(fit_shifted_f32(1e6).unwrap());
+}
