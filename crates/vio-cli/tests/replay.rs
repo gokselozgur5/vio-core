@@ -35,10 +35,10 @@ frame 0 1 1 0
 imu 0 0 0 1.5707963267948966 2 0 9.81
 frame 500000000 1 1 1
 frame 1000000000 1 1 2
-imu 1000000000 0.5 0 0 3 0 9.81
+imu 1000000000 0 0 1.5707963267948966 3 0 9.81
 frame 1000000000 1 1 3
 frame 2000000000 1 1 4
-imu 2000000000 0 0 0 0 0 9.81";
+imu 2000000000 1 0 -1.5707963267948966 0 0 9.81";
     let output = run(input);
     assert!(output.status.success(), "{:?}", output.stderr);
     assert_eq!(output.stdout, run(input).stdout);
@@ -58,11 +58,13 @@ imu 2000000000 0 0 0 0 0 9.81";
         let actual: f64 = rows[row][col].parse().unwrap();
         assert!((actual - expected).abs() < 1e-12, "{actual} vs {expected}");
     };
-    close(1, 1, 0.25);
-    close(2, 1, 1.0);
-    close(4, 1, 3.0);
-    close(4, 2, 1.5);
-    close(4, 3, 0.0);
+    // Each interval averages the world-frame forces at its two boundaries.
+    let (sin, cos) = 0.5_f64.sin_cos();
+    close(1, 1, (2.0 + 2.5 * std::f64::consts::FRAC_1_SQRT_2) / 16.0);
+    close(2, 1, 0.5);
+    close(4, 1, 1.5 + 9.81 * sin / 4.0);
+    close(4, 2, 3.0);
+    close(4, 3, 9.81 * (cos - 1.0) / 4.0);
     close(4, 6, 0.5_f64.sin());
 }
 
