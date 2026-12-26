@@ -33,7 +33,7 @@ This document defines the normative functional, numerical, determinism, resource
 | `REQ-013` | Precision | Default estimation math executes in IEEE-754 `f64` while manifold and camera primitives remain generic over a sealed `Scalar` trait (`f32`/`f64`). |
 | `REQ-014` | Small-Angle Stability | Lie group `Exp`, `Log`, and right/left Jacobians must switch to fourth-order Taylor expansions below $\theta < 10^{-7}\text{ rad}$ with zero division-by-zero branches. |
 | `REQ-015` | Jacobian Accuracy | Every analytical Jacobian across `vio-math`, `vio-camera`, `vio-imu`, and `vio-backend` must match central finite differences within $\|J_{\text{analytic}} - J_{\text{fd}}\|_\infty < 10^{-6}$. |
-| `REQ-016` | Manifold Projection | Rotation states must satisfy $\|R^\top R - I\|_F < 10^{-12}$ and $\det(R) > 0$; periodic SVD/polar re-orthonormalization triggers whenever drift exceeds $10^{-9}$. |
+| `REQ-016` | Manifold Projection | `f64` rotation states must satisfy $\|R^\top R - I\|_F < 10^{-12}$ and $\det(R) > 0$; `So3::compose` applies one Newton correction step, $R - \tfrac{1}{2} R (R^\top R - I)$, to every product through `reorthonormalize`, with no drift threshold. |
 | `REQ-017` | PSD Conditioning | Pre-integration covariances and marginalized prior Hessians must enforce $P \leftarrow \frac{1}{2}(P + P^\top)$ and clamp negative eigenvalues ($\lambda < 0$) to zero. |
 | `REQ-018` | Determinism | Ambient OS entropy, `HashMap` randomized hashing, and non-deterministic thread reductions are prohibited; RANSAC uses explicit `XorShift64` seeds and BTree/sorted IDs. |
 | `REQ-019` | Memory Safety | Pure-Rust estimation crates (`vio-math`, `vio-camera`, `vio-imu`, `vio-frontend`, `vio-backend`, `vio-loop`) enforce `#![forbid(unsafe_code)]`. |
