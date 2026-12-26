@@ -3,8 +3,7 @@
 
 /// Whether `krate` may have a normal dependency on `dep`.
 fn allowed(krate: &str, dep: &str) -> bool {
-    let adapter = dep == "vio-ffi" || dep == "vio-cli" || dep.contains("viz");
-    krate != "vio-math" && dep.starts_with("vio-") && !adapter
+    krate != "vio-math" && ESTIMATION.contains(&dep)
 }
 
 /// Matches `wanted` outside TOML quotes, for `str::find` and `str::split`.
@@ -129,11 +128,11 @@ fn other_toml_spellings_of_an_edge_are_seen() {
         "[dependencies.nalgebra]\nversion = \"0.33\"\n",
         "[target.'cfg(unix)'.dependencies.nalgebra] # linear algebra\n",
         "[dependencies]\nnalgebra.workspace = true\n",
-        "[dependencies]\nvio-la = { package = \"nalgebra\", version = \"0.33\" }\n",
-        "[dependencies.vio-la]\npackage = \"nalgebra\"\n",
+        "[dependencies]\nvio-math = { package = \"nalgebra\", version = \"0.33\" }\n",
+        "[dependencies.vio-math]\npackage = \"nalgebra\"\n",
         "[dependencies] # see [REQ-019]\nnalgebra = \"0.33\"\n",
-        "[dependencies]\nvio-la = { package = 'nalgebra', version = '0.33' }\n",
-        "[dependencies]\nvio-la = { path = \"../package/la\", package = \"nalgebra\" }\n",
+        "[dependencies]\nvio-math = { package = 'nalgebra', version = '0.33' }\n",
+        "[dependencies]\nvio-math = { path = \"../package/la\", package = \"nalgebra\" }\n",
         "[target]\n'cfg(target_os = \"linux\")'.dependencies.nalgebra = \"0.33\"\n",
     ] {
         assert_eq!(violations("vio-imu", manifest), ["nalgebra"], "{manifest}");
