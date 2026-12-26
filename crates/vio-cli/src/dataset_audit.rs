@@ -5,6 +5,8 @@ use std::fmt;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DatasetAuditError {
     EmptyStream,
+    /// Fewer than the two inertial rows a solve needs to start.
+    TooFewInertialRows,
     NonPositivePeriod,
     Anomalies(Box<DatasetAuditReport>),
 }
@@ -44,6 +46,9 @@ pub fn audit_streams(
 ) -> Result<DatasetAuditReport, DatasetAuditError> {
     if images_ns.is_empty() || inertial_ns.is_empty() {
         return Err(DatasetAuditError::EmptyStream);
+    }
+    if inertial_ns.len() < 2 {
+        return Err(DatasetAuditError::TooFewInertialRows);
     }
     let period = u64::try_from(image_period_ns)
         .ok()
