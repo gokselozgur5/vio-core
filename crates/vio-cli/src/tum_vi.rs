@@ -256,10 +256,12 @@ fn mapping(text: &str) -> Result<&str, VioError> {
             .filter(|rest| !rest.starts_with(|c| !BLANK.contains(&c)));
         let inner = after.unwrap_or(text).trim_start_matches(BLANK);
         // The text of a sequence entry that opens no key is a value as well.
-        let scalar = column > indent_of(line) && !is_entry(inner) && !opens_key(inner);
+        let entry = column > indent_of(line) && !is_entry(inner) && !opens_key(inner);
+        // So is a line that is only a value, inside a sequence or not.
+        let scalar = (entry && holds_text(inner)) || is_scalar(text);
         // After `-` and a tab, only a comment, an anchor or a tag may stand above a block.
         let tabbed = text.strip_prefix("-\t").is_some_and(holds_text);
-        let value = has_value(text) || tabbed || (scalar && holds_text(inner));
+        let value = has_value(text) || tabbed || scalar;
         // Between a dash and the text after it no key can stand.
         let left = indent < column && holds_text(text);
         // Neither can one stand in the column of a nested dash or left of it.
@@ -487,6 +489,19 @@ fn holds_text(text: &str) -> bool {
         .split_whitespace()
         .take_while(|word| !word.starts_with('#'));
     words.any(|word| !word.starts_with(['&', '!']))
+}
+
+// Whether `text`, a line without its indentation, is a value that opens no key.
+fn is_scalar(text: &str) -> bool {
+    // An anchor or a tag may precede the text.
+    if text.starts_with(['&', '!']) {
+        let rest = text.split_once([' ', '\t']).map_or("", |(_, rest)| rest);
+        return is_scalar(rest.trim_start_matches([' ', '\t']));
+    }
+    // Document markers, directives and bare `-`, `?` and `:` markers hold no value.
+    let first = text.split_whitespace().next();
+    let marker = matches!(first, Some("---" | "..." | "-" | "?" | ":"));
+    !marker && !text.starts_with('%') && !opens_key(text) && holds_text(text)
 }
 
 // An indented line under a closed list or a model name may only open the next key,
