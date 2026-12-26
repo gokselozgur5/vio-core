@@ -161,3 +161,19 @@ fn converges_when_steps_alternate_around_a_pixel_center() {
         assert!((position.0 - end).hypot(position.1 - 32.0) < 0.02);
     }
 }
+
+#[test]
+fn keeps_a_tiny_blob_when_coarse_steps_alternate() {
+    let tiny = |cx: f64| {
+        rasterize(|x, y| 30.0 + 180.0 * (-((x - cx).powi(2) + (y - 32.0).powi(2)) / 6.0).exp())
+    };
+    for end in [25.5, 22.0] {
+        let (before, after) = (tiny(24.0), tiny(end));
+        let (mut before_levels, mut after_levels) = (Vec::new(), Vec::new());
+        let reference = pyramid(&before, &mut before_levels);
+        let target = pyramid(&after, &mut after_levels);
+        let at = (24.0, 32.0);
+        let position = track(&reference, &target, at, at).unwrap();
+        assert!((position.0 - end).hypot(position.1 - 32.0) < 0.02);
+    }
+}
