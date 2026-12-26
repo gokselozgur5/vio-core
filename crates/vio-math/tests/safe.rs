@@ -168,6 +168,12 @@ fn estimation_crates_forbid_unsafe_code() {
     assert!(!forbids_unsafe(mark));
     let accent = "#![cfg_attr(any(), a('e\u{301}r\"\\\"]\"))]\n#![forbid(unsafe_code)]";
     assert!(forbids_unsafe(accent));
+    let hashed = "#![cfg_attr(any(), a(r#\"a\"#r\"\\\"] #![forbid(unsafe_code)] \"))]";
+    assert!(!forbids_unsafe(hashed));
+    let tagged = "#![cfg_attr(any(), a(r#\"a\"#r\"\\\"]\"))]\n#![forbid(unsafe_code)]";
+    assert!(forbids_unsafe(tagged));
+    let token = "#![cfg_attr(any(), a(#r\"]\\\"))]\n#![forbid(unsafe_code)]";
+    assert!(forbids_unsafe(token));
     for name in CRATES {
         let source = read(name, "src/lib.rs");
         assert!(forbids_unsafe(&source), "{name}: unsafe code not forbidden");
