@@ -153,6 +153,14 @@ fn checked_vector<T: Scalar>(rows: [[T; 1]; 3]) -> Result<Vec3<T>, vio_math::Vio
     }
 }
 
+fn mean<T>(left: [[T; 3]; 3], right: [[T; 3]; 3]) -> [[T; 3]; 3]
+where
+    T: Scalar + From<f32> + Add<Output = T> + Mul<Output = T>,
+{
+    let half = <T as From<f32>>::from(0.5);
+    core::array::from_fn(|i| core::array::from_fn(|j| half * left[i][j] + half * right[i][j]))
+}
+
 impl<T> MotionIntegrator<T>
 where
     T: Scalar
@@ -219,11 +227,10 @@ where
     fn advance(
         delta: MotionDelta<T>,
         increment: &So3<T>,
-        body_acceleration: &Vec3<T>,
+        acceleration: Vec3<T>,
         dt: T,
     ) -> Result<MotionDelta<T>, VioError> {
-        let acceleration = delta.rotation.act(body_acceleration)?.into_rows();
-
+        let acceleration = acceleration.into_rows();
         let velocity = delta.velocity.into_rows();
         let position = delta.position.into_rows();
         let dv = acceleration.map(|[value]| [value * dt]);
@@ -243,13 +250,13 @@ macro_rules! impl_integrate {
         impl MotionIntegrator<$scalar> {
             /// Accumulates motion over adjacent sample timestamps.
             ///
-            /// Supply both boundaries. Each interval uses its first measurement
-            /// and the final sample supplies only the end timestamp. Consecutive
-            /// calls must share the boundary timestamp unless the state is reset.
+            /// Supply both boundaries. Each interval uses the measurements at
+            /// both of its ends, so the final sample contributes too. Consecutive
+            /// calls must share the boundary sample unless the state is reset.
             ///
-            /// Corrected specific force is rotated using the interval's starting
-            /// orientation, then held constant. Translation is exact for constant
-            /// acceleration at fixed orientation and first-order under rotation.
+            /// Rotation uses the mean of the two corrected rates. Each corrected
+            /// specific force is rotated by the orientation at its own end, and
+            /// the mean of the two is held constant. The rule is second order.
             /// Initial velocity and gravity are applied separately by the caller.
             ///
             /// Returns `InvalidImuSample` for fewer than two samples or a corrected
@@ -280,33 +287,14 @@ macro_rules! impl_integrate {
                 for pair in samples.windows(2) {
                     let duration_ns = interval_ns(pair[0].timestamp_ns, pair[1].timestamp_ns)?;
                     let dt = duration_ns as $scalar / 1_000_000_000.0;
-                    let (start_rate, acceleration) = self.corrected_measurement(&pair[0])?;
-                    let (end_rate, _) = self.corrected_measurement(&pair[1])?;
+                    let (start_rate, start_force) = self.corrected_measurement(&pair[0])?;
+                    let (end_rate, end_force) = self.corrected_measurement(&pair[1])?;
                     let (start_rate, end_rate) = (start_rate.into_rows(), end_rate.into_rows());
                     let angle = Vec3::from_rows(core::array::from_fn(|i| {
                         [(0.5 * start_rate[i][0] + 0.5 * end_rate[i][0]) * dt]
                     }));
-                    // The derivative of R * Exp(perturbation) * acceleration
-                    // uses the interval's starting rotation and tangent.
-                    let rotation = delta.rotation.matrix();
-                    let force_skew = rotation.checked_mul(&acceleration.skew()?)?;
-                    let force_derivative = force_skew.checked_mul(&rotation_jacobian)?.into_rows();
-                    Self::advance_translation_jacobians(
-                        &mut velocity_jacobian,
-                        &mut position_jacobian,
-                        force_derivative,
-                        dt,
-                    )?;
-
-                    // Subtracting body-frame bias gives a force derivative of -R.
-                    Self::advance_translation_jacobians(
-                        &mut accel_velocity,
-                        &mut accel_position,
-                        rotation.into_rows(),
-                        dt,
-                    )?;
-
                     let increment = So3::exp(&angle)?;
+                    let end_rotation = delta.rotation.compose(&increment)?;
                     let transport = increment.inverse().matrix();
                     let transported = transport.checked_mul(&rotation_jacobian)?;
                     let local = So3::right_jacobian(&angle)?.into_rows();
@@ -319,7 +307,32 @@ macro_rules! impl_integrate {
                             }
                         }
                     }
-                    rotation_jacobian = Matrix::from_rows(rows);
+                    let end_jacobian = Matrix::from_rows(rows);
+
+                    // The derivative of R * Exp(perturbation) * force uses the
+                    // rotation and tangent at the end where the force was read.
+                    let rotation = delta.rotation.matrix();
+                    let end_matrix = end_rotation.matrix();
+                    let force_skew = rotation.checked_mul(&start_force.skew()?)?;
+                    let end_skew = end_matrix.checked_mul(&end_force.skew()?)?;
+                    Self::advance_translation_jacobians(
+                        &mut velocity_jacobian,
+                        &mut position_jacobian,
+                        mean(
+                            force_skew.checked_mul(&rotation_jacobian)?.into_rows(),
+                            end_skew.checked_mul(&end_jacobian)?.into_rows(),
+                        ),
+                        dt,
+                    )?;
+
+                    // Subtracting body-frame bias gives a force derivative of -R.
+                    Self::advance_translation_jacobians(
+                        &mut accel_velocity,
+                        &mut accel_position,
+                        mean(rotation.into_rows(), end_matrix.into_rows()),
+                        dt,
+                    )?;
+                    rotation_jacobian = end_jacobian;
                     if let Some(noise) = &self.noise {
                         covariance = covariance.propagate_interval(
                             rotation.into_rows(),
@@ -330,7 +343,12 @@ macro_rules! impl_integrate {
                             noise,
                         )?;
                     }
-                    delta = Self::advance(delta, &increment, &acceleration, dt)?;
+                    let start_force = delta.rotation.act(&start_force)?.into_rows();
+                    let end_force = end_rotation.act(&end_force)?.into_rows();
+                    let force = checked_vector(core::array::from_fn(|i| {
+                        [0.5 * start_force[i][0] + 0.5 * end_force[i][0]]
+                    }))?;
+                    delta = Self::advance(delta, &increment, force, dt)?;
                 }
 
                 self.delta = delta;
