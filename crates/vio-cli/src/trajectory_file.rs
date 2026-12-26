@@ -9,6 +9,8 @@ const POSE_COLUMNS: &str = "x_m,y_m,z_m,r00,r01,r02,r10,r11,r12,r20,r21,r22";
 pub enum TrajectoryError {
     Io(std::io::Error),
     InvalidHeader,
+    /// The time column is `timestamp`, without a unit.
+    AmbiguousTimestampUnit,
     TimestampOverflow {
         line: usize,
     },
@@ -26,6 +28,7 @@ impl std::fmt::Display for TrajectoryError {
         match self {
             Self::Io(source) => write!(f, "{source}"),
             Self::InvalidHeader => write!(f, "line 1: invalid header"),
+            Self::AmbiguousTimestampUnit => write!(f, "line 1: timestamp has no unit"),
             Self::TimestampOverflow { line } => write!(f, "line {line}: timestamp overflow"),
             Self::InvalidRecord { line } => write!(f, "line {line}: invalid record"),
             Self::InvalidPose { line, error } => write!(f, "line {line}: {error:?}"),
@@ -98,6 +101,7 @@ pub fn read_poses(input: impl BufRead) -> Result<Vec<TimedPose>, TrajectoryError
     let places = match header.split_once(',') {
         Some(("timestamp_ns", POSE_COLUMNS)) => 0,
         Some(("timestamp_s", POSE_COLUMNS)) => 9,
+        Some(("timestamp", POSE_COLUMNS)) => return Err(TrajectoryError::AmbiguousTimestampUnit),
         _ => return Err(TrajectoryError::InvalidHeader),
     };
     lines
