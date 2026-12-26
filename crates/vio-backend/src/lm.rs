@@ -31,7 +31,8 @@ impl Default for LmOptions {
 pub struct LmTrial {
     /// Actual reduction divided by undamped model reduction, when defined.
     pub gain_ratio: Option<f64>,
-    /// Current cost minus candidate cost. Absent when no candidate was evaluated.
+    /// Current cost minus candidate cost. Absent when the prediction is nonpositive,
+    /// the candidate has an invalid projection, or no step was solved.
     pub actual_reduction: Option<f64>,
     /// Undamped model reduction, nonpositive values included. Absent without a step.
     pub predicted_reduction: Option<f64>,
