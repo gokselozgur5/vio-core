@@ -14,3 +14,45 @@ pub struct TruthMaskReport {
     pub total_estimates: usize,
 }
 
+/// Splits the reference wherever neighboring stamps are more than
+/// `max_spacing_ns` apart, and keeps consecutive estimates that both lie in
+/// the same island. Island ends are inclusive.
+///
+/// Both stamp slices must be in nondecreasing order.
+pub fn mask_by_truth(
+    reference_ns: &[i64],
+    estimate_ns: &[i64],
+    max_spacing_ns: u64,
+) -> Result<TruthMaskReport, TruthMaskError> {
+    if !reference_ns.is_sorted() || !estimate_ns.is_sorted() {
+        return Err(TruthMaskError::NonMonotonicTimestamp);
+    }
+
+    let islands: Vec<&[i64]> = reference_ns
+        .chunk_by(|a, b| a.abs_diff(*b) <= max_spacing_ns)
+        .collect();
+    let island_of: Vec<Option<usize>> = estimate_ns
+        .iter()
+        .map(|&stamp| {
+            // The first island that has not ended before this stamp.
+            let index = islands.partition_point(|island| island[island.len() - 1] < stamp);
+            islands
+                .get(index)
+                .filter(|island| island[0] <= stamp)
+                .map(|_| index)
+        })
+        .collect();
+
+    let pairs = island_of
+        .windows(2)
+        .enumerate()
+        .filter(|(_, ends)| ends[0].is_some() && ends[0] == ends[1])
+        .map(|(first, _)| (first, first + 1))
+        .collect();
+
+    Ok(TruthMaskReport {
+        pairs,
+        covered_estimates: island_of.iter().flatten().count(),
+        total_estimates: estimate_ns.len(),
+    })
+}
