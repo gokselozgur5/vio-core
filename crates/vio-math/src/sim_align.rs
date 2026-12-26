@@ -57,6 +57,8 @@ struct Moments<T> {
     target: [T; 3],
     cross: [[T; 3]; 3],
     variance: T,
+    /// Cross covariance uncertainty caused by the rounding of the input points.
+    rounding: T,
 }
 
 fn moments<T>(source: &[Vec3<T>], target: &[Vec3<T>], weights: &[T]) -> Result<Moments<T>, VioError>
@@ -72,6 +74,11 @@ where
         target: [T::ZERO; 3],
         cross: [[T::ZERO; 3]; 3],
         variance: T::ZERO,
+        rounding: T::ZERO,
+    };
+    let peak = |v: [T; 3]| {
+        v.iter()
+            .fold(T::ZERO, |m, x| if x.abs() > m { x.abs() } else { m })
     };
     for ((p, q), &w) in source.iter().zip(target).zip(weights) {
         let (p, q) = (p.into_rows(), q.into_rows());
@@ -80,8 +87,12 @@ where
     }
     for ((p, q), &w) in source.iter().zip(target).zip(weights) {
         let (p, q) = (p.into_rows(), q.into_rows());
-        let p: [T; 3] = core::array::from_fn(|i| p[i][0] - m.source[i]);
-        let q: [T; 3] = core::array::from_fn(|i| q[i][0] - m.target[i]);
+        let (raw_p, raw_q) = (p.map(|[v]| v), q.map(|[v]| v));
+        let p: [T; 3] = core::array::from_fn(|i| raw_p[i] - m.source[i]);
+        let q: [T; 3] = core::array::from_fn(|i| raw_q[i] - m.target[i]);
+        // Each point is only known to one ulp of its distance from the origin.
+        let noise = |raw, other| share(w) * T::EPSILON * peak(raw) * peak(other);
+        m.rounding = m.rounding + noise(raw_p, q) + noise(raw_q, p);
         for (row, &a) in m.cross.iter_mut().zip(&p) {
             *row = core::array::from_fn(|j| row[j] + share(w) * a * q[j]);
         }
@@ -137,7 +148,10 @@ where
     let (values, vectors) = jacobi(n);
     let best = (1..4).fold(0, |b, i| if values[i] > values[b] { i } else { b });
     let gap = <T as From<f32>>::from(1024.0) * T::EPSILON;
-    if (0..4).any(|i| i != best && values[best] - values[i] <= gap * values[best]) {
+    // Eight covers both the vector norm and the doubling in Horn's matrix.
+    let noise = <T as From<u8>>::from(8) * m.rounding / size;
+    let floor = gap * values[best] + noise;
+    if (0..4).any(|i| i != best && values[best] - values[i] <= floor) {
         return Err(VioError::SingularMatrix);
     }
     let rot = rotation(vectors.map(|row| row[best]))?;
