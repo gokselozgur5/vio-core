@@ -1,0 +1,81 @@
+#![forbid(unsafe_code)]
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use vio_cli::{load_tum_vi, TumViError};
+use vio_math::VioError;
+
+// Layout and columns follow the published TUM VI "Euroc/DSO" export
+// (https://cvg.cit.tum.de/data/datasets/visual-inertial-dataset), as read from
+// dataset-room1_512_16.tar: mav0/{cam0,imu0,mocap0}/data.csv and
+// dso/camchain.yaml. Ground truth quaternions are scalar first.
+const CAMCHAIN: &str = "cam0:
+  T_cam_imu:
+  - [0.0, -1.0, 0.0, 0.1]
+  - [1.0, 0.0, 0.0, 0.2]
+  - [0.0, 0.0, 1.0, 0.3]
+  - [0.0, 0.0, 0.0, 1.0]
+  camera_model: pinhole
+  distortion_coeffs: [0.01, 0.002, -0.003,
+    0.0004]
+  distortion_model: equidistant
+  intrinsics: [190.0, 191.0, 254.0, 256.0]
+  resolution: [512, 512]
+cam1:
+  camera_model: pinhole
+";
+
+fn write(path: &Path, contents: impl AsRef<[u8]>) {
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, contents).unwrap();
+}
+
+fn ms(value: i64) -> i64 {
+    value * 1_000_000
+}
+
+fn fixture(tag: &str, truth_ms: &[i64]) -> PathBuf {
+    let root = std::env::temp_dir().join(format!("vio-tum-{}-{tag}", std::process::id()));
+    let mav0 = root.join("mav0");
+    let mut camera = String::from("#timestamp [ns],filename\n");
+    for stamp in [100, 150, 200, 250, 300].map(ms) {
+        camera += &format!("{stamp},{stamp}.png\n");
+        write(
+            &mav0.join(format!("cam0/data/{stamp}.png")),
+            stamp.to_string(),
+        );
+    }
+    write(&mav0.join("cam0/data.csv"), camera);
+    let mut imu = String::from("#timestamp [ns],w_x,w_y,w_z,a_x,a_y,a_z\n");
+    for stamp in [150, 200, 250, 300, 350].map(ms) {
+        imu += &format!("{stamp},0.1,-0.2,0.3,-0.35,0.01,9.92\n");
+    }
+    write(&mav0.join("imu0/data.csv"), imu);
+    let mut truth = String::from("#timestamp [ns],p_x,p_y,p_z,q_w,q_x,q_y,q_z\n");
+    for &stamp in truth_ms {
+        truth += &format!("{},{stamp},2.0,3.0,0.5,0.5,0.5,0.5\n", ms(stamp));
+    }
+    write(&mav0.join("mocap0/data.csv"), truth);
+    write(&root.join("dso/camchain.yaml"), CAMCHAIN);
+    root
+}
+
+#[test]
+fn rejects_invalid_fisheye_calibration_with_typed_errors() {
+    let root = fixture("calibration", &[150]);
+    for (from, to, expected) in [
+        ("190.0,", "0.0,", VioError::InvalidParameter),
+        ("191.0,", "-191.0,", VioError::InvalidParameter),
+        ("0.002,", "nan,", VioError::NonFiniteInput),
+        ("254.0,", "inf,", VioError::NonFiniteInput),
+        ("equidistant", "radtan", VioError::InvalidParameter),
+    ] {
+        write(&root.join("dso/camchain.yaml"), CAMCHAIN.replace(from, to));
+        let result = load_tum_vi(&root);
+        assert!(
+            matches!(result, Err(TumViError::InvalidCalibration { error, .. }) if error == expected),
+            "{from} -> {to}"
+        );
+    }
+    let _ = fs::remove_dir_all(root);
+}
