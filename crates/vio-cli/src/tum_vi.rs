@@ -193,16 +193,26 @@ fn load_images(cam0: &Path, imu: &[MotionSample<f64>]) -> Result<Vec<TumViImage>
 
 const BLANK: [char; 4] = [' ', '\t', '\r', '\n'];
 
-// The block ends at the next line that is neither indented, blank nor a comment.
-fn mapping(text: &str) -> &str {
-    let mut end = 0;
-    for line in text.split_inclusive('\n') {
-        if end > 0 && !line.starts_with(['#', ' ', '\t', '\r', '\n']) {
-            break;
-        }
-        end += line.len();
-    }
-    &text[..end]
+// The block is what follows the `cam0:` line, up to the next line that is neither
+// indented deeper than it, blank nor a comment.
+fn mapping(text: &str) -> Result<&str, VioError> {
+    let mut lines = text.split_inclusive('\n');
+    let mut start = 0;
+    let indent = lines
+        .by_ref()
+        .find_map(|line| {
+            start += line.len();
+            let line = line.trim_start_matches('\u{feff}');
+            let key = line.trim_start_matches([' ', '\t']);
+            key.starts_with("cam0:").then(|| line.len() - key.len())
+        })
+        .ok_or(VioError::InvalidParameter)?;
+    let inside = |line: &&str| {
+        let rest = line.trim_start_matches([' ', '\t']);
+        line.len() - rest.len() > indent || rest.starts_with(['#', '\r', '\n'])
+    };
+    let length: usize = lines.take_while(inside).map(str::len).sum();
+    Ok(&text[start..start + length])
 }
 
 // Returns the text after `key` where it opens exactly one line of the block.
@@ -266,8 +276,7 @@ fn transform(mut text: &str) -> Result<[[f64; 4]; 4], VioError> {
 }
 
 fn parse_camchain(text: &str) -> Result<FisheyeCalibration, VioError> {
-    let (_, rest) = text.split_once("cam0:").ok_or(VioError::InvalidParameter)?;
-    let block = mapping(rest);
+    let block = mapping(text)?;
     let has = |entry: &str| block.lines().any(|line| line.trim() == entry);
     let resolution = list::<2>(entry(block, "resolution:")?)?.0;
     let intrinsics = list::<4>(entry(block, "intrinsics:")?)?.0;
