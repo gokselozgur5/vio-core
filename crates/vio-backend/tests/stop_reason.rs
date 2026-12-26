@@ -84,3 +84,46 @@ fn rejected_tiny_step_reports_the_trial_limit_and_initial_cost() {
     assert!(!trials[0].accepted);
     assert_eq!(window.get(frame), Ok(&state()));
 }
+
+#[test]
+fn solved_initial_state_converges_without_trials() {
+    let mut window = KeyframeWindow::<1>::new();
+    let frame = window.insert(state()).unwrap();
+    let options = LmOptions {
+        max_trials: 20,
+        gradient_tolerance: Some(1e-9),
+        ..LmOptions::default()
+    };
+    let report = window.optimize_lm_report(
+        &[frame],
+        options,
+        |window| {
+            let mut equations = quadratic(window, frame, 0.0, 1.0);
+            equations.cost = 0.25;
+            Ok(equations)
+        },
+        |_| panic!("A solved state cannot produce a trial"),
+    );
+    assert_eq!(report, Ok((LmStop::Converged, 0.25)));
+}
+
+#[test]
+fn gradient_reaching_tolerance_on_the_last_trial_converges() {
+    let mut window = KeyframeWindow::<1>::new();
+    let frame = window.insert(state()).unwrap();
+    let options = LmOptions {
+        max_trials: 1,
+        gradient_tolerance: Some(1e-2),
+        ..LmOptions::default()
+    };
+    let report = window.optimize_lm_report(
+        &[frame],
+        options,
+        |window| Ok(quadratic(window, frame, 1.0, 1.0)),
+        |trial| assert!(trial.accepted),
+    );
+    let (stop, cost) = report.unwrap();
+    assert_eq!(stop, LmStop::Converged);
+    assert_eq!(cost, quadratic(&window, frame, 1.0, 1.0).cost);
+    assert!(cost < 1e-4);
+}
