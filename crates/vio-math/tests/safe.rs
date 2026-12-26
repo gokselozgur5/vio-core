@@ -163,6 +163,10 @@ fn estimation_crates_forbid_unsafe_code() {
     assert!(!forbids_unsafe(prefix));
     let suffix = "#![cfg_attr(any(), a(\"x\"r\"\\\"]\"))]\n#![forbid(unsafe_code)]";
     assert!(forbids_unsafe(suffix));
+    let mark = "#![cfg_attr(any(), a('e\u{301}r\"\\\"] #![forbid(unsafe_code)] \"))]";
+    assert!(!forbids_unsafe(mark));
+    let accent = "#![cfg_attr(any(), a('e\u{301}r\"\\\"]\"))]\n#![forbid(unsafe_code)]";
+    assert!(forbids_unsafe(accent));
     for name in CRATES {
         let source = read(name, "src/lib.rs");
         assert!(forbids_unsafe(&source), "{name}: unsafe code not forbidden");
