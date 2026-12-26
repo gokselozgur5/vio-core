@@ -45,3 +45,13 @@ fn fixture_keeps_the_retained_entries() {
     close(prior.quadratic().gradient[0], 3.0);
     close(prior.quadratic().hessian[0][0], 2.0);
 }
+
+#[test]
+fn recentering_updates_cost_and_gradient_but_not_curvature() {
+    let prior = prior([3.0, 0.0], [[2.0, 0.0], [0.0, 0.0]]);
+    let local = prior.recentered(&along(0.5, 0.0)).unwrap();
+    close(local.cost, 6.75);
+    close(local.gradient[0], 4.0);
+    close(local.hessian[0][0], 2.0);
+    close(local.quadratic_cost(&along(0.25, 0.0)).unwrap(), 7.8125);
+}
