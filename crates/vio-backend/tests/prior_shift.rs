@@ -16,8 +16,8 @@ fn prior(gradient: [f64; 2], hessian: [[f64; 2]; 2]) -> DensePrior<15, 1> {
         cost: 5.0,
         ..Default::default()
     };
-    for i in 0..15 {
-        batch.hessian[i][i] = 1.0;
+    for (i, row) in batch.hessian.iter_mut().enumerate().take(15) {
+        row[i] = 1.0;
     }
     for i in 0..2 {
         batch.gradient[15 + i] = gradient[i];
@@ -54,4 +54,24 @@ fn recentering_updates_cost_and_gradient_but_not_curvature() {
     close(local.gradient[0], 4.0);
     close(local.hessian[0][0], 2.0);
     close(local.quadratic_cost(&along(0.25, 0.0)).unwrap(), 7.8125);
+}
+
+#[test]
+fn recentered_costs_match_the_retained_quadratic() {
+    let prior = prior([3.0, -1.0], [[2.0, 0.5], [0.5, 4.0]]);
+    let (frames, stored) = (*prior.frames(), prior.quadratic().clone());
+    let local = prior.recentered(&along(0.5, -0.2)).unwrap();
+    for [x, y] in [[0.0, 0.0], [0.75, 0.1], [-0.3, 0.4]] {
+        let expected = stored.quadratic_cost(&along(x, y)).unwrap();
+        let actual = local.quadratic_cost(&along(x - 0.5, y + 0.2)).unwrap();
+        close(actual, expected);
+    }
+    assert_eq!(*prior.frames(), frames);
+    assert_eq!(prior.quadratic(), &stored);
+}
+
+#[test]
+fn non_finite_shift_is_rejected() {
+    let prior = prior([3.0, 0.0], [[2.0, 0.0], [0.0, 0.0]]);
+    assert!(prior.recentered(&along(f64::NAN, 0.0)).is_err());
 }
