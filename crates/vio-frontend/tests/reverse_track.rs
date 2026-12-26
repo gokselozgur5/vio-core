@@ -125,3 +125,15 @@ fn applies_the_return_limit_to_a_retried_backward_pass() {
     assert!(distance > 0.0);
     assert_eq!(run(distance / 2.0), Err(KltError::Diverged));
 }
+
+#[test]
+fn does_not_retry_a_backward_pass_that_diverges_with_support() {
+    // The estimate is one pixel off the origin, so the backward start has support.
+    let (before, after) = (blob(56.0), blob(50.0));
+    let reference = [GrayImage::new(&before, SIZE, SIDE).unwrap()];
+    let target = [GrayImage::new(&after, SIZE, SIDE).unwrap()];
+    assert_eq!(
+        track_forward_backward(&reference, &target, (56.0, 32.0), (57.0, 32.0), 0.2),
+        Err(KltError::Diverged)
+    );
+}
