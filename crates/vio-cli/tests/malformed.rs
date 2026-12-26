@@ -2,7 +2,8 @@
 
 use std::fmt::Debug;
 use std::panic::catch_unwind;
-use vio_cli::{parse_imu, RecordError};
+use vio_cli::{parse_frame, parse_imu, RecordError};
+use vio_frontend::pyramid::PyramidError;
 
 /// Runs one named input and reports it if the parser panics or answers differently.
 fn check<T: PartialEq + Debug>(
@@ -32,5 +33,33 @@ fn malformed_imu_records_return_typed_errors() {
         ),
     ] {
         check(name, Some(error), || parse_imu(payload).err());
+    }
+}
+
+#[test]
+fn malformed_frame_records_return_typed_errors() {
+    use PyramidError::{InputTooShort, InvalidDimensions, SizeOverflow};
+    use RecordError::{Image, InvalidNumber, MissingField, PixelCount};
+    let overflowing = format!("0 2 {} 7", usize::MAX);
+    for (name, payload, error) in [
+        ("cut inside the header", "0 1 ", MissingField),
+        (
+            "cut after the last separator",
+            "0 1 1 ",
+            Image(InputTooShort),
+        ),
+        ("one pixel too few", "0 2 1 7", Image(InputTooShort)),
+        ("one pixel too many", "0 1 1 7 7", PixelCount),
+        ("zero width", "0 0 1", Image(InvalidDimensions)),
+        ("overflowing size", &overflowing, Image(SizeOverflow)),
+        ("negative width", "0 -1 1 7", InvalidNumber),
+        ("nonfinite pixel", "0 1 1 NaN", InvalidNumber),
+        ("pixel above a byte", "0 1 1 256", InvalidNumber),
+    ] {
+        check(name, Some(error), || {
+            parse_frame(payload)
+                .and_then(|record| record.as_frame().map(drop))
+                .err()
+        });
     }
 }
