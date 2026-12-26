@@ -35,6 +35,8 @@ fn round_trip_keeps_topology_and_word_assignments() {
 const VERSION_AT: usize = 4;
 const WIDTH_AT: usize = 8;
 const COUNT_AT: usize = 12;
+const ROOT_FIRST_CHILD_AT: usize = 16 + DESCRIPTOR_BYTES + 4;
+const ROOT_CHILDREN_AT: usize = ROOT_FIRST_CHILD_AT + 4;
 
 /// Error from reading the trained file after `damage` has edited it.
 fn read_damaged(damage: impl FnOnce(&mut [u8])) -> Option<TrainError> {
@@ -67,4 +69,30 @@ fn rejects_an_incompatible_header() {
     let wide = DESCRIPTOR_BYTES as u32 + 1;
     assert_eq!(read_damaged(|bytes| set(bytes, WIDTH_AT, wide)), INVALID);
     assert_eq!(read_damaged(|bytes| set(bytes, COUNT_AT, 0)), INVALID);
+}
+
+#[test]
+fn rejects_child_ranges_that_leave_the_tree_or_loop() {
+    // The file holds 7 nodes, so 1 + 7 children passes the end.
+    for children in [7, u32::MAX] {
+        let read = read_damaged(|bytes| set(bytes, ROOT_CHILDREN_AT, children));
+        assert_eq!(read, INVALID);
+    }
+    // A root listed as its own child would never reach a leaf.
+    let read = read_damaged(|bytes| set(bytes, ROOT_FIRST_CHILD_AT, 0));
+    assert_eq!(read, INVALID);
+}
+
+#[test]
+fn reports_capacity_for_small_storage() {
+    let full = Some(TrainError::CapacityExceeded);
+    let mut bytes = [0; 1024];
+    let size = trained().write(&mut bytes).unwrap();
+    assert_eq!(Vocabulary::<6>::read(&bytes[..size]).err(), full);
+    assert!(Vocabulary::<7>::read(&bytes[..size]).is_ok());
+
+    let mut short = [0; 1024];
+    let written = trained().write(&mut short[..size - 1]);
+    assert_eq!(written.err(), full);
+    assert_eq!(short, [0; 1024]);
 }
