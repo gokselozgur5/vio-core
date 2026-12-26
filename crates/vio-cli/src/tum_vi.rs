@@ -300,7 +300,10 @@ fn parse_camchain(text: &str) -> Result<FisheyeCalibration, VioError> {
     let has = |key: &str, model: &str| {
         entry(block, key).map(|value| {
             let line = value.lines().next().unwrap_or("");
-            line.starts_with([' ', '\t']) && line.trim() == model
+            // A `#` opens a comment only after a blank.
+            let end = line.find(" #").into_iter().chain(line.find("\t#")).min();
+            let plain = line[..end.unwrap_or(line.len())].trim();
+            line.starts_with([' ', '\t']) && plain == model
         })
     };
     let resolution = list::<2>(entry(block, "resolution:")?)?.0;
