@@ -126,18 +126,27 @@ pub fn nearest_descriptor(
     query: &BriefDescriptor,
     candidates: &[BriefDescriptor],
 ) -> Option<(usize, u32)> {
+    let (index, best, runner_up) = ranked_distances(query, candidates)?;
+    (best < runner_up).then_some((index, best))
+}
+
+// A missing runner-up is represented by a distance above any BRIEF distance.
+fn ranked_distances(
+    query: &BriefDescriptor,
+    candidates: &[BriefDescriptor],
+) -> Option<(usize, u32, u32)> {
     let mut best_distance = u32::MAX;
+    let mut runner_up = u32::MAX;
     let mut best_index = None;
     for (index, candidate) in candidates.iter().enumerate() {
         let distance = hamming_distance(query, candidate);
-        match distance.cmp(&best_distance) {
-            core::cmp::Ordering::Less => {
-                best_distance = distance;
-                best_index = Some(index);
-            }
-            core::cmp::Ordering::Equal => best_index = None,
-            core::cmp::Ordering::Greater => {}
+        if distance < best_distance {
+            runner_up = best_distance;
+            best_distance = distance;
+            best_index = Some(index);
+        } else {
+            runner_up = runner_up.min(distance);
         }
     }
-    best_index.map(|index| (index, best_distance))
+    best_index.map(|index| (index, best_distance, runner_up))
 }
