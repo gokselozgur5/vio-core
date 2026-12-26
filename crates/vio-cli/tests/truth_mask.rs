@@ -1,4 +1,8 @@
-use vio_cli::{mask_by_truth, TruthMaskError};
+use vio_cli::{
+    mask_by_truth, relative_pose_error, relative_pose_error_within_islands, RpeError, TimedPose,
+    TruthMaskError,
+};
+use vio_math::{Se3, So3, Vec3};
 
 fn ms(stamps: &[i64]) -> Vec<i64> {
     stamps.iter().map(|stamp| stamp * 1_000_000).collect()
@@ -45,4 +49,32 @@ fn rejects_unsorted_stamps() {
             Err(TruthMaskError::NonMonotonicTimestamp)
         );
     }
+}
+
+fn track(stamps: &[i64]) -> Vec<TimedPose> {
+    let pose = |timestamp_ns| TimedPose {
+        timestamp_ns,
+        pose: Se3 {
+            rot: So3::exp(&Vec3::from_rows([[0.0]; 3])).unwrap(),
+            trans: Vec3::from_rows([[0.0]; 3]),
+        },
+    };
+    ms(stamps).into_iter().map(pose).collect()
+}
+
+#[test]
+fn relative_pose_error_never_pairs_across_a_truth_hole() {
+    let poses = track(&[0, 10, 20, 100, 110, 120]);
+    let unmasked = relative_pose_error(&poses, &poses, 100_000_000).unwrap();
+    assert_eq!(unmasked.translation_residuals.len(), 3);
+    assert_eq!(
+        relative_pose_error_within_islands(&poses, &poses, 100_000_000, MAX_SPACING_NS),
+        Err(RpeError::EmptyPairs)
+    );
+    // The pairs starting at 20 and 120 ms have no partner 10 ms later,
+    // so the two skipped starts do not include any cross-island pair.
+    let report =
+        relative_pose_error_within_islands(&poses, &poses, 10_000_000, MAX_SPACING_NS).unwrap();
+    assert_eq!(report.translation_residuals.len(), 4);
+    assert_eq!(report.skipped, 2);
 }
