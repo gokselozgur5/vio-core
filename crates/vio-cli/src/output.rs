@@ -5,11 +5,22 @@ use std::io::{self, Write};
 ///
 /// Timestamps must not decrease; equal timestamps are accepted. A pose earlier than
 /// the one before it returns [`io::ErrorKind::InvalidInput`] and nothing is written.
+/// Translations must be finite; a NaN or infinite value is rejected the same way.
 pub fn write_poses(mut output: impl Write, poses: &[TimedPose]) -> io::Result<()> {
     if !poses.is_sorted_by_key(|sample| sample.timestamp_ns) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "timestamp earlier than the previous pose",
+        ));
+    }
+    let mut values = poses
+        .iter()
+        .flat_map(|sample| sample.pose.trans.into_rows())
+        .flatten();
+    if let Some(value) = values.find(|value| !value.is_finite()) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("non-finite translation value {value}"),
         ));
     }
     writeln!(
