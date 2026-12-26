@@ -94,3 +94,13 @@ fn a_scale_that_underflows_the_scaled_diagonal_is_refused() {
     let singular = equations([[0.0]], [1.0]);
     assert_eq!(singular.scaled_step(&[1.0]), Err(VioError::SingularMatrix));
 }
+
+#[test]
+fn damping_is_added_in_scaled_units() {
+    let system = equations([[2.0, 1.0], [1.0, 3.0]], [1.0, 2.0]);
+    let (step, _) = system.scaled_damped_step(&[1.0, 1000.0], 1.0).unwrap();
+    let expected = [1_000_001.0 / 8_000_003.0, 5_000_000.0 / 8_000_003.0];
+    for (actual, expected) in step.into_iter().zip(expected) {
+        assert!((actual - expected).abs() < 1e-12, "{step:?}");
+    }
+}
