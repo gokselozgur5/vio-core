@@ -120,30 +120,56 @@ impl<T: Scalar + From<u8>> MotionCovariance<T> {
 macro_rules! impl_covariance {
     ($scalar:ty, $narrow:expr) => {
         impl MotionCovariance<$scalar> {
+            // The two boundary samples of an interval carry independent noise.
+            // The first one already entered the state through the previous
+            // interval, so `shared` holds that correlation. Also returns the
+            // correlation with the second sample for the next interval.
+            #[allow(clippy::too_many_arguments)]
             pub(crate) fn propagate_interval(
                 &self,
-                body_to_start: [[$scalar; 3]; 3],
-                force_skew: [[$scalar; 3]; 3],
+                shared: &Matrix<$scalar, 9, 6>,
+                body_to_start: [[[$scalar; 3]; 3]; 2],
+                force_skew: [[[$scalar; 3]; 3]; 2],
                 transport: [[$scalar; 3]; 3],
                 right: [[$scalar; 3]; 3],
                 dt: $scalar,
                 noise: &ImuNoise<$scalar>,
-            ) -> Result<Self, VioError> {
+            ) -> Result<(Self, Matrix<$scalar, 9, 6>), VioError> {
                 let mut f = Matrix::<$scalar, 9, 9>::identity().into_rows();
-                let mut g = Matrix::<$scalar, 9, 6>::zeros().into_rows();
+                let mut g = [Matrix::<$scalar, 9, 6>::zeros().into_rows(); 2];
                 let half_dt = 0.5 * dt;
+                let [start_skew, end_skew] = force_skew.map(Matrix::from_rows);
+                let carried = end_skew.checked_mul(&Matrix::from_rows(transport))?;
+                let turned = end_skew.checked_mul(&Matrix::from_rows(right))?;
+                let (carried, turned) = (carried.into_rows(), turned.into_rows());
+                let start_skew = start_skew.into_rows();
                 for i in 0..3 {
                     f[6 + i][3 + i] = dt;
                     for j in 0..3 {
                         f[i][j] = transport[i][j];
-                        f[3 + i][j] = -force_skew[i][j] * dt;
+                        f[3 + i][j] = -(start_skew[i][j] + carried[i][j]) * half_dt;
                         f[6 + i][j] = f[3 + i][j] * half_dt;
-                        g[i][j] = right[i][j] * dt;
-                        g[3 + i][3 + j] = body_to_start[i][j] * dt;
-                        g[6 + i][3 + j] = g[3 + i][3 + j] * half_dt;
+                        for (g, rotation) in g.iter_mut().zip(body_to_start) {
+                            g[i][j] = right[i][j] * half_dt;
+                            g[3 + i][j] = -turned[i][j] * half_dt * half_dt;
+                            g[3 + i][3 + j] = rotation[i][j] * half_dt;
+                            g[6 + i][j] = g[3 + i][j] * half_dt;
+                            g[6 + i][3 + j] = g[3 + i][3 + j] * half_dt;
+                        }
                     }
                 }
-                self.propagate(&Matrix::from_rows(f), &Matrix::from_rows(g), noise)
+                let f = Matrix::from_rows(f);
+                let [start, end] = g.map(Matrix::from_rows);
+                let cross = f.checked_mul(shared)?.checked_mul(&start.transpose())?;
+                let end_noise = end.checked_mul(&noise.0)?;
+                let parts = [
+                    f.checked_mul(&self.0)?.checked_mul(&f.transpose())?,
+                    cross,
+                    cross.transpose(),
+                    start.checked_mul(&noise.0)?.checked_mul(&start.transpose())?,
+                    end_noise.checked_mul(&end.transpose())?,
+                ];
+                Ok((Self::conditioned(&parts.map(Matrix::into_rows))?, end_noise))
             }
 
             /// Applies a discrete state transition and sampled noise Jacobian.
@@ -164,12 +190,18 @@ macro_rules! impl_covariance {
                 let added = injection
                     .checked_mul(&noise.0)?
                     .checked_mul(&injection.transpose())?;
-                let (prior, added) = (prior.into_rows(), added.into_rows());
-                let rows = core::array::from_fn(|i| {
+                Self::conditioned(&[prior.into_rows(), added.into_rows()])
+            }
+
+            // Sums the parts, then symmetrizes and clamps the spectrum.
+            fn conditioned(parts: &[[[$scalar; 9]; 9]]) -> Result<Self, VioError> {
+                let rows: [[$scalar; 9]; 9] = core::array::from_fn(|i| {
                     core::array::from_fn(|j| {
                         let (i, j) = (i.min(j), i.max(j));
-                        (0.5 * prior[i][j] + 0.5 * prior[j][i])
-                            + (0.5 * added[i][j] + 0.5 * added[j][i])
+                        parts
+                            .iter()
+                            .map(|part| 0.5 * part[i][j] + 0.5 * part[j][i])
+                            .sum()
                     })
                 });
                 let rows = clamp_spectrum(rows.map(|row| row.map(Into::into)))?
