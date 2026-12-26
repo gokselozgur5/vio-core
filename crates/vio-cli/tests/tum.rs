@@ -449,3 +449,24 @@ fn does_not_take_a_mismatched_quoted_key_for_cam0() {
     let renamed = CAMCHAIN.replace("cam0:", "\"cam0':");
     assert_rejected("mismatched-only", &[(CAMCHAIN, &renamed)]);
 }
+
+#[test]
+fn rejects_an_indented_line_after_a_calibration_list() {
+    let resolution = "resolution: [512, 512]";
+    let coefficients = "0.0004]";
+    assert_rejected(
+        "continuation",
+        &[
+            (resolution, "resolution: [512, 512]\n    999"),
+            (coefficients, "0.0004]\n    999"),
+            (resolution, "resolution: [512, 512]\n\n  # note\n    999"),
+        ],
+    );
+}
+
+#[test]
+fn accepts_an_indented_comment_after_a_calibration_list() {
+    let from = "resolution: [512, 512]";
+    let to = "resolution: [512, 512]\n    # note";
+    assert_loads("indented-comment", &[CAMCHAIN.replace(from, to)]);
+}
