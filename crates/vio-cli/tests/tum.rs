@@ -334,3 +334,14 @@ fn ignores_a_calibration_key_of_a_nested_mapping() {
     let nested = "  other:\n    intrinsics: [1.0, 1.0, 1.0, 1.0]\n  intrinsics:";
     assert_loads("nested-extra", &[CAMCHAIN.replace("  intrinsics:", nested)]);
 }
+
+#[test]
+fn rejects_a_model_found_only_in_a_nested_mapping() {
+    let camera = "  other:\n    camera_model: pinhole\n  camera_model: omni\n  distortion_coeffs";
+    let lens = "  other:\n    distortion_model: equidistant\n  distortion_model: radtan";
+    let edits = [
+        ("  camera_model: pinhole\n  distortion_coeffs", camera),
+        ("  distortion_model: equidistant", lens),
+    ];
+    assert_rejected("nested-model", &edits);
+}
