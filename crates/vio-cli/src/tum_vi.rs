@@ -261,7 +261,12 @@ fn mapping(text: &str) -> Result<&str, VioError> {
         let scalar = (entry && holds_text(inner)) || is_scalar(text);
         // After `-` and a tab, only a comment, an anchor or a tag may stand above a block.
         let tabbed = text.strip_prefix("-\t").is_some_and(holds_text);
-        let value = has_value(text) || tabbed || scalar;
+        // After `---` as well, and no key can open on that line.
+        let marker = line
+            .strip_prefix("---")
+            .filter(|rest| rest.starts_with(BLANK));
+        let document = marker.is_some_and(holds_text);
+        let value = has_value(text) || tabbed || scalar || document;
         // Between a dash and the text after it no key can stand.
         let left = indent < column && holds_text(text);
         // Neither can one stand in the column of a nested dash or left of it.
