@@ -1,4 +1,5 @@
 use vio_loop::retrieve::{rank, Candidate, Keyframe};
+use vio_math::VioError;
 
 const K0: Keyframe = keyframe(0, &[4.0, 0.0, 0.0, 0.0]);
 const K1: Keyframe = keyframe(1, &[0.0, 4.0, 0.0, 0.0]);
@@ -43,4 +44,28 @@ fn excludes_local_neighbors() {
         let k = keyframe(far, &QUERY);
         assert_eq!(frames(&QUERY, &[K1, k, K0]), [0, far, 1]);
     }
+}
+
+#[test]
+fn empty_histograms_score_zero() {
+    let empty = keyframe(3, &[0.0; 4]);
+    let mut out = [NONE; 2];
+    assert_eq!(rank(10, &QUERY, &[empty, K0], 2, &mut out), Ok(2));
+    assert_eq!(out.map(|c| (c.frame, c.score)), [(0, 1.0), (3, 0.0)]);
+    assert_eq!(frames(&[0.0; 4], &[empty, K2, K1, K0]), [0, 1, 2, 3]);
+}
+
+#[test]
+fn rejects_invalid_histograms() {
+    let error = |query: &[f32], stored: &'static [f32]| {
+        rank(10, query, &[keyframe(0, stored)], 2, &mut [NONE; 1]).err()
+    };
+    let invalid = Some(VioError::InvalidParameter);
+    let non_finite = Some(VioError::NonFiniteInput);
+    assert_eq!(error(&QUERY, &[1.0; 3]), invalid);
+    assert_eq!(error(&QUERY, &[1.0; 5]), invalid);
+    assert_eq!(error(&QUERY, &[-1.0, 2.0, 0.0, 0.0]), invalid);
+    assert_eq!(error(&QUERY, &[f32::MAX; 4]), invalid);
+    assert_eq!(error(&[f32::NAN; 4], &[1.0; 4]), non_finite);
+    assert_eq!(error(&QUERY, &[f32::INFINITY, 0.0, 0.0, 0.0]), non_finite);
 }
