@@ -37,7 +37,12 @@ fn interpolated(
     let mix = |from: vio_math::Vec3<f64>, to: vio_math::Vec3<f64>| {
         let (from, to) = (from.into_rows(), to.into_rows());
         vio_math::Vec3::from_rows(core::array::from_fn(|i| {
-            [(1.0 - weight) * from[i][0] + weight * to[i][0]]
+            // The weighted sum can round a held reading past a sensor limit.
+            if from[i][0] == to[i][0] {
+                [from[i][0]]
+            } else {
+                [(1.0 - weight) * from[i][0] + weight * to[i][0]]
+            }
         }))
     };
     vio_imu::MotionSample {
