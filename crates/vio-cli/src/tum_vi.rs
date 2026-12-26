@@ -220,13 +220,17 @@ fn entry<'a>(block: &'a str, key: &str) -> Result<&'a str, VioError> {
     found.ok_or(VioError::InvalidParameter)
 }
 
-// Parses a `[...]` list preceded only by blanks and returns the text after it.
+// Parses a `[...]` list alone on its line bar a comment, and returns the text after it.
 fn list<const N: usize>(text: &str) -> Result<([f64; N], &str), VioError> {
     let (body, rest) = text
         .trim_start_matches(BLANK)
         .strip_prefix('[')
         .and_then(|body| body.split_once(']'))
         .ok_or(VioError::InvalidParameter)?;
+    let tail = rest.lines().next().unwrap_or("").trim();
+    if !(tail.is_empty() || tail.starts_with('#')) {
+        return Err(VioError::InvalidParameter);
+    }
     let values = body
         .split(',')
         .map(|field| field.trim().parse::<f64>())
