@@ -15,3 +15,6 @@ pub use cov::{ImuNoise, MotionCovariance};
 
 mod gap;
 pub use gap::GapOutcome;
+
+mod boundary;
+pub use boundary::ImageSpan;
