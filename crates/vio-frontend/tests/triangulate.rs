@@ -1,5 +1,5 @@
-use vio_frontend::triangulate::RayPair;
-use vio_math::{Matrix, So3, Vec3};
+use vio_frontend::triangulate::{RayPair, Triangulation};
+use vio_math::{Matrix, So3, Vec3, VioError};
 
 fn vector(coordinates: [f64; 3]) -> Vec3<f64> {
     Vec3::from_rows(coordinates.map(|coordinate| [coordinate]))
@@ -33,5 +33,33 @@ fn reconstructs_points_in_the_first_frame_from_a_turned_pair() {
         }
         close(found.first_depth, vector(target).checked_norm().unwrap());
         close(found.second_depth, depth);
+    }
+}
+
+fn solve(
+    rotation: &So3<f64>,
+    centre: [f64; 3],
+    second: [f64; 3],
+    max_gap: f64,
+) -> Result<Triangulation<f64>, VioError> {
+    let pair = RayPair {
+        first: vector([0.0, 0.0, 1.0]),
+        second: vector(second),
+    };
+    pair.triangulate(rotation, &vector(centre), max_gap)
+}
+
+#[test]
+fn rejects_parallel_rays_and_accepts_skew_rays_only_within_the_gap_limit() {
+    let z = [0.0, 0.0, 1.0];
+    let parallel = solve(&So3::identity(), [1.0, 0.0, 0.0], z, 10.0);
+    assert_eq!(parallel, Err(VioError::SingularMatrix));
+
+    let skew = [2.0, 0.5, 2.0];
+    let far = solve(&turned(), skew, z, 0.1);
+    assert_eq!(far, Err(VioError::InvalidProjection));
+    let near = solve(&turned(), skew, z, 1.0).unwrap();
+    for ([actual], expected) in near.point.into_rows().into_iter().zip([0.0, 0.25, 2.0]) {
+        close(actual, expected);
     }
 }
