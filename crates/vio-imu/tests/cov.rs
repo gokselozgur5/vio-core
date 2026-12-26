@@ -16,10 +16,11 @@ fn rank_deficient_anisotropic_noise_stays_symmetric() {
 
     // The two rank-one contributions leave seven independent null directions.
     let mut expected = [[0.0; 9]; 9];
-    for (axis, variance) in [(0, 4.0), (2, 1.0)] {
+    // Both boundary samples add the same column with independent noise.
+    for (axis, variance) in [(0, 4.0), (2, 1.0), (0, 4.0), (2, 1.0)] {
         let column = core::array::from_fn::<_, 9, _>(|i| match i {
-            i if i == 3 + axis => 0.5,
-            i if i == 6 + axis => 0.125,
+            i if i == 3 + axis => 0.25,
+            i if i == 6 + axis => 0.0625,
             _ => 0.0,
         });
         for (i, row) in expected.iter_mut().enumerate() {
