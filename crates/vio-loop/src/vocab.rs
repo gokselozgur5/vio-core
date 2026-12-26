@@ -91,6 +91,49 @@ impl<const N: usize> Vocabulary<N> {
         Ok(size)
     }
 
+    /// Reads a buffer holding exactly one version 1 vocabulary.
+    ///
+    /// A malformed buffer is an invalid parameter, and more than `N` nodes
+    /// reports `CapacityExceeded`. Every child range is checked here, so
+    /// `query` on the result stays in bounds and terminates.
+    pub fn read(bytes: &[u8]) -> Result<Self, TrainError> {
+        let invalid = TrainError::Invalid(VioError::InvalidParameter);
+        let width = DESCRIPTOR_BYTES as u32;
+        if bytes.len() < HEADER
+            || bytes[..4] != MAGIC
+            || get(bytes, 4) != VERSION
+            || get(bytes, 8) != width
+        {
+            return Err(invalid);
+        }
+        let len = get(bytes, 12) as usize;
+        if len > N {
+            return Err(TrainError::CapacityExceeded);
+        }
+        let body = &bytes[HEADER..];
+        if len == 0 || len.checked_mul(STRIDE) != Some(body.len()) {
+            return Err(invalid);
+        }
+        let mut tree = Self {
+            nodes: [EMPTY; N],
+            len,
+        };
+        let records = tree.nodes.iter_mut().zip(body.as_chunks::<STRIDE>().0);
+        for (index, (node, record)) in records.enumerate() {
+            node.centre.copy_from_slice(&record[..DESCRIPTOR_BYTES]);
+            node.level = get(record, DESCRIPTOR_BYTES) as usize;
+            node.first_child = get(record, DESCRIPTOR_BYTES + 4) as usize;
+            node.children = get(record, DESCRIPTOR_BYTES + 8) as usize;
+            // Children must follow their parent, which rules out cycles.
+            let end = node.first_child.checked_add(node.children);
+            let backward = node.children > 0 && node.first_child <= index;
+            if backward || !matches!(end, Some(end) if end <= len) {
+                return Err(invalid);
+            }
+        }
+        Ok(tree)
+    }
+
     /// Adds one child per distinct word, up to `branching`, in input order.
     fn split(
         &mut self,
@@ -214,6 +257,12 @@ fn put(out: &mut [u8], values: &[u32]) {
     for (field, value) in out.as_chunks_mut::<4>().0.iter_mut().zip(values) {
         field.copy_from_slice(&value.to_le_bytes());
     }
+}
+
+fn get(bytes: &[u8], at: usize) -> u32 {
+    let mut field = [0; 4];
+    field.copy_from_slice(&bytes[at..at + 4]);
+    u32::from_le_bytes(field)
 }
 
 fn distance(centre: &[u8], word: &[u8]) -> u32 {
