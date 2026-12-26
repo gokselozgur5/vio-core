@@ -906,3 +906,11 @@ fn rejects_a_cam0_block_under_a_sequence_entry_with_text_after_a_tab() {
     let edits = texts.each_ref().map(|text| (CAMCHAIN, text.as_str()));
     assert_rejected("tab-entry", &edits);
 }
+
+#[test]
+fn accepts_a_cam0_block_under_a_sequence_entry_without_text_after_a_tab() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let deep = indented(&indented(block));
+    let heads = ["-\t", "-\t# n", "-\t&x", "-\t!t"];
+    assert_loads("tab-open", &heads.map(|head| format!("{head}\n{deep}")));
+}

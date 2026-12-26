@@ -257,7 +257,10 @@ fn mapping(text: &str) -> Result<&str, VioError> {
         let inner = after.unwrap_or(text).trim_start_matches(BLANK);
         // The text of a sequence entry that opens no key is a value as well.
         let scalar = column > indent_of(line) && !is_entry(inner) && !opens_key(inner);
-        column < indent && (has_value(text) || (scalar && holds_text(inner))) && !beside(line)
+        // After `-` and a tab, only a comment, an anchor or a tag may stand above a block.
+        let tabbed = text.strip_prefix("-\t").is_some_and(holds_text);
+        let value = has_value(text) || tabbed || (scalar && holds_text(inner));
+        column < indent && value && !beside(line)
     }) {
         return Err(VioError::InvalidParameter);
     }
