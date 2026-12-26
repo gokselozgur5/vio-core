@@ -467,6 +467,7 @@ fn rejects_an_indented_line_after_a_calibration_list() {
             (resolution, "resolution: [512, 512]\n    12:30"),
             (resolution, "resolution: [512, 512]\n      extra: 1"),
             (LAST_ROW, "  - [0.0, 0.0, 0.0, 1.0]\n      extra: 1\n"),
+            (resolution, "resolution: [512, 512]\n extra: 1"),
         ],
     );
 }
@@ -511,6 +512,7 @@ fn rejects_an_indented_line_after_a_model_name() {
                 "camera_model: pinhole\n    a: 1\n  distortion_coeffs",
             ),
             (lens, "distortion_model: equidistant\n    a: 1"),
+            (lens, "distortion_model: equidistant\n a: 1"),
         ],
     );
 }
