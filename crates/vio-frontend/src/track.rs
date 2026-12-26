@@ -160,6 +160,7 @@ fn track_level(
     target: GrayImage<'_>,
     origin: (f64, f64),
     (mut u, mut v): (f64, f64),
+    max_alternation: f64,
 ) -> Result<(f64, f64), TrackError> {
     let radius = RADIUS as f64;
     let template = sample_template(reference, origin)?;
@@ -169,6 +170,7 @@ fn track_level(
         dy: 0.0,
     };
     let mut current = [blank; AREA];
+    let mut previous = (0.0, 0.0);
     for _ in 0..24 {
         for (index, sample) in current.iter_mut().enumerate() {
             let i = (index % SIDE) as f64 - radius;
@@ -183,12 +185,20 @@ fn track_level(
         if !step.is_finite() || step > 16.0 {
             return Err(TrackError::Diverged);
         }
-        if step <= 1e-6 {
+        // The gradients jump at pixel centers, so steps can alternate around one.
+        let (su, sv) = (du + previous.0, dv + previous.1);
+        let alternates = step <= max_alternation * max_alternation && su * su + sv * sv <= 1e-6;
+        if step <= 1e-6 || alternates {
             if normal.squared_error > AREA as f64 * 400.0 {
                 return Err(TrackError::Diverged);
             }
-            return Ok((u, v));
+            return Ok(if alternates {
+                (u + 0.5 * du, v + 0.5 * dv)
+            } else {
+                (u, v)
+            });
         }
+        previous = (du, dv);
         u += du;
         v += dv;
     }
@@ -229,6 +239,7 @@ pub fn track(
             target[level],
             (x / scale, y / scale),
             estimate,
+            if level == 0 { 0.1 } else { 0.25 },
         )?;
         if level > 0 {
             estimate = (2.0 * estimate.0, 2.0 * estimate.1);
