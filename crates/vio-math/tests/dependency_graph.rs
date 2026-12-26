@@ -7,17 +7,50 @@ fn allowed(krate: &str, dep: &str) -> bool {
     krate != "vio-math" && dep.starts_with("vio-") && !adapter
 }
 
+/// Segments of a dotted TOML key or table header, without quotes.
+fn segments(key: &str) -> Vec<String> {
+    let mut quote = None;
+    let dot = |c: char| {
+        if quote == Some(c) {
+            quote = None;
+        } else if quote.is_none() && (c == '"' || c == '\'') {
+            quote = Some(c);
+        }
+        quote.is_none() && c == '.'
+    };
+    let bare = |s: &str| s.trim().trim_matches(['"', '\'']).to_string();
+    key.split(dot).map(bare).collect()
+}
+
+/// The crate a `package = "..."` rename inside `text` points at.
+fn renamed(text: &str) -> Option<&str> {
+    let value = text.split_once("package")?.1.trim_start();
+    value.strip_prefix('=')?.split('"').nth(1)
+}
+
 /// Names of the normal dependencies of `krate` that break the rule.
 fn violations(krate: &str, manifest: &str) -> Vec<String> {
-    let mut table = String::new();
-    let mut found = Vec::new();
+    let (mut table, mut found) = (Vec::new(), Vec::new());
     for line in manifest.lines().map(str::trim) {
+        let mut path: Vec<String>;
         if let Some(header) = line.strip_prefix('[') {
-            table = header.trim_end_matches(']').to_string();
+            table = segments(header.rsplit_once(']').map_or(header, |h| h.0));
+            path = table.clone();
         } else if let Some((key, _)) = line.split_once('=') {
-            let target = table.starts_with("target.") && table.ends_with(".dependencies");
-            let dep = key.trim();
-            if (table == "dependencies" || target) && !allowed(krate, dep) {
+            path = [table.clone(), segments(key)].concat();
+        } else {
+            continue;
+        }
+        if path.len() > 2 && path[0] == "target" {
+            path.drain(..2);
+        }
+        // A bare `[dependencies]` header names no crate.
+        if path[0] != "dependencies" || (path.len() < 2 && line.starts_with('[')) {
+            continue;
+        }
+        let name = path.get(1).unwrap_or(&path[0]).as_str();
+        for dep in [Some(name), renamed(line)].into_iter().flatten() {
+            if !allowed(krate, dep) && !found.iter().any(|f| f == dep) {
                 found.push(dep.to_string());
             }
         }
