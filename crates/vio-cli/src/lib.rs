@@ -35,4 +35,4 @@ pub use rpe::{relative_pose_error, RpeError, RpeReport};
 pub use stamp_pairs::{associate_stamps, StampPairError, StampPairReport};
 pub use stream::{replay_stream, StreamError, StreamReplay};
 pub use trajectory_file::{read_poses, TrajectoryError};
-pub use tum_vi::{FisheyeCalibration, TumViError};
+pub use tum_vi::{load_tum_vi, FisheyeCalibration, TumViError, TumViSequence};
