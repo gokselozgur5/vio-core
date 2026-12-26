@@ -124,6 +124,7 @@ fn other_toml_spellings_of_an_edge_are_seen() {
         "[dependencies] # see [REQ-019]\nnalgebra = \"0.33\"\n",
         "[dependencies]\nvio-la = { package = 'nalgebra', version = '0.33' }\n",
         "[dependencies]\nvio-la = { path = \"../package/la\", package = \"nalgebra\" }\n",
+        "[target]\n'cfg(target_os = \"linux\")'.dependencies.nalgebra = \"0.33\"\n",
     ] {
         assert_eq!(violations("vio-imu", manifest), ["nalgebra"], "{manifest}");
     }
