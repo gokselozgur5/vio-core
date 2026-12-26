@@ -235,10 +235,16 @@ fn mapping(text: &str) -> Result<&str, VioError> {
     {
         return Err(VioError::InvalidParameter);
     }
-    // The line that ends the block has to be a key or a document marker.
+    // The line that ends the block has to be a key, a document marker or an entry
+    // of an enclosing sequence.
     let stray = rest.lines().next().is_some_and(|line| {
         let marker = matches!(line.split([' ', '\t']).next(), Some("---" | "..."));
-        !(marker || opens_key(line.trim_start_matches([' ', '\t'])))
+        let text = line.trim_start_matches([' ', '\t']);
+        // A sequence entry can only end the block at a shallower indentation.
+        if text.starts_with("- ") || text.starts_with("-\t") {
+            return indent_of(line) == indent;
+        }
+        !(marker || opens_key(text))
     });
     if stray {
         return Err(VioError::InvalidParameter);
