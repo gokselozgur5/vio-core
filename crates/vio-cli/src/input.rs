@@ -7,6 +7,8 @@ use vio_math::Vec3;
 pub enum RecordError {
     MissingField,
     InvalidNumber,
+    /// A number that is NaN, infinite, or too large for `f64`.
+    NonFiniteInput,
     ExtraField,
     Image(vio_frontend::pyramid::PyramidError),
     PixelCount,
@@ -21,11 +23,20 @@ fn number<T: FromStr>(fields: &mut SplitWhitespace<'_>) -> Result<T, RecordError
         .map_err(|_| RecordError::InvalidNumber)
 }
 
+fn finite(fields: &mut SplitWhitespace<'_>) -> Result<f64, RecordError> {
+    let value: f64 = number(fields)?;
+    if value.is_finite() {
+        Ok(value)
+    } else {
+        Err(RecordError::NonFiniteInput)
+    }
+}
+
 fn vector(fields: &mut SplitWhitespace<'_>) -> Result<Vec3<f64>, RecordError> {
     Ok(Vec3::from_rows([
-        [number(fields)?],
-        [number(fields)?],
-        [number(fields)?],
+        [finite(fields)?],
+        [finite(fields)?],
+        [finite(fields)?],
     ]))
 }
 
