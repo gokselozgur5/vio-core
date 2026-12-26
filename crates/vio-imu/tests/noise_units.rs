@@ -31,9 +31,10 @@ fn velocity_variance(period_ns: i64, sample_variance: f64) -> f64 {
 
 #[test]
 fn two_rates_match_analytic_velocity_variance() {
-    let expected = DENSITY * DURATION_S;
     for period_ns in [500_000_000, 250_000_000] {
         let dt = period_ns as f64 / 1_000_000_000.0;
+        // Each of the two end samples carries half the weight of an inner one.
+        let expected = DENSITY * (DURATION_S - 0.5 * dt);
         let actual = velocity_variance(period_ns, DENSITY / dt);
         assert!((actual - expected).abs() < 1e-12, "{actual} != {expected}");
     }
@@ -41,9 +42,9 @@ fn two_rates_match_analytic_velocity_variance() {
 
 #[test]
 fn per_sample_density_interpretation_misses_analytic_variance() {
-    let analytic = DENSITY * DURATION_S;
+    let analytic = DENSITY * (DURATION_S - 0.25);
     let mistaken = velocity_variance(500_000_000, DENSITY);
-    let per_sample = DENSITY * DURATION_S * 0.5;
+    let per_sample = DENSITY * DURATION_S * 0.25;
     assert!((mistaken - per_sample).abs() < 1e-12);
     assert!((mistaken - analytic).abs() > 1e-6);
 }
