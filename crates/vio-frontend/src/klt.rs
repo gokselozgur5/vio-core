@@ -138,9 +138,11 @@ pub fn track(
 /// the caller's motion prediction in reverse; with `estimate == origin` it
 /// starts at the forward endpoint. If the pass from that predicted start lacks
 /// sampling support, as an overshoot near the border can cause, it is retried
-/// from the forward endpoint under the same return limit. Returns the forward position and the
-/// Euclidean distance between the original and returned positions, both in
-/// level-zero pixels.
+/// from the forward endpoint under the same return limit. If that retry fails
+/// too, a third pass starts at the predicted start clamped into the area with
+/// sampling support at the coarsest level; if it also fails, the retry's error
+/// is returned. Returns the forward position and the Euclidean distance between
+/// the original and returned positions, both in level-zero pixels.
 ///
 /// A prediction starts the backward pass nearer the origin, which can lower
 /// the return distance of an occluded patch. Choose the limit with that in
@@ -166,7 +168,22 @@ pub fn track_forward_backward(
     );
     let returned = match track(target, reference, forward, backward_start) {
         Err(KltError::Sampling(PatchError::IncompleteSupport)) => {
-            track(target, reference, forward, forward)
+            track(target, reference, forward, forward).or_else(|error| {
+                // The forward pass succeeded, so each coarsest axis fits a window.
+                let levels = reference.len();
+                let scale = (1usize << (levels - 1)) as f64;
+                let (width, height) = reference[levels - 1].size();
+                let clamp = |value: f64, size: usize| {
+                    let low = RADIUS as f64 * scale;
+                    let high = (size - RADIUS - 1) as f64 * scale - 1e-6;
+                    value.clamp(low, high)
+                };
+                let start = (
+                    clamp(backward_start.0, width),
+                    clamp(backward_start.1, height),
+                );
+                track(target, reference, forward, start).map_err(|_| error)
+            })
         }
         result => result,
     }?;
