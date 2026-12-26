@@ -88,3 +88,21 @@ fn equal_views_keep_the_lower_index() {
     let outcome = reanchor(&old_landmark(), &Se3::identity(), &[host, host]);
     assert!(matches!(outcome, Ok(Reanchor::Moved { host: 0, .. })));
 }
+
+#[test]
+fn overflowing_host_does_not_hide_a_usable_one() {
+    let landmark = InverseDepthLandmark::new([0.0, 0.0], 1e300).unwrap();
+    let good = pose(0.0, [0.0, 0.0, 0.0]);
+    let near = pose(0.0, [0.0, 0.0, 1e-300 * (1.0 - 1e-15)]);
+    let run = |hosts: &[Se3<f64>]| reanchor(&landmark, &Se3::identity(), hosts);
+    for (hosts, chosen) in [([good, near], 0), ([near, good], 1)] {
+        let outcome = run(&hosts).unwrap();
+        let Reanchor::Moved { host, landmark } = outcome else {
+            panic!("expected a move, got {outcome:?}");
+        };
+        assert_eq!(host, chosen);
+        let (_, rho) = landmark.bearing_and_inverse_depth();
+        assert!((rho / 1e300 - 1.0).abs() < 1e-12);
+    }
+    assert_eq!(run(&[near]), Err(VioError::NonFiniteInput));
+}
