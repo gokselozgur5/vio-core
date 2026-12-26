@@ -26,6 +26,9 @@ pub enum TrajectoryError {
         line: usize,
         error: VioError,
     },
+    DecreasingTimestamp {
+        line: usize,
+    },
 }
 
 impl std::fmt::Display for TrajectoryError {
@@ -37,6 +40,9 @@ impl std::fmt::Display for TrajectoryError {
             Self::TimestampOverflow { line } => write!(f, "line {line}: timestamp overflow"),
             Self::InvalidRecord { line } => write!(f, "line {line}: invalid record"),
             Self::InvalidPose { line, error } => write!(f, "line {line}: {error:?}"),
+            Self::DecreasingTimestamp { line } => {
+                write!(f, "line {line}: timestamp earlier than the previous row")
+            }
         }
     }
 }
@@ -125,6 +131,9 @@ fn parse_row(line: usize, row: &str, places: usize) -> Result<TimedPose, Traject
 /// A rotation is accepted when every dot product of its rows is within `1e-6`
 /// of the identity and its determinant is positive. It is then projected onto
 /// the nearest rotation. Other matrices return [`TrajectoryError::InvalidPose`].
+///
+/// A row earlier than the one before it returns [`TrajectoryError::DecreasingTimestamp`];
+/// equal timestamps are accepted.
 pub fn read_poses(input: impl BufRead) -> Result<Vec<TimedPose>, TrajectoryError> {
     let mut lines = input.lines();
     let header = lines.next().ok_or(TrajectoryError::InvalidHeader)?;
@@ -135,8 +144,13 @@ pub fn read_poses(input: impl BufRead) -> Result<Vec<TimedPose>, TrajectoryError
         Some(("timestamp", POSE_COLUMNS)) => return Err(TrajectoryError::AmbiguousTimestampUnit),
         _ => return Err(TrajectoryError::InvalidHeader),
     };
-    lines
-        .zip(2..)
-        .map(|(row, line)| parse_row(line, &row.map_err(TrajectoryError::Io)?, places))
-        .collect()
+    let mut poses: Vec<TimedPose> = Vec::new();
+    for (row, line) in lines.zip(2..) {
+        let pose = parse_row(line, &row.map_err(TrajectoryError::Io)?, places)?;
+        if matches!(poses.last(), Some(last) if pose.timestamp_ns < last.timestamp_ns) {
+            return Err(TrajectoryError::DecreasingTimestamp { line });
+        }
+        poses.push(pose);
+    }
+    Ok(poses)
 }
