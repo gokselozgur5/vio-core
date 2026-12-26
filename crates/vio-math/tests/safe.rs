@@ -70,8 +70,17 @@ fn forbids_unsafe(mut source: &str) -> bool {
     false
 }
 
-fn names_ffi(_manifest: &str) -> bool {
-    false
+/// Whether any dependency table or dotted dependency key mentions the FFI crate.
+fn names_ffi(manifest: &str) -> bool {
+    let mut table = "";
+    manifest.lines().any(|line| {
+        let line = line.split('#').next().unwrap_or("").trim();
+        if line.starts_with('[') {
+            table = line;
+        }
+        let entry = format!("{table} {line}");
+        entry.contains("dependencies") && entry.contains("vio-ffi")
+    })
 }
 
 #[test]
