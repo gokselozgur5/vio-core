@@ -21,8 +21,8 @@ pub struct DriftReport {
     pub drift_ratio: f64,
     /// Samples of both tracks without a partner at the same timestamp.
     pub discarded: usize,
-    /// Matched starts whose remaining reference path is shorter than
-    /// `distance_m`. A pair followed by a zero reference step starts no
+    /// Matched starts whose reference path to the last matched pair is shorter
+    /// than `distance_m`. A pair followed by a zero reference step starts no
     /// segment and is not counted.
     pub skipped: usize,
 }
