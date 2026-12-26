@@ -124,6 +124,12 @@ fn estimation_crates_forbid_unsafe_code() {
     assert!(!forbids_unsafe(hidden));
     let backslash = "#![doc = r\"C:\\\"]\n#![forbid(unsafe_code)]";
     assert!(forbids_unsafe(backslash));
+    let comment = "#![allow(dead_code /* ] #![forbid(unsafe_code)] */)]";
+    assert!(!forbids_unsafe(comment));
+    let quote = "#![allow(dead_code /* \" */)]\n#![forbid(unsafe_code)]";
+    assert!(forbids_unsafe(quote));
+    let slashes = "#![doc = \"// ]\"]\n#![forbid(unsafe_code)]";
+    assert!(forbids_unsafe(slashes));
     for name in CRATES {
         let source = read(name, "src/lib.rs");
         assert!(forbids_unsafe(&source), "{name}: unsafe code not forbidden");
