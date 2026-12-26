@@ -37,6 +37,8 @@ pub enum TrackTableError {
     Full,
     NonFinitePosition,
     IdentifiersExhausted,
+    /// The track was removed or was never issued by this table.
+    UnknownTrack(TrackId),
 }
 
 fn finite(position: (f64, f64)) -> Result<(f64, f64), TrackTableError> {
@@ -96,5 +98,14 @@ impl<const N: usize> TrackTable<N> {
         for track in self.slots.iter_mut().flatten() {
             track.age = track.age.saturating_add(1);
         }
+    }
+
+    pub fn remove(&mut self, id: TrackId) -> Result<(), TrackTableError> {
+        let slot = self
+            .slots
+            .iter_mut()
+            .find(|slot| slot.is_some_and(|track| track.id == id));
+        *slot.ok_or(TrackTableError::UnknownTrack(id))? = None;
+        Ok(())
     }
 }
