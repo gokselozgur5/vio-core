@@ -1,3 +1,4 @@
+use std::num::NonZeroU64;
 use vio_cli::{audit_streams, require_clean_streams, DatasetAuditError};
 
 fn ms(stamps: &[i64]) -> Vec<i64> {
@@ -5,11 +6,12 @@ fn ms(stamps: &[i64]) -> Vec<i64> {
 }
 
 const PERIOD_NS: i64 = 100_000_000;
+const NO_LIMIT: NonZeroU64 = NonZeroU64::MAX;
 
 #[test]
 fn counts_and_locates_each_anomaly_and_blocks_the_solve() {
     let (images, inertial) = (ms(&[0, 100, 300]), ms(&[0, 10, 10, 50]));
-    let report = audit_streams(&images, &inertial, PERIOD_NS).unwrap();
+    let report = audit_streams(&images, &inertial, PERIOD_NS, NO_LIMIT).unwrap();
     assert_eq!(
         (report.missing_images, report.first_missing_row),
         (1, Some(2))
@@ -29,7 +31,7 @@ fn counts_and_locates_each_anomaly_and_blocks_the_solve() {
         .to_string()
         .contains("missing images: 1 (first at image row 2)"));
     assert_eq!(
-        require_clean_streams(&images, &inertial, PERIOD_NS),
+        require_clean_streams(&images, &inertial, PERIOD_NS, NO_LIMIT),
         Err(DatasetAuditError::Anomalies(Box::new(report)))
     );
 }
@@ -37,14 +39,15 @@ fn counts_and_locates_each_anomaly_and_blocks_the_solve() {
 #[test]
 fn clean_streams_pass_the_gate() {
     let inertial: Vec<i64> = (0..=20).map(|step| step * 10_000_000).collect();
-    let report = require_clean_streams(&ms(&[0, 100, 200]), &inertial, PERIOD_NS).unwrap();
+    let report =
+        require_clean_streams(&ms(&[0, 100, 200]), &inertial, PERIOD_NS, NO_LIMIT).unwrap();
     assert_eq!((report.missing_images, report.duplicate_times), (0, 0));
     assert_eq!(report.overlap_ns, 200_000_000);
 }
 
 #[test]
 fn unordered_rows_are_reported_without_false_missing_images() {
-    let report = audit_streams(&ms(&[0, 200, 100]), &ms(&[0, 200]), PERIOD_NS).unwrap();
+    let report = audit_streams(&ms(&[0, 200, 100]), &ms(&[0, 200]), PERIOD_NS, NO_LIMIT).unwrap();
     assert_eq!(report.first_image_unordered_row, Some(2));
     assert_eq!(report.first_inertial_unordered_row, None);
     assert_eq!(report.missing_images, 0);
@@ -53,7 +56,7 @@ fn unordered_rows_are_reported_without_false_missing_images() {
 
 #[test]
 fn streams_without_common_time_are_not_clean() {
-    let report = audit_streams(&ms(&[0, 100]), &ms(&[200, 300]), PERIOD_NS).unwrap();
+    let report = audit_streams(&ms(&[0, 100]), &ms(&[200, 300]), PERIOD_NS, NO_LIMIT).unwrap();
     assert_eq!(report.overlap_ns, 0);
     assert!(!report.is_clean());
 }
@@ -63,13 +66,13 @@ fn empty_stream_and_nonpositive_period_are_errors() {
     let some = ms(&[0, 100]);
     for (images, inertial) in [(&[][..], &some[..]), (&some[..], &[][..])] {
         assert_eq!(
-            require_clean_streams(images, inertial, PERIOD_NS),
+            require_clean_streams(images, inertial, PERIOD_NS, NO_LIMIT),
             Err(DatasetAuditError::EmptyStream)
         );
     }
     for period in [0, -1] {
         assert_eq!(
-            audit_streams(&some, &some, period),
+            audit_streams(&some, &some, period, NO_LIMIT),
             Err(DatasetAuditError::NonPositivePeriod)
         );
     }
@@ -78,7 +81,7 @@ fn empty_stream_and_nonpositive_period_are_errors() {
 #[test]
 fn an_image_inside_the_inertial_span_is_covered_without_overlap() {
     for inertial in [&[0, 50, 100][..], &[50, 60][..]] {
-        let report = require_clean_streams(&[50], inertial, 100).unwrap();
+        let report = require_clean_streams(&[50], inertial, 100, NO_LIMIT).unwrap();
         assert_eq!(report.images_outside_inertial, 0);
         assert_eq!(report.first_uncovered_image_row, None);
     }
@@ -86,7 +89,7 @@ fn an_image_inside_the_inertial_span_is_covered_without_overlap() {
 
 #[test]
 fn images_before_the_inertial_span_are_not_clean_despite_overlap() {
-    let result = require_clean_streams(&[0, 100, 200], &[150, 160, 200], 100);
+    let result = require_clean_streams(&[0, 100, 200], &[150, 160, 200], 100, NO_LIMIT);
     let Err(DatasetAuditError::Anomalies(report)) = result else {
         panic!("expected anomalies, got {result:?}");
     };
@@ -96,7 +99,7 @@ fn images_before_the_inertial_span_are_not_clean_despite_overlap() {
 
 #[test]
 fn uncovered_rows_follow_input_order_and_span_ends_are_covered() {
-    let report = audit_streams(&[100, 200, 0], &[100, 200], 100).unwrap();
+    let report = audit_streams(&[100, 200, 0], &[100, 200], 100, NO_LIMIT).unwrap();
     assert_eq!(report.images_outside_inertial, 1);
     assert_eq!(report.first_uncovered_image_row, Some(2));
 }
@@ -104,7 +107,7 @@ fn uncovered_rows_follow_input_order_and_span_ends_are_covered() {
 #[test]
 fn one_inertial_row_is_refused_before_the_solve() {
     assert_eq!(
-        require_clean_streams(&[50], &[50], 100),
+        require_clean_streams(&[50], &[50], 100, NO_LIMIT),
         Err(DatasetAuditError::TooFewInertialRows)
     );
 }
