@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use vio_math::VioError;
 
 /// A typed failure while reading a TUM VI sequence directory.
@@ -35,4 +35,55 @@ pub struct FisheyeCalibration {
     pub intrinsics: [f64; 4],
     /// Angular polynomial coefficients `[k1, k2, k3, k4]`.
     pub coefficients: [f64; 4],
+}
+
+/// Records loaded from a TUM VI sequence directory.
+#[derive(Debug, Clone)]
+pub struct TumViSequence {
+    pub camera: FisheyeCalibration,
+}
+
+fn read(path: &Path) -> Result<Vec<u8>, TumViError> {
+    std::fs::read(path).map_err(|source| TumViError::Io {
+        path: path.to_path_buf(),
+        source,
+    })
+}
+
+// Reads the `index`th bracketed list after `key`. Lists may span lines.
+fn list<const N: usize>(block: &str, key: &str, index: usize) -> Result<[f64; N], VioError> {
+    let (_, rest) = block.split_once(key).ok_or(VioError::InvalidParameter)?;
+    let (body, _) = rest
+        .split('[')
+        .nth(index + 1)
+        .and_then(|body| body.split_once(']'))
+        .ok_or(VioError::InvalidParameter)?;
+    let values = body
+        .split(',')
+        .map(|field| field.trim().parse::<f64>())
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| VioError::InvalidParameter)?;
+    if !values.iter().all(|value| value.is_finite()) {
+        return Err(VioError::NonFiniteInput);
+    }
+    values.try_into().map_err(|_| VioError::InvalidParameter)
+}
+
+fn parse_camchain(text: &str) -> Result<FisheyeCalibration, VioError> {
+    let (_, rest) = text.split_once("cam0:").ok_or(VioError::InvalidParameter)?;
+    let block = rest.split("\ncam1:").next().unwrap_or(rest);
+    Ok(FisheyeCalibration {
+        resolution: list::<2>(block, "resolution:", 0)?.map(|v| v as usize),
+        intrinsics: list(block, "intrinsics:", 0)?,
+        coefficients: list(block, "distortion_coeffs:", 0)?,
+    })
+}
+
+/// Loads a TUM VI sequence from the directory holding `mav0` and `dso`.
+pub fn load_tum_vi(root: impl AsRef<Path>) -> Result<TumViSequence, TumViError> {
+    let path = root.as_ref().join("dso/camchain.yaml");
+    let text = String::from_utf8_lossy(&read(&path)?).into_owned();
+    let camera =
+        parse_camchain(&text).map_err(|error| TumViError::InvalidCalibration { path, error })?;
+    Ok(TumViSequence { camera })
 }
