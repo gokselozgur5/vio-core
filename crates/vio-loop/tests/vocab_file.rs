@@ -118,3 +118,16 @@ fn rejects_nodes_that_do_not_form_one_tree() {
     let deep = read_damaged(|bytes| set(bytes, fields_at(1), 9));
     assert_eq!(deep, INVALID, "wrong level");
 }
+
+#[test]
+fn rejects_a_node_that_is_its_own_parent() {
+    let mut bytes = [0; 1024];
+    let single = Vocabulary::<8>::train(&[&WORDS[0]], 2, 2).unwrap();
+    single.write(&mut bytes).unwrap();
+    set(&mut bytes, COUNT_AT, 2);
+    // Node 1 has level 0 and lists only itself; the root is a leaf.
+    set(&mut bytes, fields_at(1) + 4, 1);
+    set(&mut bytes, fields_at(1) + 8, 1);
+    let size = fields_at(1) + 12;
+    assert_eq!(Vocabulary::<8>::read(&bytes[..size]).err(), INVALID);
+}
