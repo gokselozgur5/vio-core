@@ -274,6 +274,23 @@ fn entry<'a>(block: &'a str, key: &str) -> Result<&'a str, VioError> {
     found.ok_or(VioError::InvalidParameter)
 }
 
+// The length of the quoted scalar that opens `text`, or 0 if no quote opens and closes.
+fn quoted_length(text: &str) -> usize {
+    let Some(quote @ ('"' | '\'')) = text.chars().next() else {
+        return 0;
+    };
+    let mut chars = text.char_indices().skip(1).peekable();
+    while let Some((at, next)) = chars.next() {
+        // `\` escapes in double quotes, and a doubled quote in single quotes.
+        if quote == '"' && next == '\\' {
+            chars.next();
+        } else if next == quote && (quote == '"' || chars.next_if(|c| c.1 == quote).is_none()) {
+            return at + 1;
+        }
+    }
+    0
+}
+
 // An indented line under a closed list or a model name may only open the next key,
 // at `depth`, the indentation of the keys of the block.
 fn continues_list(rest: &str, depth: usize) -> bool {
@@ -283,9 +300,11 @@ fn continues_list(rest: &str, depth: usize) -> bool {
     });
     next.is_some_and(|line| {
         let text = line.trim_start_matches([' ', '\t']);
-        // A `#` opens a comment only after a blank.
-        let end = text.find(" #").into_iter().chain(text.find("\t#")).min();
-        let code = &text[..end.unwrap_or(text.len())];
+        // A `#` opens a comment only after a blank, and not inside quotes.
+        let quoted = quoted_length(text);
+        let tail = &text[quoted..];
+        let end = tail.find(" #").into_iter().chain(tail.find("\t#")).min();
+        let code = &text[..end.map_or(text.len(), |end| quoted + end)];
         let row = text.starts_with("- ") || text.starts_with("-\t");
         // A key needs a blank or the end of the line after its colon.
         let key = code.trim_end().ends_with(':') || code.contains(": ") || code.contains(":\t");
