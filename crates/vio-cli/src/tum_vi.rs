@@ -238,7 +238,7 @@ fn mapping(text: &str) -> Result<&str, VioError> {
     // The line that ends the block has to be a key or a document marker.
     let stray = rest.lines().next().is_some_and(|line| {
         let marker = matches!(line.split([' ', '\t']).next(), Some("---" | "..."));
-        !(marker || line.contains(':'))
+        !(marker || opens_key(line.trim_start_matches([' ', '\t'])))
     });
     if stray {
         return Err(VioError::InvalidParameter);
@@ -299,6 +299,18 @@ fn quoted_length(text: &str) -> usize {
     0
 }
 
+// Whether `text`, a line without its indentation, opens a key.
+fn opens_key(text: &str) -> bool {
+    // A `#` opens a comment only after a blank, and not inside quotes.
+    let tail = &text[quoted_length(text)..];
+    let end = tail.find(" #").into_iter().chain(tail.find("\t#")).min();
+    let code = &tail[..end.unwrap_or(tail.len())];
+    // A key needs a blank or the end of the line after its colon.
+    let key = code.trim_end().ends_with(':') || code.contains(": ") || code.contains(":\t");
+    // Only the colon may follow a quoted key.
+    key && (quoted_length(text) == 0 || code.trim_start().starts_with(':'))
+}
+
 // An indented line under a closed list or a model name may only open the next key,
 // at `depth`, the indentation of the keys of the block.
 fn continues_list(rest: &str, depth: usize) -> bool {
@@ -308,16 +320,8 @@ fn continues_list(rest: &str, depth: usize) -> bool {
     });
     next.is_some_and(|line| {
         let text = line.trim_start_matches([' ', '\t']);
-        // A `#` opens a comment only after a blank, and not inside quotes.
-        let tail = &text[quoted_length(text)..];
-        let end = tail.find(" #").into_iter().chain(tail.find("\t#")).min();
-        let code = &tail[..end.unwrap_or(tail.len())];
         let row = text.starts_with("- ") || text.starts_with("-\t");
-        // A key needs a blank or the end of the line after its colon.
-        let key = code.trim_end().ends_with(':') || code.contains(": ") || code.contains(":\t");
-        // Only the colon may follow a quoted key.
-        let key = key && (quoted_length(text) == 0 || code.trim_start().starts_with(':'));
-        indent_of(line) != depth || row || !key
+        indent_of(line) != depth || row || !opens_key(text)
     })
 }
 
