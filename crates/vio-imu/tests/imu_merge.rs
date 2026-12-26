@@ -1,4 +1,4 @@
-use vio_imu::{MotionSample, Preintegrated};
+use vio_imu::{MergeError, MotionSample, Preintegrated};
 use vio_math::Vec3;
 
 fn vector(values: [f64; 3]) -> Vec3<f64> {
@@ -58,4 +58,34 @@ fn matches_integration_of_the_concatenated_noncommuting_trace() {
         merged.rotation.matrix().into_rows(),
         whole.rotation.matrix().into_rows(),
     );
+}
+
+#[test]
+fn rejects_a_gap_and_an_overlap() {
+    let span = |from, to| interval(&[from, to].map(|t| sample(t, 0.0, [0.0; 3])));
+    let first = span(0, 2);
+
+    let gap = MergeError::Gap {
+        end_ns: 2_000_000_000,
+        start_ns: 3_000_000_000,
+    };
+    assert_eq!(first.merge(&span(3, 4)).unwrap_err(), gap);
+    let overlap = MergeError::Overlap {
+        end_ns: 2_000_000_000,
+        start_ns: 1_000_000_000,
+    };
+    assert_eq!(first.merge(&span(1, 4)).unwrap_err(), overlap);
+}
+
+#[test]
+fn rejects_a_different_bias_reference() {
+    let zero = vector([0.0; 3]);
+    let other = vector([0.0, 0.0, 0.01]);
+    let samples = [1, 2].map(|t| sample(t, 0.0, [0.0; 3]));
+    let first = interval(&[0, 1].map(|t| sample(t, 0.0, [0.0; 3])));
+
+    for (gyro, accel) in [(other, zero), (zero, other)] {
+        let second = <Preintegrated>::integrate(&samples, gyro, accel).unwrap();
+        assert_eq!(first.merge(&second).unwrap_err(), MergeError::BiasMismatch);
+    }
 }
