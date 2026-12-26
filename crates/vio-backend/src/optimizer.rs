@@ -1,3 +1,4 @@
+use crate::state_scale::validate_scale;
 use crate::{FrameHandle, KeyframeWindow, LmError, LmOptions, LmStop, LmTrial, NormalEquations};
 use vio_math::VioError;
 
@@ -30,7 +31,7 @@ impl<const W: usize> KeyframeWindow<W, f64> {
     /// Same as [`Self::optimize_lm_report`], solving each damped step in the units
     /// given by `scale`, as [`NormalEquations::scaled_damped_step`] does.
     /// The stop tolerances apply to the unscaled gradient and step.
-    /// An invalid scale is reported by the first trial that solves a step.
+    /// A non-finite, zero or negative scale is refused before the first evaluation.
     pub fn optimize_lm_scaled_report<const N: usize>(
         &mut self,
         frames: &[FrameHandle],
@@ -40,6 +41,7 @@ impl<const W: usize> KeyframeWindow<W, f64> {
         mut observe: impl FnMut(LmTrial),
     ) -> Result<(LmStop, f64), LmError> {
         options.validate().map_err(LmError::Numerical)?;
+        validate_scale(scale).map_err(LmError::Numerical)?;
         self.validate_selection(frames, N)
             .map_err(LmError::Window)?;
         let mut equations = evaluate(self)?;
