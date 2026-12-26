@@ -35,10 +35,11 @@ pub fn reanchor(
     old_host: &Se3<f64>,
     remaining: &[Se3<f64>],
 ) -> Result<Reanchor, VioError> {
-    // Inversion rejects nonfinite poses, including those after the chosen host.
-    old_host.inverse()?;
-    for new_host in remaining {
-        new_host.inverse()?;
+    // Rotations are finite by construction, so only translations need a check.
+    let finite =
+        |pose: &Se3<f64>| (pose.trans.into_rows().iter().flatten()).all(|value| value.is_finite());
+    if !finite(old_host) || !remaining.iter().all(finite) {
+        return Err(VioError::NonFiniteInput);
     }
     let mut best: Option<(f64, usize, InverseDepthLandmark)> = None;
     let mut unusable = false;
