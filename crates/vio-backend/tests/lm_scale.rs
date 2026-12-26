@@ -1,7 +1,7 @@
 use vio_backend::{
     FrameHandle, KeyframeWindow, LmError, LmOptions, NavigationState, NormalEquations,
 };
-use vio_math::{Se3, Vec3};
+use vio_math::{Se3, Vec3, VioError};
 
 fn one_trial() -> LmOptions {
     LmOptions {
@@ -80,4 +80,41 @@ fn unit_scale_matches_the_unscaled_report() {
     assert_eq!(scaled_report, plain_report);
     assert_eq!(scaled_trials, plain_trials);
     assert_eq!(velocity(&scaled, frame), velocity(&plain, other));
+}
+
+#[test]
+fn invalid_scale_is_refused_before_the_first_evaluation() {
+    let options = LmOptions {
+        max_trials: 0,
+        ..LmOptions::default()
+    };
+    let cases: [(&[f64], VioError); 5] = [
+        (&[0.0], VioError::InvalidParameter),
+        (&[-1.0], VioError::InvalidParameter),
+        (&[f64::NAN], VioError::NonFiniteInput),
+        (&[f64::INFINITY], VioError::NonFiniteInput),
+        (&[0.0, f64::NAN], VioError::NonFiniteInput),
+    ];
+    for (bad, expected) in cases {
+        let (mut window, frame) = window();
+        let mut scale = [1.0; 15];
+        scale[3..3 + bad.len()].copy_from_slice(bad);
+        let before = *window.get(frame).unwrap();
+        let mut calls = 0;
+        let mut inner = evaluate(frame);
+        let result = window.optimize_lm_scaled_report(
+            &[frame],
+            &scale,
+            options,
+            |window| {
+                calls += 1;
+                inner(window)
+            },
+            |_| {},
+        );
+
+        assert_eq!(result, Err(LmError::Numerical(expected)), "{bad:?}");
+        assert_eq!(calls, 0, "{bad:?}");
+        assert_eq!(*window.get(frame).unwrap(), before, "{bad:?}");
+    }
 }
