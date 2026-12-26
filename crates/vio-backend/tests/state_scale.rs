@@ -35,3 +35,45 @@ fn zero_negative_and_nonfinite_scales_are_refused() {
     let refused = singular.scaled_step(&[-1.0]);
     assert_eq!(refused, Err(VioError::InvalidParameter));
 }
+
+// Gaussian elimination, independent of the Cholesky factorization under test.
+fn dense_solve<const N: usize>(mut a: [[f64; N]; N], mut b: [f64; N]) -> [f64; N] {
+    for p in 0..N {
+        for r in p + 1..N {
+            let ratio = a[r][p] / a[p][p];
+            let pivot_row = a[p];
+            for (entry, pivot) in a[r].iter_mut().zip(pivot_row) {
+                *entry -= ratio * pivot;
+            }
+            b[r] -= ratio * b[p];
+        }
+    }
+    for p in (0..N).rev() {
+        let known: f64 = (p + 1..N).map(|c| a[p][c] * b[c]).sum();
+        b[p] = (b[p] - known) / a[p][p];
+    }
+    b
+}
+
+#[test]
+fn scaled_velocity_and_bias_blocks_match_the_dense_solve() {
+    // Coupled and diagonally dominant, hence positive definite.
+    let hessian: [[f64; 15]; 15] = core::array::from_fn(|i| {
+        core::array::from_fn(|j| {
+            let coupling = 1.0 / (1 + i + j) as f64;
+            coupling + if i == j { 4.0 + i as f64 } else { 0.0 }
+        })
+    });
+    let rhs = core::array::from_fn(|i| (i as f64 - 7.0) / 3.0);
+    // Pose stays in its own units; velocity, gyro and accel bias are scaled.
+    let scale = core::array::from_fn(|i| match i {
+        0..=5 => 1.0,
+        6..=8 => 10.0,
+        9..=11 => 1e-3,
+        _ => 1e-2,
+    });
+    let step = equations(hessian, rhs).scaled_step(&scale).unwrap();
+    for (actual, expected) in step.into_iter().zip(dense_solve(hessian, rhs)) {
+        assert!((actual - expected).abs() < 1e-12, "{actual} {expected}");
+    }
+}
