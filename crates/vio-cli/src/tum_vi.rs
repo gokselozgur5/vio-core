@@ -235,14 +235,22 @@ fn mapping(text: &str) -> Result<&str, VioError> {
     {
         return Err(VioError::InvalidParameter);
     }
+    let text_above = text[..start].trim_start_matches('\u{feff}');
     // The line that ends the block has to be a key, a document marker or an entry
     // of an enclosing sequence.
     let stray = rest.lines().next().is_some_and(|line| {
         let marker = matches!(line.split([' ', '\t']).next(), Some("---" | "..."));
         let text = line.trim_start_matches([' ', '\t']);
-        // A sequence entry can only end the block at a shallower indentation.
-        if text.starts_with("- ") || text.starts_with("-\t") {
-            return indent_of(line) == indent;
+        // A sequence entry can only end the block where it continues an enclosing sequence.
+        if is_entry(text) {
+            let above = text_above.lines().rev().find(|above| {
+                let rest = above.trim_start_matches(BLANK);
+                !rest.is_empty() && !rest.starts_with('#') && indent_of(above) <= indent_of(line)
+            });
+            return !above.is_some_and(|above| {
+                indent_of(above) == indent_of(line)
+                    && is_entry(above.trim_start_matches([' ', '\t']))
+            });
         }
         !(marker || opens_key(text))
     });
@@ -254,6 +262,11 @@ fn mapping(text: &str) -> Result<&str, VioError> {
 
 fn indent_of(line: &str) -> usize {
     line.len() - line.trim_start_matches([' ', '\t']).len()
+}
+
+// Whether `text`, a line without its indentation, opens a sequence entry.
+fn is_entry(text: &str) -> bool {
+    text.starts_with("- ") || text.starts_with("-\t")
 }
 
 // The indentation of the first line of the block that is not blank or a comment.
