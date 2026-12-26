@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 /// Why a dataset audit did not clear the streams for estimation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DatasetAuditError {
@@ -25,4 +27,75 @@ pub struct DatasetAuditReport {
     pub largest_inertial_gap_row: Option<usize>,
     /// Time covered by both streams.
     pub overlap_ns: u64,
+}
+
+/// Audits image and inertial stamps in nanoseconds. Input may be unordered:
+/// holes and overlap are measured in time order. A hole counts
+/// `round(gap / image_period_ns) - 1` missing images.
+pub fn audit_streams(
+    images_ns: &[i64],
+    inertial_ns: &[i64],
+    image_period_ns: i64,
+) -> Result<DatasetAuditReport, DatasetAuditError> {
+    if images_ns.is_empty() || inertial_ns.is_empty() {
+        return Err(DatasetAuditError::EmptyStream);
+    }
+    let period = u64::try_from(image_period_ns)
+        .ok()
+        .filter(|&period| period > 0)
+        .ok_or(DatasetAuditError::NonPositivePeriod)?;
+    let (images, inertial) = (time_order(images_ns), time_order(inertial_ns));
+
+    let (mut missing_images, mut first_missing_row) = (0_u64, None);
+    for (gap, row) in gaps(&images) {
+        let missing = (gap.saturating_add(period / 2) / period).saturating_sub(1);
+        if missing > 0 {
+            missing_images = missing_images.saturating_add(missing);
+            first_missing_row.get_or_insert(row);
+        }
+    }
+    // `min_by_key` keeps the earliest of equal gaps.
+    let largest = gaps(&inertial).min_by_key(|&(gap, _)| u64::MAX - gap);
+    let start = images.keys().next().max(inertial.keys().next());
+    let end = images.keys().next_back().min(inertial.keys().next_back());
+
+    Ok(DatasetAuditReport {
+        missing_images,
+        first_missing_row,
+        duplicate_times: images_ns.len() - images.len() + inertial_ns.len() - inertial.len(),
+        first_image_duplicate_row: first_duplicate(images_ns, &images),
+        first_inertial_duplicate_row: first_duplicate(inertial_ns, &inertial),
+        first_image_unordered_row: first_unordered(images_ns),
+        first_inertial_unordered_row: first_unordered(inertial_ns),
+        largest_inertial_gap_ns: largest.map_or(0, |(gap, _)| gap),
+        largest_inertial_gap_row: largest.map(|(_, row)| row),
+        overlap_ns: start
+            .zip(end)
+            .filter(|(start, end)| start < end)
+            .map_or(0, |(start, end)| end.abs_diff(*start)),
+    })
+}
+
+/// Each distinct stamp with the first row that holds it.
+fn time_order(stamps: &[i64]) -> BTreeMap<i64, usize> {
+    let mut rows = BTreeMap::new();
+    for (row, &stamp) in stamps.iter().enumerate() {
+        rows.entry(stamp).or_insert(row);
+    }
+    rows
+}
+
+/// Each step between neighboring stamps, with the row that ends it.
+fn gaps(rows: &BTreeMap<i64, usize>) -> impl Iterator<Item = (u64, usize)> + '_ {
+    rows.keys()
+        .zip(rows.iter().skip(1))
+        .map(|(&before, (&after, &row))| (after.abs_diff(before), row))
+}
+
+fn first_duplicate(stamps: &[i64], rows: &BTreeMap<i64, usize>) -> Option<usize> {
+    (0..stamps.len()).find(|&row| rows[&stamps[row]] != row)
+}
+
+fn first_unordered(stamps: &[i64]) -> Option<usize> {
+    stamps.windows(2).position(|w| w[1] < w[0]).map(|i| i + 1)
 }
