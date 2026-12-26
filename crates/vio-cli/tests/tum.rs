@@ -185,6 +185,27 @@ fn rejects_an_extrinsic_matrix_with_a_fifth_row() {
     assert_rejected("fifth-row", &[(LAST_ROW, fifth), (LAST_ROW, commented)]);
 }
 
+#[test]
+fn rejects_an_extrinsic_matrix_whose_rotation_is_not_a_rotation() {
+    let first = "  - [0.0, -1.0, 0.0, 0.1]\n";
+    let third = "  - [0.0, 0.0, 1.0, 0.3]\n";
+    let zero = "  - [0.0, 0.0, 0.0, 0.1]\n";
+    let reflection = "  - [0.0, 0.0, -1.0, 0.3]\n";
+    let shear = "  - [1.0, 0.0, 1.0, 0.3]\n";
+    let edits = [(first, zero), (third, reflection), (third, shear)];
+    assert_rejected("rotation", &edits);
+}
+
+#[test]
+fn accepts_an_extrinsic_rotation_written_with_six_decimals() {
+    let exact = "  - [0.0, -1.0, 0.0, 0.1]\n  - [1.0, 0.0, 0.0, 0.2]\n";
+    let rounded = "  - [0.955336, -0.295520, 0.0, 0.1]\n  - [0.295520, 0.955336, 0.0, 0.2]\n";
+    let root = fixture("six-decimals", &[150]);
+    let camera = load_edited(&root, exact, rounded).unwrap().camera;
+    assert_eq!(camera.t_cam_imu[0], [0.955336, -0.295520, 0.0, 0.1]);
+    let _ = fs::remove_dir_all(root);
+}
+
 // Key order of the camera block in the Kalibr "yaml formats" example.
 const KALIBR_ORDER: &str = "cam0:
   camera_model: pinhole
