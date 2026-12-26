@@ -62,3 +62,15 @@ fn rejects_invalid_sqrt_domains_and_singular_denominators() {
         Err(VioError::SingularMatrix)
     );
 }
+
+#[test]
+fn partly_underflowed_norm_is_refused() {
+    let camera = DoubleSphere::new([300.0, 300.0, 320.0, 240.0], 0.8, 0.6).unwrap();
+    assert_eq!(
+        camera.project(&ray(1.6e-162, 0.0, 1.6e-162)),
+        Err(VioError::InvalidProjection)
+    );
+    let expected = camera.project(&ray(1.0, 0.0, 1.0)).unwrap();
+    let small = camera.project(&ray(1e-150, 0.0, 1e-150)).unwrap();
+    assert!((small[0] - expected[0]).abs() < 1e-9);
+}
