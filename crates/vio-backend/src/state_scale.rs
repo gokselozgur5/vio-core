@@ -7,8 +7,18 @@ impl<const N: usize> NormalEquations<N> {
     /// With `S = diag(scale)`, this factors `(S H S) y = -S g` and returns
     /// `S y`. No damping is added. `scale[i]` is the size of one scaled unit
     /// of coordinate `i`.
+    ///
+    /// A non-finite scale or arithmetic returns `NonFiniteInput`, a zero or
+    /// negative scale returns `InvalidParameter`, and a scaled system that is
+    /// not positive definite returns `SingularMatrix`.
     pub fn scaled_step(&self, scale: &[f64; N]) -> Result<[f64; N], VioError> {
         self.validate_lm()?;
+        if !scale.iter().all(|value| value.is_finite()) {
+            return Err(VioError::NonFiniteInput);
+        }
+        if scale.iter().any(|&value| value <= 0.0) {
+            return Err(VioError::InvalidParameter);
+        }
         // Taking the factors in index order keeps both triangles bit-identical.
         let hessian = Matrix::<f64, N, N>::from_rows(core::array::from_fn(|i| {
             core::array::from_fn(|j| self.hessian[i][j] * scale[i.min(j)] * scale[i.max(j)])
