@@ -137,3 +137,15 @@ fn does_not_retry_a_backward_pass_that_diverges_with_support() {
         Err(KltError::Diverged)
     );
 }
+
+#[test]
+fn keeps_a_fast_border_track_when_the_retry_from_the_forward_endpoint_diverges() {
+    // The backward start at x = 3.5 lacks support, and x = 12.5 is out of reach.
+    let (before, after) = (blob(4.5), blob(12.5));
+    let reference = [GrayImage::new(&before, SIZE, SIDE).unwrap()];
+    let target = [GrayImage::new(&after, SIZE, SIDE).unwrap()];
+    let (position, distance) =
+        track_forward_backward(&reference, &target, (4.5, 32.0), (13.5, 32.0), 0.2).unwrap();
+    assert!((position.0 - 12.5).hypot(position.1 - 32.0) < 0.01);
+    assert!(distance < 0.01);
+}
