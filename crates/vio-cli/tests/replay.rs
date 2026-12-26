@@ -105,3 +105,25 @@ fn rejects_invalid_records_and_spans_without_emitting_csv() {
         assert!(stderr.contains(diagnostic), "{stderr}");
     }
 }
+
+#[test]
+fn a_reading_held_at_the_limit_replays_between_samples() {
+    let cases = [
+        ("0 0 35 0 0 0", 2_000),
+        ("0 0 0 0 0 160", 1_000),
+        ("0 0 35 0 0 0", 2_500_000),
+        ("0 0 35 0 0 0", 5_000_000),
+    ];
+    for (reading, frame_ns) in cases {
+        let first = format!("0 {reading}");
+        let last = format!("5000000 {reading}");
+        let frame = format!("{frame_ns} 1 1 0");
+        let imu = [&first, &last].map(|line| vio_cli::parse_imu(line).unwrap());
+        let record = vio_cli::parse_frame(&frame).unwrap();
+        let poses = vio_cli::replay(&imu, &[record.as_frame().unwrap()]);
+        assert_eq!(poses.map(|poses| poses.len()).ok(), Some(1), "{frame}");
+        let trace = format!("imu {first}\nframe {frame}\nimu {last}");
+        let streamed = vio_cli::replay_stream(trace.as_bytes(), 8);
+        assert_eq!(streamed.map(|s| s.poses.len()).ok(), Some(1), "{frame}");
+    }
+}
