@@ -74,7 +74,12 @@ macro_rules! impl_span {
                     let lerp = |a: Vec3<$scalar>, b: Vec3<$scalar>| {
                         let (a, b) = (a.into_rows(), b.into_rows());
                         Vec3::from_rows(core::array::from_fn(|i| {
-                            [(1.0 - weight) * a[i][0] + weight * b[i][0]]
+                            // Weighting equal readings can round past them.
+                            if a[i][0] == b[i][0] {
+                                [a[i][0]]
+                            } else {
+                                [(1.0 - weight) * a[i][0] + weight * b[i][0]]
+                            }
                         }))
                     };
                     MotionSample {
