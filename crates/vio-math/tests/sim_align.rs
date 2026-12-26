@@ -197,3 +197,15 @@ fn overflowing_cross_covariance_is_reported_as_non_finite() {
     let result = fit_f32(&cloud(1e10), &cloud(1e30)).err();
     assert_eq!(result, Some(VioError::NonFiniteInput));
 }
+
+#[test]
+fn single_precision_line_with_unequal_weights_is_singular() {
+    let line: Vec<Vec3<f32>> = long_line_f32(1_000_000, 1e3, 1.0)
+        .into_iter()
+        .map(|p| Vec3::from_rows(p.map(|v| [v])))
+        .collect();
+    let mut weights = vec![0.1_f32; line.len()];
+    weights[0] = 1.0;
+    let result = estimate_similarity(&line, &line, &weights).err();
+    assert_eq!(result, Some(VioError::SingularMatrix));
+}
