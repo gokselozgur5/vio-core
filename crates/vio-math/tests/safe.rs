@@ -19,7 +19,9 @@ fn read(name: &str, file: &str) -> String {
 /// Returns the text after leading whitespace and (nested) comments.
 fn skip_trivia(mut text: &str) -> &str {
     loop {
-        text = text.trim_start();
+        text = text.trim_start_matches(|c: char| {
+            c.is_whitespace() || matches!(c, '\u{200e}' | '\u{200f}')
+        });
         if text.starts_with("//") {
             text = text.find('\n').map_or("", |end| &text[end..]);
         } else if text.starts_with("/*") {
