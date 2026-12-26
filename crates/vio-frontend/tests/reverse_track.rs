@@ -42,3 +42,36 @@ fn measures_return_distance_in_level_zero_pixels() {
         assert_eq!(run(limit), Err(KltError::Diverged));
     }
 }
+
+#[test]
+fn rejects_an_occluded_patch_and_retains_its_equally_displaced_neighbor() {
+    let before = rasterize(|x, y| {
+        let local_x = if x < 34.0 { x - 21.0 } else { x - 45.0 };
+        (35.0 + local_x.powi(2) + (y - 32.0).powi(2)).min(230.0)
+    });
+    // Both features move two pixels right; a flat edge covers the lower left one.
+    let after = rasterize(|x, y| {
+        if x < 34.0 && y >= 29.0 {
+            60.0
+        } else {
+            before[y as usize * SIDE + (x as usize).saturating_sub(2)] as f64
+        }
+    });
+    let reference = [GrayImage::new(&before, SIZE, SIDE).unwrap()];
+    let target = [GrayImage::new(&after, SIZE, SIDE).unwrap()];
+    let (occluded, visible) = ((21.0, 32.0), (45.0, 32.0));
+
+    // The forward pass alone accepts the covered patch.
+    assert!(track(&reference, &target, occluded, occluded).is_ok());
+    assert_eq!(
+        track_forward_backward(&reference, &target, occluded, occluded, 0.2),
+        Err(KltError::Diverged)
+    );
+    let (_, rejected) =
+        track_forward_backward(&reference, &target, occluded, occluded, 2.0).unwrap();
+    assert!(rejected > 1.0);
+    let (position, distance) =
+        track_forward_backward(&reference, &target, visible, visible, 0.2).unwrap();
+    assert!((position.0 - 47.0).hypot(position.1 - 32.0) < 0.01);
+    assert!(distance < 0.01);
+}
