@@ -645,6 +645,16 @@ fn rejects_a_sequence_entry_that_continues_no_enclosing_sequence() {
 }
 
 #[test]
+fn accepts_a_bare_sequence_entry_shallower_than_the_cam0_block() {
+    let rig = format!("rigs:\n- name: a\n{}", indented(CAMCHAIN));
+    let rig = rig.split("  cam1:").next().unwrap();
+    let ends = ["-", "-\n  name: b"];
+    assert_loads("bare", &ends.map(|end| format!("{rig}{end}\n")));
+    let from = "resolution: [512, 512]";
+    assert_rejected("bare-beside", &[(from, &format!("{from}\n-"))]);
+}
+
+#[test]
 fn rejects_a_flow_collection_that_ends_the_cam0_block() {
     let from = "resolution: [512, 512]";
     for line in ["{a: b}", "[a: b]"] {
