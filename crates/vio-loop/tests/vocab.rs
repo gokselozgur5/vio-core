@@ -44,3 +44,22 @@ fn separates_two_families_with_stable_leaf_numbers() {
         assert_eq!(vocabulary.query(&[0xFC]), Ok(1));
     }
 }
+
+#[test]
+fn clears_a_centre_bit_on_a_tied_vote() {
+    let words: [&[u8]; 3] = [&[0x00], &[0xFF], &[0x03]];
+    let vocabulary = Vocabulary::<3>::train(&words, 2, 1).unwrap();
+    // Equidistant from 0x00 and 0xFF, but not from 0x03 and 0xFF.
+    assert_eq!(vocabulary.query(&[0x3C]), Ok(0));
+}
+
+#[test]
+fn keeps_the_centre_of_an_emptied_cluster() {
+    let words: [&[u8]; 5] = [&[14], &[8], &[9], &[4], &[5]];
+    let vocabulary = Vocabulary::<4>::train(&words, 3, 1).unwrap();
+    for (word, leaf) in words.iter().zip([0, 1, 1, 0, 0]) {
+        assert_eq!(vocabulary.query(word), Ok(leaf));
+    }
+    // The third cluster loses every word and keeps its last centre, 0x01.
+    assert_eq!(vocabulary.query(&[1]), Ok(2));
+}
