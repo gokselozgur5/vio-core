@@ -1,6 +1,9 @@
 #![forbid(unsafe_code)]
 
-use vio_cli::{align_rigid, align_similarity, AlignError, TimedPose};
+use vio_cli::{
+    align_rigid, align_similarity, write_metrics_csv, write_metrics_json, AlignError, Alignment,
+    SequenceMetrics, TimedPose,
+};
 use vio_math::{Se3, So3, Vec3};
 
 const PLANAR: [[f64; 3]; 3] = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
@@ -63,5 +66,39 @@ fn rejects_collinear_tracks_with_rounded_coordinates() {
             .map(|i| [0.1, 0.2, 0.3].map(|step| f64::from(i) * step))
             .collect();
         assert_both_reject(&line, &line, AlignError::Unobservable);
+    }
+}
+
+fn record(alignment: Alignment, scale: f64) -> SequenceMetrics {
+    SequenceMetrics {
+        sequence: "planar".to_string(),
+        matched: 3,
+        discarded: 0,
+        skipped: 0,
+        alignment,
+        scale,
+        ate_rmse_m: 0.0,
+        rpe_translation_rmse_m: 0.0,
+        rpe_rotation_rmse_rad: 0.0,
+        rpe_interval_ns: 1,
+    }
+}
+
+#[test]
+fn both_writers_label_the_chosen_alignment() {
+    for (alignment, scale, label) in [(Alignment::Sim3, 2.0, "sim3"), (Alignment::Se3, 1.0, "se3")]
+    {
+        let records = [record(alignment, scale)];
+        let (mut csv, mut json) = (Vec::new(), Vec::new());
+        write_metrics_csv(&mut csv, &records).unwrap();
+        write_metrics_json(&mut json, &records).unwrap();
+        let csv = String::from_utf8(csv).unwrap();
+        let json = String::from_utf8(json).unwrap();
+        assert!(
+            csv.contains(&format!(",0,0,{label},{scale},m,rad,")),
+            "{csv}"
+        );
+        let fields = format!("\"alignment\":\"{label}\",\"scale\":{scale},");
+        assert!(json.contains(&fields), "{json}");
     }
 }
