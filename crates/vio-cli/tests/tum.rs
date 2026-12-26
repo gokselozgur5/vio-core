@@ -482,3 +482,14 @@ fn accepts_a_key_with_a_hash_after_a_calibration_list() {
     let to = "resolution: [512, 512]\n  a#b: 1";
     assert_loads("hash-key", &[CAMCHAIN.replace(from, to)]);
 }
+
+#[test]
+fn accepts_a_key_or_nested_mapping_after_a_calibration_list() {
+    let from = "resolution: [512, 512]";
+    let key = "resolution: [512, 512]\n  rostopic: /cam0";
+    let nested = "resolution: [512, 512]\n  other:\n    a: 1";
+    assert_loads(
+        "next-key",
+        &[key, nested].map(|to| CAMCHAIN.replace(from, to)),
+    );
+}
