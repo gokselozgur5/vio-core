@@ -44,18 +44,7 @@ where
             return Err(VioError::SingularMatrix);
         }
     }
-    let mut solution = [[T::ZERO]; N];
-    for (i, row) in upper[..N].iter().enumerate().rev() {
-        let value = row[i + 1..]
-            .iter()
-            .zip(&solution[i + 1..])
-            .fold(transformed[i][0], |value, (&a, &[x])| value - a * x);
-        let x = value / row[i];
-        if !x.is_finite() {
-            return Err(VioError::NonFiniteInput);
-        }
-        solution[i][0] = x;
-    }
+    let solution = back_substitute(&upper, &transformed, N)?;
     Ok(Matrix::from_rows(solution))
 }
 
@@ -90,4 +79,28 @@ where
         }
     }
     Ok(())
+}
+
+/// Solves the leading `rank` triangle and leaves the other unknowns at zero.
+fn back_substitute<T, const M: usize, const N: usize>(
+    upper: &[[T; N]; M],
+    transformed: &[[T; 1]; M],
+    rank: usize,
+) -> Result<[[T; 1]; N], VioError>
+where
+    T: Scalar + Add<Output = T> + Sub<Output = T> + Mul<Output = T> + Div<Output = T>,
+{
+    let mut solution = [[T::ZERO]; N];
+    for (i, row) in upper[..rank].iter().enumerate().rev() {
+        let value = row[i + 1..rank]
+            .iter()
+            .zip(&solution[i + 1..rank])
+            .fold(transformed[i][0], |value, (&a, &[x])| value - a * x);
+        let x = value / row[i];
+        if !x.is_finite() {
+            return Err(VioError::NonFiniteInput);
+        }
+        solution[i][0] = x;
+    }
+    Ok(solution)
 }
