@@ -1115,3 +1115,18 @@ fn rejects_a_second_calibration_key_after_an_explicit_key_marker() {
     let edits = texts.each_ref().map(|text| (CAMCHAIN, text.as_str()));
     assert_rejected("explicit-key-twice", &edits);
 }
+
+#[test]
+fn rejects_a_second_calibration_key_after_an_anchor_or_a_tag() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let keys = [
+        "&x resolution: [640, 480]",
+        "k: 1\n  !!str resolution: [640, 480]",
+        "&x !!str 'intrinsics': [1.0, 1.0, 1.0, 1.0]",
+        "? &x resolution\n  : [640, 480]",
+        "? !!str \"camera_model\"\n  : pinhole",
+    ];
+    let texts = keys.map(|key| format!("{block}  {key}\n"));
+    let edits = texts.each_ref().map(|text| (CAMCHAIN, text.as_str()));
+    assert_rejected("anchored-key-twice", &edits);
+}
