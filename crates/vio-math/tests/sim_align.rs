@@ -36,3 +36,42 @@ fn negligible_weight_does_not_drag_the_fit() {
     let sim = fit(&source, &target, &[1., 1., 1., 1., 1e-12]).unwrap();
     assert_near(sim, 1e-9);
 }
+
+#[test]
+fn noisy_correspondences_recover_the_scale() {
+    let mut target = TARGET;
+    for (i, p) in target.iter_mut().enumerate() {
+        for (j, v) in p.iter_mut().enumerate() {
+            *v += if (i + j) % 2 == 0 { 0.004 } else { -0.003 };
+        }
+    }
+    assert_near(fit(&SOURCE, &target, &[1.0; 4]).unwrap(), 0.02);
+}
+
+#[test]
+fn collinear_points_are_singular() {
+    let line = [[0., 0., 0.], [0.3, 0.1, 0.7], [0.9, 0.3, 2.1]];
+    for (source, target) in [(&line[..], &TARGET[..3]), (&SOURCE[..3], &line[..])] {
+        let result = fit(source, target, &[1.0; 3]);
+        assert_eq!(result, Err(VioError::SingularMatrix));
+    }
+}
+
+#[test]
+fn unusable_weights_are_rejected() {
+    for weights in [[0.0; 4], [1.0, 1.0, 1.0, -1.0]] {
+        let result = fit(&SOURCE, &TARGET, &weights);
+        assert_eq!(result, Err(VioError::InvalidParameter));
+    }
+}
+
+#[test]
+fn mirrored_target_never_returns_a_reflection() {
+    let source = [[0., 0., 0.], [3., 0., 0.], [0., 2., 0.], [0., 0., 1.]];
+    let mirrored = source.map(|[x, y, z]| [-x, y, z]);
+    let rot = fit(&source, &mirrored, &[1.0; 4]).unwrap().rot;
+    let [a, b, c] = rot.matrix().into_rows();
+    let det = a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0])
+        + a[2] * (b[0] * c[1] - b[1] * c[0]);
+    assert!((det - 1.0).abs() < 1e-12, "determinant {det}");
+}
