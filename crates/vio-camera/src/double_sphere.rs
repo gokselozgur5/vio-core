@@ -50,8 +50,9 @@ where
         if ![x, y, z].into_iter().all(Scalar::is_finite) {
             return Err(VioError::NonFiniteInput);
         }
-        let d1 = checked_sqrt(x * x + y * y + z * z)?;
-        if d1 == T::ZERO || z <= (T::ZERO - self.w2) * d1 {
+        let squared = x * x + y * y + z * z;
+        let d1 = checked_sqrt(squared)?;
+        if squared * T::EPSILON == T::ZERO || z <= (T::ZERO - self.w2) * d1 {
             return Err(VioError::InvalidProjection);
         }
         let k = self.xi * d1 + z;
