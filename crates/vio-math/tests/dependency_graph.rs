@@ -108,7 +108,20 @@ fn other_toml_spellings_of_an_edge_are_seen() {
         "[dependencies]\nnalgebra.workspace = true\n",
         "[dependencies]\nvio-la = { package = \"nalgebra\", version = \"0.33\" }\n",
         "[dependencies.vio-la]\npackage = \"nalgebra\"\n",
+        "[dependencies] # see [REQ-019]\nnalgebra = \"0.33\"\n",
+        "[dependencies]\nvio-la = { package = 'nalgebra', version = '0.33' }\n",
+        "[dependencies]\nvio-la = { path = \"../package/la\", package = \"nalgebra\" }\n",
     ] {
         assert_eq!(violations("vio-imu", manifest), ["nalgebra"], "{manifest}");
+    }
+}
+
+#[test]
+fn comments_are_not_dependencies() {
+    for manifest in [
+        "[dependencies]\n# nalgebra = \"0.33\"\n",
+        "[dependencies]\nvio-math = { path = \"../vio-math\" } # package = \"nalgebra\"\n",
+    ] {
+        assert!(violations("vio-imu", manifest).is_empty(), "{manifest}");
     }
 }
