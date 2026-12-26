@@ -266,6 +266,20 @@ fn entry<'a>(block: &'a str, key: &str) -> Result<&'a str, VioError> {
     found.ok_or(VioError::InvalidParameter)
 }
 
+// An indented line under a closed list may only open the next matrix row or key.
+// Unindented lines are not judged here.
+fn continues_list(rest: &str) -> bool {
+    let next = rest.lines().skip(1).find(|line| {
+        let line = line.trim();
+        !line.is_empty() && !line.starts_with('#')
+    });
+    next.is_some_and(|line| {
+        let text = line.trim_start_matches([' ', '\t']);
+        let code = text.split('#').next().unwrap_or("");
+        text.len() < line.len() && !text.starts_with('-') && !code.contains(':')
+    })
+}
+
 // Parses a `[...]` list alone on its line bar a comment, and returns the text after it.
 fn list<const N: usize>(text: &str) -> Result<([f64; N], &str), VioError> {
     let (body, rest) = text
@@ -274,7 +288,7 @@ fn list<const N: usize>(text: &str) -> Result<([f64; N], &str), VioError> {
         .and_then(|body| body.split_once(']'))
         .ok_or(VioError::InvalidParameter)?;
     let tail = rest.lines().next().unwrap_or("").trim();
-    if !(tail.is_empty() || tail.starts_with('#')) {
+    if !(tail.is_empty() || tail.starts_with('#')) || continues_list(rest) {
         return Err(VioError::InvalidParameter);
     }
     let values = body
