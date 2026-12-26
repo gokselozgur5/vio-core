@@ -94,3 +94,31 @@ fn applies_the_documented_near_parallel_threshold() {
     let error = (above.first_depth - 5e7).abs() / 5e7;
     assert!(error < 1e-9, "{}", above.first_depth);
 }
+
+fn single(coordinates: [f32; 3]) -> Vec3<f32> {
+    Vec3::from_rows(coordinates.map(|coordinate| [coordinate]))
+}
+
+#[test]
+fn reconstructs_points_in_single_precision() {
+    let rows = [[0.0, 0.0, -1.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]];
+    let turned = So3::<f32>::from_matrix(Matrix::from_rows(rows)).unwrap();
+    let pair = RayPair {
+        first: single([0.5, 0.0, 2.0]),
+        second: single([0.0, 0.0, 1.0]),
+    };
+    let found = pair
+        .triangulate(&turned, &single([2.0, 0.0, 2.0]), 0.1)
+        .unwrap();
+    for ([actual], expected) in found.point.into_rows().into_iter().zip([0.5, 0.0, 2.0]) {
+        assert!((actual - expected).abs() < 1e-5, "{actual} != {expected}");
+    }
+    assert!((found.second_depth - 1.5).abs() < 1e-5);
+
+    let narrow = RayPair {
+        first: single([0.0, 0.0, 1.0]),
+        second: single([-3e-4, 0.0, 1.0]),
+    };
+    let rejected = narrow.triangulate(&So3::identity(), &single([1.0, 0.0, 0.0]), 1.0);
+    assert_eq!(rejected, Err(VioError::SingularMatrix));
+}
