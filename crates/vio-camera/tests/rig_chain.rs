@@ -38,3 +38,25 @@ fn noncommuting_pair_recovers_each_baseline() {
     let backward = relative_extrinsic(&c1, &c0).unwrap();
     close(&backward, [0.0; 3], [1.0, 0.0, 2.0]);
 }
+
+#[test]
+fn three_camera_chain_closes_to_identity() {
+    let [c0, c1, c2] = rig();
+    let t01 = relative_extrinsic(&c0, &c1).unwrap();
+    let t12 = relative_extrinsic(&c1, &c2).unwrap();
+    let t20 = relative_extrinsic(&c2, &c0).unwrap();
+    let chain = t01.compose(&t12).unwrap().compose(&t20).unwrap();
+    for point in [[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]] {
+        close(&chain, point, point);
+    }
+}
+
+#[test]
+fn duplicate_camera_id_is_rejected() {
+    let [c0, mut c1, _] = rig();
+    c1.id = c0.id;
+    assert_eq!(
+        relative_extrinsic(&c0, &c1),
+        Err(VioError::InvalidParameter)
+    );
+}
