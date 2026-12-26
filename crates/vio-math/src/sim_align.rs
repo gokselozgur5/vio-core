@@ -51,6 +51,28 @@ fn check<T: Scalar>(source: &[Vec3<T>], target: &[Vec3<T>], weights: &[T]) -> Re
     Ok(largest)
 }
 
+/// Running sum that carries what each addition rounds away (Kahan), so the
+/// error does not grow with the number of terms.
+#[derive(Clone, Copy)]
+struct Sum<T> {
+    value: T,
+    excess: T,
+}
+
+impl<T: Scalar + Add<Output = T> + Sub<Output = T>> Sum<T> {
+    const ZERO: Self = Sum {
+        value: T::ZERO,
+        excess: T::ZERO,
+    };
+
+    fn add(&mut self, term: T) {
+        let term = term - self.excess;
+        let next = self.value + term;
+        self.excess = next - self.value - term;
+        self.value = next;
+    }
+}
+
 /// Weighted centroids, source-to-target cross covariance and source variance.
 struct Moments<T> {
     source: [T; 3],
@@ -95,6 +117,8 @@ where
     }
     m.source = core::array::from_fn(|i| near_p[i] + rest_p[i]);
     m.target = core::array::from_fn(|i| near_q[i] + rest_q[i]);
+    let mut cross = [[Sum::ZERO; 3]; 3];
+    let mut variance = Sum::ZERO;
     for ((p, q), &w) in source.iter().zip(target).zip(weights) {
         let (p, q) = (p.into_rows(), q.into_rows());
         let (raw_p, raw_q) = (p.map(|[v]| v), q.map(|[v]| v));
@@ -105,11 +129,15 @@ where
         let half_ulp = T::EPSILON / (T::ONE + T::ONE);
         let noise = |raw, other| share(w) * half_ulp * peak(raw) * peak(other);
         m.rounding = m.rounding + noise(raw_p, q) + noise(raw_q, p);
-        for (row, &a) in m.cross.iter_mut().zip(&p) {
-            *row = core::array::from_fn(|j| row[j] + share(w) * a * q[j]);
+        for (row, &a) in cross.iter_mut().zip(&p) {
+            row.iter_mut()
+                .zip(q)
+                .for_each(|(s, b)| s.add(share(w) * a * b));
         }
-        m.variance = m.variance + share(w) * (p[0] * p[0] + p[1] * p[1] + p[2] * p[2]);
+        variance.add(share(w) * (p[0] * p[0] + p[1] * p[1] + p[2] * p[2]));
     }
+    m.cross = cross.map(|row| row.map(|s| s.value));
+    m.variance = variance.value;
     Ok(m)
 }
 
