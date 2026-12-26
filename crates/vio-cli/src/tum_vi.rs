@@ -266,7 +266,7 @@ fn entry<'a>(block: &'a str, key: &str) -> Result<&'a str, VioError> {
     found.ok_or(VioError::InvalidParameter)
 }
 
-// An indented line under a closed list may only open the next matrix row or key.
+// An indented line under a closed list may only open the next key.
 // Unindented lines are not judged here.
 fn continues_list(rest: &str) -> bool {
     let next = rest.lines().skip(1).find(|line| {
@@ -275,20 +275,23 @@ fn continues_list(rest: &str) -> bool {
     });
     next.is_some_and(|line| {
         let text = line.trim_start_matches([' ', '\t']);
-        let code = text.split('#').next().unwrap_or("");
-        text.len() < line.len() && !text.starts_with('-') && !code.contains(':')
+        // A `#` opens a comment only after a blank.
+        let end = text.find(" #").into_iter().chain(text.find("\t#")).min();
+        let code = &text[..end.unwrap_or(text.len())];
+        let row = text.starts_with("- ") || text.starts_with("-\t");
+        text.len() < line.len() && (row || !code.contains(':'))
     })
 }
 
 // Parses a `[...]` list alone on its line bar a comment, and returns the text after it.
-fn list<const N: usize>(text: &str) -> Result<([f64; N], &str), VioError> {
+fn row<const N: usize>(text: &str) -> Result<([f64; N], &str), VioError> {
     let (body, rest) = text
         .trim_start_matches(BLANK)
         .strip_prefix('[')
         .and_then(|body| body.split_once(']'))
         .ok_or(VioError::InvalidParameter)?;
     let tail = rest.lines().next().unwrap_or("").trim();
-    if !(tail.is_empty() || tail.starts_with('#')) || continues_list(rest) {
+    if !(tail.is_empty() || tail.starts_with('#')) {
         return Err(VioError::InvalidParameter);
     }
     let values = body
@@ -301,6 +304,15 @@ fn list<const N: usize>(text: &str) -> Result<([f64; N], &str), VioError> {
     }
     let values = values.try_into().map_err(|_| VioError::InvalidParameter)?;
     Ok((values, rest))
+}
+
+// Parses a list that no matrix row or stray value may follow.
+fn list<const N: usize>(text: &str) -> Result<[f64; N], VioError> {
+    let (values, rest) = row(text)?;
+    if continues_list(rest) {
+        return Err(VioError::InvalidParameter);
+    }
+    Ok(values)
 }
 
 // Returns the text from the first character that is neither blank nor in a comment.
@@ -317,15 +329,16 @@ fn skip_comments(mut text: &str) -> &str {
 // Reads four consecutive `- [...]` rows that end in the homogeneous row.
 fn transform(mut text: &str) -> Result<[[f64; 4]; 4], VioError> {
     let mut rows = [[0.0; 4]; 4];
-    for row in &mut rows {
+    for values in &mut rows {
         let value = skip_comments(text)
             .strip_prefix('-')
             .map(|value| value.trim_start_matches([' ', '\t']))
             .filter(|value| value.starts_with('['))
             .ok_or(VioError::InvalidParameter)?;
-        (*row, text) = list(value)?;
+        (*values, text) = row(value)?;
     }
-    if skip_comments(text).starts_with('-') || rows[3] != [0.0, 0.0, 0.0, 1.0] {
+    let fifth = skip_comments(text).starts_with('-');
+    if fifth || continues_list(text) || rows[3] != [0.0, 0.0, 0.0, 1.0] {
         return Err(VioError::InvalidParameter);
     }
     Ok(rows)
@@ -342,8 +355,8 @@ fn parse_camchain(text: &str) -> Result<FisheyeCalibration, VioError> {
             line.starts_with([' ', '\t']) && plain == model
         })
     };
-    let resolution = list::<2>(entry(block, "resolution:")?)?.0;
-    let intrinsics = list::<4>(entry(block, "intrinsics:")?)?.0;
+    let resolution = list::<2>(entry(block, "resolution:")?)?;
+    let intrinsics = list::<4>(entry(block, "intrinsics:")?)?;
     if !has("camera_model:", "pinhole")?
         || !has("distortion_model:", "equidistant")?
         || resolution.iter().any(|v| *v < 1.0 || v.fract() != 0.0)
@@ -355,7 +368,7 @@ fn parse_camchain(text: &str) -> Result<FisheyeCalibration, VioError> {
     Ok(FisheyeCalibration {
         resolution: resolution.map(|v| v as usize),
         intrinsics,
-        coefficients: list(entry(block, "distortion_coeffs:")?)?.0,
+        coefficients: list(entry(block, "distortion_coeffs:")?)?,
         t_cam_imu: transform(entry(block, "T_cam_imu:")?)?,
     })
 }
