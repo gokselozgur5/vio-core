@@ -191,12 +191,25 @@ fn load_images(cam0: &Path, imu: &[MotionSample<f64>]) -> Result<Vec<TumViImage>
         .collect()
 }
 
-// Reads the `index`th bracketed list after `key`. Lists may span lines.
-fn list<const N: usize>(block: &str, key: &str, index: usize) -> Result<[f64; N], VioError> {
-    let (_, rest) = block.split_once(key).ok_or(VioError::InvalidParameter)?;
-    let (body, _) = rest
-        .split('[')
-        .nth(index + 1)
+const BLANK: [char; 4] = [' ', '\t', '\r', '\n'];
+
+// Returns the text after `key` where it first opens a line of the block.
+fn entry<'a>(block: &'a str, key: &str) -> Result<&'a str, VioError> {
+    let mut end = 0;
+    for line in block.split_inclusive('\n') {
+        end += line.len();
+        if let Some(value) = line.trim_start_matches(BLANK).strip_prefix(key) {
+            return Ok(&block[end - value.len()..]);
+        }
+    }
+    Err(VioError::InvalidParameter)
+}
+
+// Parses a `[...]` list preceded only by blanks and returns the text after it.
+fn list<const N: usize>(text: &str) -> Result<([f64; N], &str), VioError> {
+    let (body, rest) = text
+        .trim_start_matches(BLANK)
+        .strip_prefix('[')
         .and_then(|body| body.split_once(']'))
         .ok_or(VioError::InvalidParameter)?;
     let values = body
@@ -207,15 +220,16 @@ fn list<const N: usize>(block: &str, key: &str, index: usize) -> Result<[f64; N]
     if !values.iter().all(|value| value.is_finite()) {
         return Err(VioError::NonFiniteInput);
     }
-    values.try_into().map_err(|_| VioError::InvalidParameter)
+    let values = values.try_into().map_err(|_| VioError::InvalidParameter)?;
+    Ok((values, rest))
 }
 
 fn parse_camchain(text: &str) -> Result<FisheyeCalibration, VioError> {
     let (_, rest) = text.split_once("cam0:").ok_or(VioError::InvalidParameter)?;
     let block = rest.split("\ncam1:").next().unwrap_or(rest);
     let has = |entry: &str| block.lines().any(|line| line.trim() == entry);
-    let resolution = list::<2>(block, "resolution:", 0)?;
-    let intrinsics = list::<4>(block, "intrinsics:", 0)?;
+    let resolution = list::<2>(entry(block, "resolution:")?)?.0;
+    let intrinsics = list::<4>(entry(block, "intrinsics:")?)?.0;
     if !has("camera_model: pinhole")
         || !has("distortion_model: equidistant")
         || resolution.iter().any(|v| *v < 1.0 || v.fract() != 0.0)
@@ -224,11 +238,16 @@ fn parse_camchain(text: &str) -> Result<FisheyeCalibration, VioError> {
     {
         return Err(VioError::InvalidParameter);
     }
-    let row = |index| list::<4>(block, "T_cam_imu:", index);
+    let extrinsics = entry(block, "T_cam_imu:")?;
+    let row = |index| {
+        let bracket = extrinsics.match_indices('[').nth(index);
+        let (at, _) = bracket.ok_or(VioError::InvalidParameter)?;
+        list::<4>(&extrinsics[at..]).map(|(values, _)| values)
+    };
     Ok(FisheyeCalibration {
         resolution: resolution.map(|v| v as usize),
         intrinsics,
-        coefficients: list(block, "distortion_coeffs:", 0)?,
+        coefficients: list(entry(block, "distortion_coeffs:")?)?.0,
         t_cam_imu: [row(0)?, row(1)?, row(2)?, row(3)?],
     })
 }
