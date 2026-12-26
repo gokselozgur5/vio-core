@@ -63,3 +63,50 @@ fn two_half_increments_recover_the_full_motion() {
     let full = start().compose(&half).unwrap().compose(&half).unwrap();
     close(full, end.rot, end.trans.into_rows().map(|[x]| x));
 }
+
+mod single {
+    use core::f32::consts::{FRAC_1_SQRT_2 as H, FRAC_PI_2, FRAC_PI_4};
+    use vio_math::{Matrix, Se3, So3};
+
+    // Inputs reach 5, where one f32 step is 4.8e-7: this allows about four such
+    // rounding steps and stays far below any wrong pose.
+    const TOLERANCE: f32 = 2e-6;
+
+    fn pose(turn: [f32; 3], trans: [f32; 3]) -> Se3<f32> {
+        Se3 {
+            rot: So3::exp(&Matrix::from_rows(turn.map(|x| [x]))).unwrap(),
+            trans: Matrix::from_rows(trans.map(|x| [x])),
+        }
+    }
+
+    fn close(actual: Se3<f32>, expected: Se3<f32>) {
+        let rows = actual.rot.matrix().into_rows().into_iter();
+        let rot = rows.zip(expected.rot.matrix().into_rows());
+        let trans = actual.trans.into_rows().into_iter();
+        let trans = trans.zip(expected.trans.into_rows());
+        let rot = rot.flat_map(|(a, b)| a.into_iter().zip(b));
+        for (a, b) in rot.chain(trans.map(|([a], [b])| (a, b))) {
+            assert!((a - b).abs() < TOLERANCE, "{a} != {b}");
+        }
+    }
+
+    #[test]
+    fn midpoints_and_endpoints_hold_in_f32() {
+        let quarter = pose([0.0, 0.0, FRAC_PI_2], [1.0, 1.0, 0.0]);
+        let tilted = pose([FRAC_PI_2, 0.0, 0.0], [2.0, 3.0, 4.0]);
+        let identity_mid = [H, 1.0 - H, 0.0];
+        let tilted_mid = [2.0 + H, 3.0, 5.0 - H];
+        for (start, trans) in [(Se3::identity(), identity_mid), (tilted, tilted_mid)] {
+            let end = start.compose(&quarter).unwrap();
+            let turn = pose([0.0, 0.0, FRAC_PI_4], [0.0; 3]).rot;
+            let rot = start.rot.compose(&turn).unwrap();
+            let expected = Se3 {
+                rot,
+                ..pose([0.0; 3], trans)
+            };
+            for (fraction, expected) in [(0.0, start), (0.5, expected), (1.0, end)] {
+                close(start.interpolate(&end, fraction).unwrap(), expected);
+            }
+        }
+    }
+}
