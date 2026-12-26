@@ -157,13 +157,15 @@ impl<'a, T: Scalar> UndistortMap<'a, T> {
 
 impl<'a, T: PixelCoord> UndistortMap<'a, T> {
     /// Interpolates a source location only when all four neighbors are valid.
+    ///
+    /// Coordinates on or beyond the last column or row are rejected.
     pub fn interpolate(&self, [x, y]: [T; 2]) -> Result<[T; 2], VioError> {
         if !x.is_finite() || !y.is_finite() {
             return Err(VioError::NonFiniteInput);
         }
         let ix = x.floor_index().ok_or(VioError::InvalidProjection)?;
         let iy = y.floor_index().ok_or(VioError::InvalidProjection)?;
-        if ix + 1 >= self.width || iy + 1 >= self.height {
+        if ix >= self.width - 1 || iy >= self.height - 1 {
             return Err(VioError::InvalidProjection);
         }
         let corners = [
