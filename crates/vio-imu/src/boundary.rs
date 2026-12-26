@@ -78,7 +78,18 @@ macro_rules! impl_span {
                             if a[i][0] == b[i][0] {
                                 [a[i][0]]
                             } else {
-                                [(1.0 - weight) * a[i][0] + weight * b[i][0]]
+                                let (a, b) = (a[i][0], b[i][0]);
+                                let value = (1.0 - weight) * a + weight * b;
+                                let (low, high) = if a <= b { (a, b) } else { (b, a) };
+                                // The sum rounds twice and can leave the interval.
+                                // Plain comparisons let a NaN through to integrate.
+                                [if value > high {
+                                    high
+                                } else if value < low {
+                                    low
+                                } else {
+                                    value
+                                }]
                             }
                         }))
                     };
