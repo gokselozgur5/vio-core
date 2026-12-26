@@ -78,6 +78,22 @@ fn lists_a_different_alignment_as_not_comparable() {
 }
 
 #[test]
+fn scale_does_not_decide_whether_runs_are_comparable() {
+    let sim3 = |ate_rmse_m, scale| SequenceMetrics {
+        alignment: Alignment::Sim3,
+        scale,
+        ..run("D", ate_rmse_m)
+    };
+    let report = compare_reports(&[sim3(1.0, 1.5)], &[sim3(3.0, 2.0)]).unwrap();
+    assert!(report.not_comparable.is_empty());
+    assert_eq!(report.changes.len(), 1);
+    assert_eq!(report.changes[0].ate_rmse_m, 2.0);
+    let report = compare_reports(&[run("D", 1.0)], &[sim3(3.0, 1.0)]).unwrap();
+    assert_eq!(report.not_comparable, ["D"]);
+    assert!(report.changes.is_empty());
+}
+
+#[test]
 fn rejects_non_finite_values_even_in_unmatched_runs() {
     for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
         for field in 0..3 {
