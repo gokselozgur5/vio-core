@@ -279,7 +279,9 @@ fn continues_list(rest: &str) -> bool {
         let end = text.find(" #").into_iter().chain(text.find("\t#")).min();
         let code = &text[..end.unwrap_or(text.len())];
         let row = text.starts_with("- ") || text.starts_with("-\t");
-        text.len() < line.len() && (row || !code.contains(':'))
+        // A key needs a blank or the end of the line after its colon.
+        let key = code.trim_end().ends_with(':') || code.contains(": ") || code.contains(":\t");
+        text.len() < line.len() && (row || !key)
     })
 }
 
