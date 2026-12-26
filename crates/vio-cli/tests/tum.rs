@@ -391,3 +391,19 @@ fn accepts_comments_between_extrinsic_matrix_rows() {
     ];
     assert_loads("row-comment", &texts.map(|to| CAMCHAIN.replace(row, &to)));
 }
+
+#[test]
+fn rejects_a_second_cam0_block() {
+    let block = CAMCHAIN.split("cam1:").next().unwrap();
+    let second = block.replace("190.0", "999.0");
+    let appended = format!("{CAMCHAIN}{second}");
+    let nested = indented(CAMCHAIN) + &indented(&second);
+    assert_rejected("second-cam0", &[(CAMCHAIN, &appended), (CAMCHAIN, &nested)]);
+}
+
+#[test]
+fn does_not_take_a_comment_or_a_deeper_key_for_a_second_cam0_block() {
+    let comment = format!("{CAMCHAIN}# cam0: old\n");
+    let deeper = format!("{CAMCHAIN}cam1:\n  cam0:\n    camera_model: omni\n");
+    assert_loads("other-cam0", &[comment, deeper]);
+}
