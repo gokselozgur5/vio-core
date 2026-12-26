@@ -80,3 +80,30 @@ fn verged_pair_has_equal_rows_and_positive_disparity() {
     assert!((left[1] - row).abs() < 1e-9 && (right[1] - row).abs() < 1e-9);
     assert!((left[0] - right[0] - 400.0 * 0.1 / 2.0).abs() < 1e-9);
 }
+
+#[test]
+fn tilted_baseline_depth_survives_a_common_rig_rotation() {
+    let relative = pose([0.02, 0.09, -0.05], [0.1, 0.01, 0.02]);
+    let rig = pose([0.4, -0.7, 1.1], [3.0, -2.0, 5.0]);
+    let left = rig;
+    let right = rig.compose(&relative).unwrap();
+    let moved = left.inverse().unwrap().compose(&right).unwrap();
+    let point = Vec3::from_rows([[0.3], [-0.2], [2.0]]);
+    let world = rig.act(&point).unwrap();
+    let seen = left.inverse().unwrap().act(&world).unwrap().into_rows();
+    let seen = seen.map(|[v]| v);
+    // Rectified depth is the point projected on the rectified forward axis.
+    let depth = |pose: &Se3<f64>, p: [f64; 3]| {
+        let rotation = StereoRectification::new(pose).unwrap().rect_from_left();
+        let z = rotation.matrix().into_rows()[2];
+        z[0] * p[0] + z[1] * p[1] + z[2] * p[2]
+    };
+    let baseline = (0.1_f64 * 0.1 + 0.01 * 0.01 + 0.02 * 0.02).sqrt();
+    let expected = depth(&relative, [0.3, -0.2, 2.0]);
+    for (pose, p) in [(&relative, [0.3, -0.2, 2.0]), (&moved, seen)] {
+        let [left, right] = views(pose, p);
+        assert!((left[1] - right[1]).abs() < 1e-9);
+        let measured = 400.0 * baseline / (left[0] - right[0]);
+        assert!((measured - expected).abs() < 1e-9);
+    }
+}
