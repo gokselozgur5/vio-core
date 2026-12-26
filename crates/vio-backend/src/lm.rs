@@ -40,6 +40,8 @@ pub struct LmTrial {
 pub enum LmStop {
     TrialLimit,
     SingularSystem,
+    /// The gradient at the accepted state is within `gradient_tolerance`.
+    Converged,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
