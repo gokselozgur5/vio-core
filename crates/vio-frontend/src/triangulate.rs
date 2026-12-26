@@ -24,12 +24,21 @@ macro_rules! impl_triangulate {
             /// `rotation` maps second-camera vectors into the first frame and
             /// `centre` is the second camera centre in the first frame.
             /// A squared ray sine of at most machine epsilon returns `SingularMatrix`.
+            /// A depth that is not positive or a gap above `max_gap` returns
+            /// `InvalidProjection`. Nonfinite inputs or results return `NonFiniteInput`,
+            /// and zero rays or a negative `max_gap` return `InvalidParameter`.
             pub fn triangulate(
                 &self,
                 rotation: &So3<$scalar>,
                 centre: &Vec3<$scalar>,
-                _max_gap: $scalar,
+                max_gap: $scalar,
             ) -> Result<Triangulation<$scalar>, VioError> {
+                if !max_gap.is_finite() {
+                    return Err(VioError::NonFiniteInput);
+                }
+                if max_gap < 0.0 {
+                    return Err(VioError::InvalidParameter);
+                }
                 let first = Self::unit(&self.first)?;
                 let second = Self::unit(&rotation.act(&self.second)?)?;
                 let normal = first.cross(&second)?;
@@ -44,9 +53,18 @@ macro_rules! impl_triangulate {
                 };
                 let (first_depth, second_depth) = (along(&second)?, along(&first)?);
                 let (p, q, c) = (first.into_rows(), second.into_rows(), centre.into_rows());
-                let point = core::array::from_fn(|i| {
-                    [0.5 * (first_depth * p[i][0] + c[i][0] + second_depth * q[i][0])]
-                });
+                let near: [[$scalar; 1]; 3] = core::array::from_fn(|i| [first_depth * p[i][0]]);
+                let far: [[$scalar; 1]; 3] =
+                    core::array::from_fn(|i| [c[i][0] + second_depth * q[i][0]]);
+                let apart = core::array::from_fn(|i| [near[i][0] - far[i][0]]);
+                let gap = Vec3::from_rows(apart).checked_norm()?;
+                if first_depth <= 0.0 || second_depth <= 0.0 || gap > max_gap {
+                    return Err(VioError::InvalidProjection);
+                }
+                let point = core::array::from_fn(|i| [0.5 * (near[i][0] + far[i][0])]);
+                if !point.iter().flatten().all(|v: &$scalar| v.is_finite()) {
+                    return Err(VioError::NonFiniteInput);
+                }
                 Ok(Triangulation {
                     point: Vec3::from_rows(point),
                     first_depth,
