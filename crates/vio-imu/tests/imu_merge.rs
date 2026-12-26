@@ -89,3 +89,19 @@ fn rejects_a_different_bias_reference() {
         assert_eq!(first.merge(&second).unwrap_err(), MergeError::BiasMismatch);
     }
 }
+
+#[test]
+fn exposes_the_merged_span_and_both_biases() {
+    let gyro = vector([0.0, 0.0, 0.01]);
+    let accel = vector([0.1, 0.0, 0.0]);
+    let part = |from, to| {
+        let samples = [from, to].map(|t| sample(t, 0.0, [0.0; 3]));
+        <Preintegrated>::integrate(&samples, gyro, accel).unwrap()
+    };
+    let merged = part(0, 1).merge(&part(1, 3)).unwrap();
+
+    assert_eq!(merged.span_ns(), (0, 3_000_000_000));
+    let (merged_gyro, merged_accel) = merged.biases();
+    assert_eq!(merged_gyro.into_rows(), gyro.into_rows());
+    assert_eq!(merged_accel.into_rows(), accel.into_rows());
+}
