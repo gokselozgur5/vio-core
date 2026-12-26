@@ -353,6 +353,16 @@ fn is_explicit(text: &str) -> bool {
     text.split([' ', '\t']).next() == Some("?")
 }
 
+// Whether `text` opens the key `name` with a `?` marker, as `? name` does.
+fn is_explicit_key(text: &str, name: &str) -> bool {
+    let Some(key) = text.strip_prefix('?').filter(|_| is_explicit(text)) else {
+        return false;
+    };
+    let end = key.find(" #").into_iter().chain(key.find("\t#")).min();
+    let key = key[..end.unwrap_or(key.len())].trim();
+    after_key(&format!("{key}:"), name) == Some("")
+}
+
 // Whether `line` opens a sequence entry whose `-` stands at `column`, as the
 // second `-` of `- - a` does at column 2.
 fn opens_entry_at(line: &str, column: usize) -> bool {
@@ -386,6 +396,9 @@ fn entry<'a>(block: &'a str, key: &str) -> Result<&'a str, VioError> {
     let mut found = None;
     for line in block.split_inclusive('\n') {
         end += line.len();
+        if indent_of(line) == depth && is_explicit_key(line.trim(), name) {
+            return Err(VioError::InvalidParameter);
+        }
         let value = (indent_of(line) == depth)
             .then(|| line.trim_start_matches(BLANK))
             .and_then(|rest| after_key(rest, name));
