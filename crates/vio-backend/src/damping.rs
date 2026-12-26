@@ -46,3 +46,20 @@ impl LmOptions {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::LmOptions;
+
+    #[test]
+    fn negative_prediction_is_exposed_without_dividing_or_accepting() {
+        for actual in [2.0, -2.0] {
+            let trial = LmOptions::default().trial(0.5, Some(-1.0), Some(actual));
+            assert_eq!(trial.predicted_reduction, Some(-1.0));
+            assert_eq!(trial.actual_reduction, None);
+            assert_eq!(trial.gain_ratio, None);
+            assert!(!trial.accepted);
+            assert_eq!(trial.next_damping, 5.0);
+        }
+    }
+}
