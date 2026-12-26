@@ -149,3 +149,15 @@ fn keeps_a_fast_border_track_when_the_retry_from_the_forward_endpoint_diverges()
     assert!((position.0 - 12.5).hypot(position.1 - 32.0) < 0.01);
     assert!(distance < 0.01);
 }
+
+#[test]
+fn converges_when_steps_alternate_around_a_pixel_center() {
+    for (start, end) in [(32.0, 32.25), (24.0, 22.25)] {
+        let (before, after) = (blob(start), blob(end));
+        let reference = [GrayImage::new(&before, SIZE, SIDE).unwrap()];
+        let target = [GrayImage::new(&after, SIZE, SIDE).unwrap()];
+        let at = (start, 32.0);
+        let position = track(&reference, &target, at, at).unwrap();
+        assert!((position.0 - end).hypot(position.1 - 32.0) < 0.02);
+    }
+}
