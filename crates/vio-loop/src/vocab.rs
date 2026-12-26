@@ -94,8 +94,8 @@ impl<const N: usize> Vocabulary<N> {
     /// Reads a buffer holding exactly one version 1 vocabulary.
     ///
     /// A malformed buffer is an invalid parameter, and more than `N` nodes
-    /// reports `CapacityExceeded`. Every child range is checked here, so
-    /// `query` on the result stays in bounds and terminates.
+    /// reports `CapacityExceeded`. The nodes must form one tree stored breadth
+    /// first, so `query` on the result stays in bounds and terminates.
     pub fn read(bytes: &[u8]) -> Result<Self, TrainError> {
         let invalid = TrainError::Invalid(VioError::InvalidParameter);
         let width = DESCRIPTOR_BYTES as u32;
@@ -118,18 +118,32 @@ impl<const N: usize> Vocabulary<N> {
             nodes: [EMPTY; N],
             len,
         };
-        let records = tree.nodes.iter_mut().zip(body.as_chunks::<STRIDE>().0);
-        for (index, (node, record)) in records.enumerate() {
+        // `train` appends children breadth first, so the child ranges follow
+        // one another and `next` is where the following one must start.
+        let mut next = 1;
+        for (index, record) in body.as_chunks::<STRIDE>().0.iter().enumerate() {
+            let node = &mut tree.nodes[index];
             node.centre.copy_from_slice(&record[..DESCRIPTOR_BYTES]);
-            node.level = get(record, DESCRIPTOR_BYTES) as usize;
+            let level = get(record, DESCRIPTOR_BYTES) as usize;
             node.first_child = get(record, DESCRIPTOR_BYTES + 4) as usize;
             node.children = get(record, DESCRIPTOR_BYTES + 8) as usize;
-            // Children must follow their parent, which rules out cycles.
-            let end = node.first_child.checked_add(node.children);
-            let backward = node.children > 0 && node.first_child <= index;
-            if backward || !matches!(end, Some(end) if end <= len) {
+            let start = if node.children > 0 { next } else { 0 };
+            // The parent has already stored the expected level in the node.
+            if index >= next
+                || level != node.level
+                || node.first_child != start
+                || node.children > len - next
+            {
                 return Err(invalid);
             }
+            let end = next + node.children;
+            for child in &mut tree.nodes[next..end] {
+                child.level = level + 1;
+            }
+            next = end;
+        }
+        if next != len {
+            return Err(invalid);
         }
         Ok(tree)
     }
