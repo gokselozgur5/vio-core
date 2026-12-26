@@ -274,9 +274,10 @@ fn indented(text: &str) -> String {
 
 fn assert_loads(tag: &str, texts: &[String]) {
     let root = fixture(tag, &[150]);
+    let expected = load_tum_vi(&root).unwrap().camera;
     for text in texts {
         let camera = load_edited(&root, CAMCHAIN, text).unwrap().camera;
-        assert_eq!(camera.intrinsics, [190.0, 191.0, 254.0, 256.0], "{text}");
+        assert_eq!(camera, expected, "{text}");
     }
     let _ = fs::remove_dir_all(root);
 }
