@@ -22,8 +22,10 @@ impl InverseDepthLandmark {
     }
 }
 
-/// Moves a landmark to the first of `remaining` that sees it at positive depth.
+/// Moves a landmark to the host of `remaining` with the best view of it.
 ///
+/// The best view has the smallest squared off-axis tangent among hosts that see
+/// the point at positive depth. A tie keeps the lower index.
 /// All poses are camera-to-world. A nonfinite pose or an overflowing result
 /// returns `VioError::NonFiniteInput`.
 pub fn reanchor(
@@ -36,6 +38,7 @@ pub fn reanchor(
     for new_host in remaining {
         new_host.inverse()?;
     }
+    let mut best: Option<(f64, usize, InverseDepthLandmark)> = None;
     for (host, new_host) in remaining.iter().enumerate() {
         let relative = new_host.inverse()?.compose(old_host)?;
         // The target point is scaled by the old inverse depth.
@@ -44,8 +47,17 @@ pub fn reanchor(
             Err(VioError::InvalidProjection) => continue,
             Err(error) => return Err(error),
         };
-        let landmark = InverseDepthLandmark::new([x / z, y / z], landmark.inverse_depth / z)?;
-        return Ok(Reanchor::Moved { host, landmark });
+        let [u, v] = [x / z, y / z];
+        let moved = InverseDepthLandmark::new([u, v], landmark.inverse_depth / z)?;
+        let score = u * u + v * v;
+        if !matches!(best, Some((least, ..)) if least <= score) {
+            best = Some((score, host, moved));
+        }
     }
-    Ok(Reanchor::Retire)
+    Ok(
+        best.map_or(Reanchor::Retire, |(_, host, landmark)| Reanchor::Moved {
+            host,
+            landmark,
+        }),
+    )
 }
