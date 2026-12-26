@@ -87,3 +87,23 @@ fn invalid_sources_stay_outside_interpolation_support() {
         Err(VioError::InvalidProjection)
     );
 }
+
+fn shifted(cx: f64, cy: f64) -> Pinhole<f64> {
+    Pinhole::new(8.0, 8.0, cx, cy).unwrap()
+}
+#[test]
+fn smaller_destination_keeps_sources_inside_the_source_image() {
+    let mut table = [RemapSample::invalid(); 5 * 4];
+    fill_undistort_map(&shifted(6.5, 5.0), &shifted(2.0, 1.5), 5, 4, &mut table).unwrap();
+    assert!(table.iter().all(|sample| sample.valid));
+}
+#[test]
+fn larger_destination_rejects_sources_outside_the_source_image() {
+    let mut table = [RemapSample::invalid(); WIDTH * HEIGHT];
+    fill_undistort_map(&shifted(3.5, 2.5), &dest(), WIDTH, HEIGHT, &mut table).unwrap();
+    for (index, sample) in table.iter().enumerate() {
+        let (column, row) = (index % WIDTH, index / WIDTH);
+        let inside = (1..=4).contains(&column) && (1..=3).contains(&row);
+        assert_eq!(sample.valid, inside, "column {column} row {row}");
+    }
+}
