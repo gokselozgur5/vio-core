@@ -3,8 +3,10 @@ use crate::{FrameHandle, LandmarkHandle};
 /// Errors from fixed-capacity track index operations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrackError {
+    /// The frame slot or the per-frame observation capacity is exceeded.
     Full,
     StaleHandle,
+    Duplicate,
 }
 
 #[derive(Clone, Copy)]
@@ -40,6 +42,9 @@ impl<const N: usize, const M: usize> TrackIndex<N, M> {
         if current.ok_or(TrackError::StaleHandle)? < frame.generation {
             row.generation = Some(frame.generation);
             row.landmarks = [None; M];
+        }
+        if row.landmarks.contains(&Some(landmark)) {
+            return Err(TrackError::Duplicate);
         }
         let vacant = row.landmarks.iter_mut().find(|entry| entry.is_none());
         *vacant.ok_or(TrackError::Full)? = Some(landmark);
