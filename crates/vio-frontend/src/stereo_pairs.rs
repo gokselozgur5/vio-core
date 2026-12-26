@@ -36,3 +36,38 @@ pub enum StereoPairError {
     /// The timestamp at `index` is earlier than the one before it.
     DecreasingTimestamp { side: Side, index: usize },
 }
+
+/// Yields one [Decision] per step, oldest image first, without allocating.
+///
+/// Images are paired earliest first, not nearest first: the two oldest unused
+/// images pair when their skew is within the inclusive bound, otherwise the
+/// older one is discarded. This gives the largest possible number of pairs.
+/// Every input index appears in exactly one decision.
+#[derive(Debug, Clone)]
+pub struct StereoPairer<'a> {
+    left: &'a [i64],
+    right: &'a [i64],
+    max_skew: u64,
+    next_left: usize,
+    next_right: usize,
+}
+
+impl<'a> StereoPairer<'a> {
+    /// Both streams must be in nondecreasing timestamp order. The timestamps
+    /// and `max_skew` share one unit. The left stream is checked first.
+    pub fn new(left: &'a [i64], right: &'a [i64], max_skew: u64) -> Result<Self, StereoPairError> {
+        for (side, stamps) in [(Side::Left, left), (Side::Right, right)] {
+            if let Some(before) = stamps.windows(2).position(|pair| pair[1] < pair[0]) {
+                let index = before + 1;
+                return Err(StereoPairError::DecreasingTimestamp { side, index });
+            }
+        }
+        Ok(Self {
+            left,
+            right,
+            max_skew,
+            next_left: 0,
+            next_right: 0,
+        })
+    }
+}
