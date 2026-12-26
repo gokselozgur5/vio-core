@@ -1,5 +1,5 @@
 use crate::TimedPose;
-use vio_math::{estimate_similarity, Matrix, Se3, Sim3, So3, Vec3, VioError};
+use vio_math::{estimate_similarity, Se3, Sim3, Vec3, VioError};
 
 /// Why two pose tracks could not be aligned.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -54,26 +54,6 @@ fn spread(points: &[[f64; 3]], center: [f64; 3]) -> f64 {
                 .sum::<f64>()
         })
         .sum()
-}
-
-fn covariance(
-    source: &[[f64; 3]],
-    target: &[[f64; 3]],
-    source_center: [f64; 3],
-    target_center: [f64; 3],
-) -> Result<[[f64; 3]; 3], AlignError> {
-    let mut cov = [[0.0; 3]; 3];
-    for (src, dst) in source.iter().zip(target) {
-        for i in 0..3 {
-            for j in 0..3 {
-                cov[i][j] += (dst[i] - target_center[i]) * (src[j] - source_center[j]);
-                if !cov[i][j].is_finite() {
-                    return Err(AlignError::NonFiniteInput);
-                }
-            }
-        }
-    }
-    Ok(cov)
 }
 
 fn jacobi_eigen(mut gram: [[f64; 3]; 3]) -> ([[f64; 3]; 3], [f64; 3]) {
@@ -225,25 +205,7 @@ pub fn align_rigid(
     if spread(&source, source_center) <= 0.0 || spread(&target, target_center) <= 0.0 {
         return Err(AlignError::Unobservable);
     }
-    let cov = covariance(&source, &target, source_center, target_center)?;
-    if cov.iter().flatten().all(|entry| *entry == 0.0) {
-        return Err(AlignError::Unobservable);
-    }
-    if !det(mul(cov, transpose(cov))).is_finite() {
-        return Err(AlignError::NonFiniteInput);
-    }
-    let gram = core::array::from_fn(|i| {
-        core::array::from_fn(|j| (0..3).map(|k| cov[k][i] * cov[k][j]).sum::<f64>())
-    });
-    let (_vectors, values) = jacobi_eigen(gram);
-    if values[1] <= 1e-24 * values[0].max(1.0) {
-        return Err(AlignError::Unobservable);
-    }
-    let rotation = proper_rotation(cov)?;
-    if det(rotation) <= 0.0 {
-        return Err(AlignError::Unobservable);
-    }
-    let rot = So3::from_matrix(Matrix::from_rows(rotation))?;
+    let rot = align_similarity(estimated, reference)?.rot;
     let origin = rot.act(&Vec3::from_rows(source_center.map(|value| [value])))?;
     let [[x], [y], [z]] = origin.into_rows();
     let trans = Vec3::from_rows([
