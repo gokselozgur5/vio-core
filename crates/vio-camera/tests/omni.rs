@@ -23,3 +23,18 @@ fn projection_matches_independent_points_and_inverts() {
         }
     }
 }
+
+#[test]
+fn domain_limits_return_errors() {
+    assert!(camera(0.8).project(&point(1.0, 0.0, -0.9)).is_ok());
+    assert_eq!(
+        camera(0.8).project(&point(1.0, 0.0, -2.0)),
+        Err(VioError::InvalidProjection)
+    );
+    // z + xi * d stays positive here, but the pixel would belong to a nearer ray.
+    assert_eq!(
+        camera(1.5).project(&point(1.0, 0.0, -2.0)),
+        Err(VioError::InvalidProjection)
+    );
+    assert!(camera(1.5).unproject(&[320.0 + 1e6, 240.0]).is_err());
+}
