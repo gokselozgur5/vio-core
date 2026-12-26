@@ -3,10 +3,12 @@
 use crate::descriptor::DESCRIPTOR_BYTES;
 use vio_math::VioError;
 
-/// Failure while training a vocabulary.
+/// Failure while training, writing or reading a vocabulary.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrainError {
+    /// A bad parameter or malformed bytes.
     Invalid(VioError),
+    /// More than `N` nodes, or an output slice that is too short.
     CapacityExceeded,
 }
 
