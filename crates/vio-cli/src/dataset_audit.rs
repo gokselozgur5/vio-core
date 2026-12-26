@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use std::fmt;
+use std::num::NonZeroU64;
 
 /// Why a dataset audit did not clear the streams for estimation.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,6 +29,8 @@ pub struct DatasetAuditReport {
     pub largest_inertial_gap_ns: u64,
     /// Row that ends the earliest of the largest inertial gaps.
     pub largest_inertial_gap_row: Option<usize>,
+    /// Row that ends the earliest inertial gap above the limit.
+    pub first_excessive_inertial_gap_row: Option<usize>,
     /// Time covered by both streams.
     pub overlap_ns: u64,
     /// Image rows stamped before the first or after the last inertial stamp.
@@ -38,11 +41,13 @@ pub struct DatasetAuditReport {
 
 /// Audits image and inertial stamps in nanoseconds. Input may be unordered:
 /// holes and overlap are measured in time order. A hole counts
-/// `round(gap / image_period_ns) - 1` missing images.
+/// `round(gap / image_period_ns) - 1` missing images. An inertial gap equal to
+/// `max_inertial_gap_ns` is within the limit.
 pub fn audit_streams(
     images_ns: &[i64],
     inertial_ns: &[i64],
     image_period_ns: i64,
+    max_inertial_gap_ns: NonZeroU64,
 ) -> Result<DatasetAuditReport, DatasetAuditError> {
     if images_ns.is_empty() || inertial_ns.is_empty() {
         return Err(DatasetAuditError::EmptyStream);
@@ -66,6 +71,9 @@ pub fn audit_streams(
     }
     // `min_by_key` keeps the earliest of equal gaps.
     let largest = gaps(&inertial).min_by_key(|&(gap, _)| u64::MAX - gap);
+    let first_excessive_inertial_gap_row = gaps(&inertial)
+        .find(|&(gap, _)| gap > max_inertial_gap_ns.get())
+        .map(|(_, row)| row);
     let start = images.keys().next().max(inertial.keys().next());
     let end = images.keys().next_back().min(inertial.keys().next_back());
     let span = inertial.keys().next().zip(inertial.keys().next_back());
@@ -84,6 +92,7 @@ pub fn audit_streams(
         first_inertial_unordered_row: first_unordered(inertial_ns),
         largest_inertial_gap_ns: largest.map_or(0, |(gap, _)| gap),
         largest_inertial_gap_row: largest.map(|(_, row)| row),
+        first_excessive_inertial_gap_row,
         overlap_ns: start
             .zip(end)
             .filter(|(start, end)| start < end)
@@ -118,15 +127,15 @@ fn first_unordered(stamps: &[i64]) -> Option<usize> {
 }
 
 impl DatasetAuditReport {
-    /// No missing, repeated or unordered rows, and every image lies inside the
-    /// inertial span, ends included.
-    /// The largest inertial gap is a measurement and has no limit here.
+    /// No missing, repeated or unordered rows, no inertial gap above the limit,
+    /// and every image lies inside the inertial span, ends included.
     pub fn is_clean(&self) -> bool {
         self.missing_images == 0
             && self.duplicate_times == 0
             && self.first_image_unordered_row.is_none()
             && self.first_inertial_unordered_row.is_none()
             && self.images_outside_inertial == 0
+            && self.first_excessive_inertial_gap_row.is_none()
     }
 }
 
@@ -148,6 +157,8 @@ impl fmt::Display for DatasetAuditReport {
         let gap_at = at("inertial", self.largest_inertial_gap_row);
         let gap = self.largest_inertial_gap_ns;
         writeln!(f, "largest inertial gap: {gap} ns{gap_at}")?;
+        let excessive_at = at("inertial", self.first_excessive_inertial_gap_row);
+        writeln!(f, "inertial gap over limit:{excessive_at}")?;
         let uncovered_at = at("image", self.first_uncovered_image_row);
         let uncovered = self.images_outside_inertial;
         writeln!(f, "images outside inertial span: {uncovered}{uncovered_at}")?;
@@ -161,8 +172,9 @@ pub fn require_clean_streams(
     images_ns: &[i64],
     inertial_ns: &[i64],
     image_period_ns: i64,
+    max_inertial_gap_ns: NonZeroU64,
 ) -> Result<DatasetAuditReport, DatasetAuditError> {
-    let report = audit_streams(images_ns, inertial_ns, image_period_ns)?;
+    let report = audit_streams(images_ns, inertial_ns, image_period_ns, max_inertial_gap_ns)?;
     if report.is_clean() {
         Ok(report)
     } else {
