@@ -1,4 +1,4 @@
-use vio_camera::StereoRectification;
+use vio_camera::{Pinhole, RectifiedStereo, StereoRectification};
 use vio_math::{Se3, So3, Vec3, VioError};
 
 fn pose(rotation: [f64; 3], trans: [f64; 3]) -> Se3<f64> {
@@ -47,4 +47,36 @@ fn right_view_is_rotated_into_the_same_frame() {
             assert!((right[i][j] - expected[i][j]).abs() < 1e-15);
         }
     }
+}
+
+// Returns the rectified pixels of a point given in the left camera frame.
+fn views(left_from_right: &Se3<f64>, point: [f64; 3]) -> [[f64; 2]; 2] {
+    let camera = Pinhole::new(400.0, 400.0, 320.0, 240.0).unwrap();
+    let stereo = RectifiedStereo {
+        left: camera,
+        right: camera,
+        rectified: camera,
+        rotations: StereoRectification::new(left_from_right).unwrap(),
+    };
+    let point = Vec3::from_rows(point.map(|v| [v]));
+    let in_right = left_from_right.inverse().unwrap().act(&point).unwrap();
+    [
+        stereo
+            .rectify_left(&camera.project(&point).unwrap())
+            .unwrap(),
+        stereo
+            .rectify_right(&camera.project(&in_right).unwrap())
+            .unwrap(),
+    ]
+}
+
+#[test]
+fn verged_pair_has_equal_rows_and_positive_disparity() {
+    let turn = pose([0.0, 5.0_f64.to_radians(), 0.0], [0.1, 0.0, 0.0]);
+    let [left, right] = views(&turn, [0.3, -0.2, 2.0]);
+    // The rectified frame equals the left frame: u = 400 x / z + 320.
+    let row = 400.0 * -0.2 / 2.0 + 240.0;
+    assert!((left[0] - (400.0 * 0.3 / 2.0 + 320.0)).abs() < 1e-9);
+    assert!((left[1] - row).abs() < 1e-9 && (right[1] - row).abs() < 1e-9);
+    assert!((left[0] - right[0] - 400.0 * 0.1 / 2.0).abs() < 1e-9);
 }
