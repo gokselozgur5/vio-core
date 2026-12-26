@@ -26,3 +26,18 @@ fn dropped_and_repeated_right_images_are_discarded_with_reasons() {
     }
     assert_eq!(pairer.next(), None);
 }
+
+#[test]
+fn skew_bound_is_inclusive() {
+    for (left, right) in [(0, 2), (2, 0)] {
+        let (left, right) = ([left], [right]);
+        let mut pairer = StereoPairer::new(&left, &right, 2).unwrap();
+        assert_eq!(pairer.next(), Some(pair(0, 0)));
+        assert_eq!(pairer.next(), None);
+    }
+    let decisions = StereoPairer::new(&[0], &[3], 2).unwrap();
+    assert!(decisions.eq([
+        discard(Side::Left, 0, DiscardReason::NoUnusedPartnerWithinBound),
+        discard(Side::Right, 0, DiscardReason::NoUnusedPartnerWithinBound),
+    ]));
+}
