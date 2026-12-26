@@ -7,6 +7,7 @@ mod elimination;
 mod essential;
 pub mod fast;
 pub mod fivepoint;
+pub mod flow_seed;
 pub mod grid;
 pub mod klt;
 pub mod parallax;
