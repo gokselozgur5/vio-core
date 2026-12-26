@@ -146,3 +146,19 @@ fn single_precision_line_far_from_the_origin_is_singular() {
         }
     }
 }
+
+#[test]
+fn single_precision_line_with_many_points_is_singular() {
+    let line = |offset: f32, count: u16, scale: f32| -> Vec<[f32; 3]> {
+        (0..count)
+            .map(|k| [0.11, 0.07, 0.03].map(|d| offset + scale * f32::from(k) * d))
+            .collect()
+    };
+    for count in [128, 1000, 10000] {
+        for offset in [1e3_f32, 1e5, 1e6] {
+            let result = fit_f32(&line(offset, count, 1.0), &line(offset, count, 2.0)).err();
+            let case = format!("{count} points at offset {offset}");
+            assert_eq!(result, Some(VioError::SingularMatrix), "{case}");
+        }
+    }
+}
