@@ -353,8 +353,8 @@ fn quoted_length(text: &str) -> usize {
 
 // Whether `text`, a line without its indentation, opens a key.
 fn opens_key(text: &str) -> bool {
-    // A flow collection is not a key.
-    if text.starts_with(['{', '[']) {
+    // Neither a flow collection nor a comment is a key.
+    if text.starts_with(['{', '[', '#']) {
         return false;
     }
     // A `#` opens a comment only after a blank, and not inside quotes.
