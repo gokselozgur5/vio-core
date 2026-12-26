@@ -293,3 +293,26 @@ fn counts_misplaced_tracks_separately_from_accepted_covered_patches() {
     assert_eq!(without, [1, 1, 1, 2, 2]);
     assert_eq!(with, [0; 5]);
 }
+
+#[test]
+fn admits_the_misplaced_row_36_tracks_only_above_their_return_distance() {
+    // The occluder reaches only the last window row; no prediction is given.
+    let before = rasterize(|x, y| (35.0 + (x - 21.0).powi(2) + (y - 32.0).powi(2)).min(230.0));
+    for (level, rejecting, admitting, error) in [(60.0, 0.1, 0.2, 0.175), (40.0, 0.7, 1.0, 0.641)] {
+        let after = rasterize(|x, y| {
+            if y >= 36.0 {
+                level
+            } else {
+                before[y as usize * SIDE + (x as usize).saturating_sub(2)] as f64
+            }
+        });
+        let reference = [GrayImage::new(&before, SIZE, SIDE).unwrap()];
+        let target = [GrayImage::new(&after, SIZE, SIDE).unwrap()];
+        let origin = (21.0, 32.0);
+        let run = |limit| track_forward_backward(&reference, &target, origin, origin, limit);
+        assert_eq!(run(rejecting), Err(KltError::Diverged));
+        let (position, _) = run(admitting).unwrap();
+        let measured = (position.0 - 23.0).hypot(position.1 - 32.0);
+        assert!((measured - error).abs() < 0.001, "{measured}");
+    }
+}
