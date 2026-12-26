@@ -40,6 +40,20 @@ fn one_trial(target: f64, sign: f64) -> LmTrial {
 }
 
 #[test]
+fn accepted_and_rejected_trials_report_both_reductions() {
+    for (sign, accepted) in [(1.0, true), (-1.0, false)] {
+        let trial = one_trial(1.0, sign);
+        let actual = trial.actual_reduction.unwrap();
+        let predicted = trial.predicted_reduction.unwrap();
+        assert_eq!(trial.accepted, accepted);
+        assert_eq!(trial.damping, LmOptions::default().initial_damping);
+        assert!(predicted > 0.0);
+        assert_eq!(actual > 0.0, accepted);
+        assert_eq!(trial.gain_ratio, Some(actual / predicted));
+    }
+}
+
+#[test]
 fn zero_prediction_is_exposed_without_a_ratio() {
     let trial = one_trial(1.0, 0.0);
     assert_eq!(trial.predicted_reduction, Some(0.0));
