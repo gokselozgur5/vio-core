@@ -48,3 +48,24 @@ fn rejects_limits_that_are_not_finite_and_positive() {
         }
     }
 }
+
+#[test]
+fn flags_stay_set_until_reset() {
+    let reading = |angular_velocity, acceleration| MotionSample {
+        timestamp_ns: 0,
+        angular_velocity: vector(angular_velocity),
+        acceleration: vector(acceleration),
+    };
+    let mut monitor = SaturationMonitor::new(4.0, 16.0).unwrap();
+    monitor.observe(&reading([0.0, 4.5, 0.0], [0.0, 0.0, -16.0]));
+    monitor.observe(&reading([0.0; 3], [0.0; 3]));
+    monitor.observe(&reading([-4.0, 3.999, 0.0], [0.0; 3]));
+
+    assert_eq!(monitor.flags().gyro, [true, true, false]);
+    assert_eq!(monitor.flags().accel, [false, false, true]);
+
+    monitor.reset();
+    monitor.observe(&reading([0.0; 3], [15.9, 17.0, 0.0]));
+    assert_eq!(monitor.flags().accel, [false, true, false]);
+    assert_eq!(monitor.flags().gyro, [false; 3]);
+}
