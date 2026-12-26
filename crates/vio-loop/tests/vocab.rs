@@ -32,3 +32,15 @@ fn branches_no_wider_than_the_distinct_words() {
     assert_eq!(vocabulary.query(&[0x00]), Ok(0));
     assert_eq!(vocabulary.query(&[0xFF]), Ok(1));
 }
+
+#[test]
+fn separates_two_families_with_stable_leaf_numbers() {
+    let build = || Vocabulary::<3>::train(&FAMILIES, 2, 1).unwrap();
+    for vocabulary in [build(), build()] {
+        for (word, leaf) in FAMILIES.iter().zip([0, 0, 0, 1, 1, 1]) {
+            assert_eq!(vocabulary.query(word), Ok(leaf));
+        }
+        assert_eq!(vocabulary.query(&[0x03]), Ok(0));
+        assert_eq!(vocabulary.query(&[0xFC]), Ok(1));
+    }
+}

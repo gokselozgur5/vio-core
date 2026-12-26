@@ -16,6 +16,7 @@ struct Node {
     level: usize,
     first_child: usize,
     children: usize,
+    next: [u8; DESCRIPTOR_BYTES],
 }
 
 const EMPTY: Node = Node {
@@ -23,6 +24,7 @@ const EMPTY: Node = Node {
     level: 0,
     first_child: 0,
     children: 0,
+    next: [0; DESCRIPTOR_BYTES],
 };
 
 /// A vocabulary holding at most `N` tree nodes, including the root.
@@ -95,7 +97,51 @@ impl<const N: usize> Vocabulary<N> {
         }
         self.nodes[parent].first_child = first_child;
         self.nodes[parent].children = self.len - first_child;
+        while self.update_centres(parent, words) {}
         Ok(())
+    }
+
+    /// Runs one Lloyd iteration and reports whether any centre moved.
+    ///
+    /// The loop ends: a move lowers the total distance, or keeps it equal
+    /// while clearing tied bits. A cluster without words keeps its centre.
+    fn update_centres(&mut self, parent: usize, words: &[&[u8]]) -> bool {
+        let first = self.nodes[parent].first_child;
+        let end = first + self.nodes[parent].children;
+        // Every new centre is computed before any old centre is replaced.
+        for child in first..end {
+            self.nodes[child].next = self.majority(parent, child, words);
+        }
+        let mut moved = false;
+        for node in &mut self.nodes[first..end] {
+            moved |= node.centre != node.next;
+            node.centre = node.next;
+        }
+        moved
+    }
+
+    /// Bitwise majority of the words assigned to `child`; a tie clears the bit.
+    fn majority(&self, parent: usize, child: usize, words: &[&[u8]]) -> [u8; DESCRIPTOR_BYTES] {
+        let mut ones = [[0_usize; 8]; DESCRIPTOR_BYTES];
+        let mut members = 0;
+        for word in words.iter().filter(|word| self.reaches(parent, word)) {
+            if self.nearest(parent, word) != child {
+                continue;
+            }
+            members += 1;
+            for (counts, byte) in ones.iter_mut().zip(word.iter()) {
+                for (bit, count) in counts.iter_mut().enumerate() {
+                    *count += usize::from((byte >> bit) & 1);
+                }
+            }
+        }
+        if members == 0 {
+            return self.nodes[child].centre;
+        }
+        ones.map(|counts| {
+            let set = |bit: &usize| counts[*bit] > members - counts[*bit];
+            (0..8).filter(set).fold(0, |byte, bit| byte | (1 << bit))
+        })
     }
 
     fn reaches(&self, target: usize, word: &[u8]) -> bool {
