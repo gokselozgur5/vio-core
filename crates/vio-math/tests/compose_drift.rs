@@ -96,3 +96,14 @@ fn alternating_increments_match_a_quaternion_chain() {
     ];
     assert_close(chain(&STEPS), expected);
 }
+
+#[test]
+fn single_precision_chain_stays_near_orthonormal() {
+    let step = So3::exp(&Vec3::from_rows(STEPS[0].map(|x| [x as f32]))).unwrap();
+    let mut total = So3::identity();
+    for _ in 0..CHAIN {
+        total = total.compose(&step).unwrap();
+    }
+    let (gram, det) = residuals(total.matrix().into_rows().map(|row| row.map(f64::from)));
+    assert!(gram < 1e-6 && det < 1e-6, "gram {gram:e}, det {det:e}");
+}
