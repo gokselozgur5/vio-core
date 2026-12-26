@@ -1,5 +1,5 @@
-use crate::{Scalar, Vec3, VioError};
-use core::ops::{Add, Div, Mul, Sub};
+use crate::{Matrix, Scalar, So3, Vec3, VioError};
+use core::ops::{Add, Div, Mul, Neg, Sub};
 
 /// Cyclic Jacobi sweeps: eigenvalues on the diagonal, eigenvectors in columns.
 fn jacobi<T>(mut a: [[T; 4]; 4]) -> ([T; 4], [[T; 4]; 4])
@@ -88,4 +88,47 @@ where
         m.variance = m.variance + share(w) * (p[0] * p[0] + p[1] * p[1] + p[2] * p[2]);
     }
     Ok(m)
+}
+
+/// Horn's matrix: its top eigenvector is the best proper rotation as `(w, x, y, z)`.
+fn horn<T>(s: [[T; 3]; 3]) -> [[T; 4]; 4]
+where
+    T: Scalar + Add<Output = T> + Sub<Output = T>,
+{
+    let [[xx, xy, xz], [yx, yy, yz], [zx, zy, zz]] = s;
+    let (a, b, c) = (yz - zy, zx - xz, xy - yx);
+    let (d, e, f) = (xy + yx, zx + xz, yz + zy);
+    [
+        [xx + yy + zz, a, b, c],
+        [a, xx - yy - zz, d, e],
+        [b, d, yy - xx - zz, f],
+        [c, e, f, zz - xx - yy],
+    ]
+}
+
+fn rotation<T>(q: [T; 4]) -> Result<So3<T>, VioError>
+where
+    T: Scalar + From<u8> + From<f32> + Neg<Output = T>,
+    T: Add<Output = T> + Sub<Output = T> + Mul<Output = T> + Div<Output = T>,
+{
+    let norm = q.iter().fold(T::ZERO, |s, &v| s + v * v).sqrt();
+    let [w, x, y, z] = q.map(|v| v / norm);
+    let two = <T as From<u8>>::from(2);
+    So3::from_matrix(Matrix::from_rows([
+        [
+            T::ONE - two * (y * y + z * z),
+            two * (x * y - w * z),
+            two * (x * z + w * y),
+        ],
+        [
+            two * (x * y + w * z),
+            T::ONE - two * (x * x + z * z),
+            two * (y * z - w * x),
+        ],
+        [
+            two * (x * z - w * y),
+            two * (y * z + w * x),
+            T::ONE - two * (x * x + y * y),
+        ],
+    ]))
 }
