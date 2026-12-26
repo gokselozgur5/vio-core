@@ -1,4 +1,4 @@
-use vio_imu::{ImageSpan, MotionSample};
+use vio_imu::{ImageSpan, ImuNoise, MotionIntegrator, MotionSample};
 use vio_math::{Vec3, VioError};
 
 fn sample(timestamp_ns: i64, rate: f64) -> MotionSample {
@@ -60,4 +60,24 @@ fn interpolates_one_boundary_sample_shared_by_both_spans() {
     }
     assert_eq!(before.duration_ns(), 15_000_000);
     assert_eq!(after.duration_ns(), 10_000_000);
+}
+
+#[test]
+fn integrates_each_span_up_to_the_image() {
+    let samples = trace();
+    let noise = ImuNoise::diagonal([1e-4; 6]).unwrap();
+    let zero = Vec3::from_rows([[0.0]; 3]);
+    let start = MotionIntegrator::with_noise(zero, zero, noise).unwrap();
+    let span = ImageSpan::new(&samples).unwrap();
+    let (before, after) = span.split_at(15_000_000).unwrap();
+    let angle = |m: &MotionIntegrator| m.delta().rotation.matrix().into_rows()[1][0].asin();
+    for (part, expected) in [(before, 2.0 / 75.0), (after, 1.0 / 30.0), (span, 0.06)] {
+        let mut integrator = start.clone();
+        part.integrate(&mut integrator).unwrap();
+        assert!((angle(&integrator) - expected).abs() < 1e-12);
+    }
+    let mut joined = start.clone();
+    before.integrate(&mut joined).unwrap();
+    after.integrate(&mut joined).unwrap();
+    assert!((angle(&joined) - 0.06).abs() < 1e-12);
 }

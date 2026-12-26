@@ -1,4 +1,4 @@
-use crate::{interval::interval_ns, MotionSample};
+use crate::{interval::interval_ns, MotionIntegrator, MotionSample};
 use vio_math::{EstimatorScalar, Scalar, Vec3, VioError};
 
 /// The samples covering one image span, with endpoints that may be interpolated.
@@ -94,6 +94,23 @@ macro_rules! impl_span {
                     ..*self
                 };
                 Ok((before, after))
+            }
+
+            /// Adds the span to the integrator, following
+            /// `MotionIntegrator::integrate`. An empty span adds nothing, and an
+            /// error leaves the integrator unchanged.
+            pub fn integrate(
+                &self,
+                integrator: &mut MotionIntegrator<$scalar>,
+            ) -> Result<(), VioError> {
+                let mut next = integrator.clone();
+                let mut start = self.first;
+                for end in self.samples().skip(1) {
+                    next.integrate(&[start, end])?;
+                    start = end;
+                }
+                *integrator = next;
+                Ok(())
             }
         }
     };
