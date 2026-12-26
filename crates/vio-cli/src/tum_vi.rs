@@ -266,7 +266,7 @@ fn indent_of(line: &str) -> usize {
 
 // Whether `text`, a line without its indentation, opens a sequence entry.
 fn is_entry(text: &str) -> bool {
-    text.starts_with("- ") || text.starts_with("-\t")
+    text.split([' ', '\t']).next() == Some("-")
 }
 
 // The indentation of the first line of the block that is not blank or a comment.
