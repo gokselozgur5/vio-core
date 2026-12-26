@@ -26,8 +26,9 @@ impl InverseDepthLandmark {
 ///
 /// The best view has the smallest squared off-axis tangent among hosts that see
 /// the point at positive depth. A tie keeps the lower index.
-/// All poses are camera-to-world. A nonfinite pose or an overflowing result
-/// returns `VioError::NonFiniteInput`.
+/// All poses are camera-to-world. A nonfinite pose returns
+/// `VioError::NonFiniteInput`. A host whose result overflows is passed over, and
+/// the same error is returned only when no host gives a finite landmark.
 pub fn reanchor(
     landmark: &InverseDepthLandmark,
     old_host: &Se3<f64>,
@@ -39,25 +40,36 @@ pub fn reanchor(
         new_host.inverse()?;
     }
     let mut best: Option<(f64, usize, InverseDepthLandmark)> = None;
+    let mut overflow = None;
     for (host, new_host) in remaining.iter().enumerate() {
         let relative = new_host.inverse()?.compose(old_host)?;
         // The target point is scaled by the old inverse depth.
         let [[x], [y], [z]] = match landmark.target_point(&relative) {
             Ok(point) => point.into_rows(),
             Err(VioError::InvalidProjection) => continue,
+            Err(error @ VioError::NonFiniteInput) => {
+                overflow = Some(error);
+                continue;
+            }
             Err(error) => return Err(error),
         };
         let [u, v] = [x / z, y / z];
-        let moved = InverseDepthLandmark::new([u, v], landmark.inverse_depth / z)?;
+        let moved = match InverseDepthLandmark::new([u, v], landmark.inverse_depth / z) {
+            Ok(moved) => moved,
+            Err(error @ VioError::NonFiniteInput) => {
+                overflow = Some(error);
+                continue;
+            }
+            Err(error) => return Err(error),
+        };
         let score = u * u + v * v;
         if !matches!(best, Some((least, ..)) if least <= score) {
             best = Some((score, host, moved));
         }
     }
-    Ok(
-        best.map_or(Reanchor::Retire, |(_, host, landmark)| Reanchor::Moved {
-            host,
-            landmark,
-        }),
-    )
+    match (best, overflow) {
+        (Some((_, host, landmark)), _) => Ok(Reanchor::Moved { host, landmark }),
+        (None, Some(error)) => Err(error),
+        (None, None) => Ok(Reanchor::Retire),
+    }
 }
