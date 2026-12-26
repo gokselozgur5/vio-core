@@ -41,3 +41,16 @@ Every numerical, algorithmic, or memory-boundary defect follows a strict two-com
 | Unit & Jacobian suite | `cargo test --workspace` | 100% pass across analytical vs. finite-difference Jacobian, nullspace, and PSD suites |
 | `no_std` compilation | `cargo check -p vio-math -p vio-camera -p vio-imu --no-default-features` | Core math, camera, and IMU crates compile cleanly without `std` |
 | C-ABI & memory safety | `cargo test -p vio-ffi` (plus Miri on ABI unit tests) | Validated struct sizes/alignments, null-pointer guards, and panic containment |
+
+## 5. Cost of the Composition Correction
+
+`So3::compose` against a plain 3x3 product on the same chain of rotations, release profile, one run on a shared Apple M2 (`rustc 1.100.0`).
+The ratio is the main figure; the times move with machine load.
+`compose` also checks for non-finite entries, so the ratio is an upper bound on the correction alone.
+
+| Scalar | `compose` (ns per call) | Plain product (ns per call) | Ratio |
+| --- | --- | --- | --- |
+| `f32` | 44.00 | 12.05 | 3.65 |
+| `f64` | 36.51 | 9.06 | 4.03 |
+
+Command: `cargo test --release -p vio-math --test compose_cost -- --ignored --nocapture`
