@@ -9,6 +9,10 @@ use crate::Pinhole;
 /// The rectified x axis points from the left camera center to the right one,
 /// the z axis is the mean optical axis made orthogonal to x, and y completes
 /// the right-handed frame. Both rectified views use these axes.
+///
+/// The left camera comes first: the right camera center must not have a
+/// negative x coordinate in the left frame. A vertical pair, with x equal to
+/// zero, is accepted in either order and gives views turned by a quarter turn.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct StereoRectification<T: Scalar> {
     rect_from_left: So3<T>,
@@ -26,12 +30,19 @@ where
     /// `left_from_right` maps points as `p_left = rot * p_right + trans`, so
     /// `trans` is the right camera center in left camera coordinates.
     ///
+    /// # Errors
+    ///
     /// Returns [`VioError::NonFiniteInput`] for a non-finite translation and
-    /// [`VioError::InvalidParameter`] for a zero baseline or a mean optical
-    /// axis that is zero or parallel to the baseline.
+    /// [`VioError::InvalidParameter`] for a negative translation x (the pair is
+    /// in the wrong order; there is no tolerance), a zero baseline or a mean
+    /// optical axis that is zero or parallel to the baseline.
     pub fn new(left_from_right: &Se3<T>) -> Result<Self, VioError> {
         let baseline = left_from_right.trans.checked_norm()?;
-        let x = unit(left_from_right.trans.into_rows().map(|[v]| v), T::ZERO)?;
+        let trans = left_from_right.trans.into_rows().map(|[v]| v);
+        if trans[0] < T::ZERO {
+            return Err(VioError::InvalidParameter);
+        }
+        let x = unit(trans, T::ZERO)?;
         let right = left_from_right.rot.matrix().into_rows();
         let mean = [right[0][2], right[1][2], T::ONE + right[2][2]];
         let forward = unit(mean, T::SMALL_ANGLE)?;
