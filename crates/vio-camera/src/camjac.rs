@@ -69,6 +69,29 @@ where
         + core::ops::Mul<Output = T>
         + core::ops::Div<Output = T>,
 {
+    /// Returns the bearing covariance `J Sigma J^T`, with `J` the `pixel`
+    /// derivative and `Sigma` a covariance in square pixels.
+    ///
+    /// The result is exactly symmetric and linearised at this pixel, so it has
+    /// no variance along the unit bearing to first order. Calibration parameter
+    /// uncertainty is not included.
+    pub fn bearing_covariance(
+        &self,
+        pixel_covariance: &Matrix<T, 2, 2>,
+    ) -> Result<Matrix<T, 3, 3>, vio_math::VioError> {
+        let [[a, b], [c, d]] = pixel_covariance.into_rows();
+        let jacobian = self.pixel.into_rows();
+        let left = jacobian.map(|[du, dv]| [du * a + dv * c, du * b + dv * d]);
+        let covariance = core::array::from_fn(|i| {
+            core::array::from_fn(|j| {
+                // One product per index pair keeps the result exactly symmetric.
+                let (row, column) = (i.min(j), i.max(j));
+                left[row][0] * jacobian[column][0] + left[row][1] * jacobian[column][1]
+            })
+        });
+        Ok(Matrix::from_rows(covariance))
+    }
+
     pub(crate) fn from_projection(
         bearing: Vec3<T>,
         projection: ProjectionJacobian<T>,
