@@ -13,6 +13,10 @@ use crate::Pinhole;
 /// The left camera comes first: the right camera center must not have a
 /// negative x coordinate in the left frame. A vertical pair, with x equal to
 /// zero, is accepted in either order and gives views turned by a quarter turn.
+///
+/// Roll about the optical axis is not checked, so the caller must supply an
+/// upright pair. A right camera mounted upside down is accepted, and its
+/// rectified view comes out upside down.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct StereoRectification<T: Scalar> {
     rect_from_left: So3<T>,
@@ -36,6 +40,9 @@ where
     /// [`VioError::InvalidParameter`] for a negative translation x (the pair is
     /// in the wrong order; there is no tolerance), a zero baseline or a mean
     /// optical axis that is zero or parallel to the baseline.
+    ///
+    /// Roll about the optical axis is not checked and is not an error. The
+    /// caller must supply an upright pair.
     pub fn new(left_from_right: &Se3<T>) -> Result<Self, VioError> {
         let baseline = left_from_right.trans.checked_norm()?;
         let trans = left_from_right.trans.into_rows().map(|[v]| v);
