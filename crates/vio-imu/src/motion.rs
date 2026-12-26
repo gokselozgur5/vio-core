@@ -32,7 +32,7 @@ pub struct MotionIntegrator<T: Scalar = EstimatorScalar> {
     delta: MotionDelta<T>,
     gyro_bias: Vec3<T>,
     accel_bias: Vec3<T>,
-    end_ns: Option<i64>,
+    last: Option<MotionSample<T>>,
     noise: Option<ImuNoise<T>>,
     covariance: MotionCovariance<T>,
     // Cross covariance of the state with the noise of the last sample, which
@@ -67,7 +67,7 @@ impl<T: Scalar + From<u8>> MotionIntegrator<T> {
             delta: MotionDelta::identity(),
             gyro_bias,
             accel_bias,
-            end_ns: None,
+            last: None,
             noise: None,
             covariance: MotionCovariance::zero(),
             shared: Matrix::zeros(),
@@ -139,7 +139,7 @@ impl<T: Scalar + From<u8>> MotionIntegrator<T> {
     /// Starts a new keyframe interval with the same bias estimates.
     pub fn reset(&mut self) {
         self.delta = MotionDelta::identity();
-        self.end_ns = None;
+        self.last = None;
         self.covariance = MotionCovariance::zero();
         self.shared = Matrix::zeros();
         self.rotation_gyro_bias_jacobian = Matrix::zeros();
@@ -257,7 +257,8 @@ macro_rules! impl_integrate {
             ///
             /// Supply both boundaries. Each interval uses the measurements at
             /// both of its ends, so the final sample contributes too. Consecutive
-            /// calls must share the boundary sample unless the state is reset.
+            /// calls must share the boundary sample, identical in time and in
+            /// both measurements, unless the state is reset.
             ///
             /// Rotation uses the mean of the two corrected rates. Each corrected
             /// specific force is rotated by the orientation at its own end, and
@@ -275,10 +276,13 @@ macro_rules! impl_integrate {
                 if samples.len() < 2 {
                     return Err(VioError::InvalidImuSample);
                 }
-                if self
-                    .end_ns
-                    .is_some_and(|end| end != samples[0].timestamp_ns)
-                {
+                // IEEE equality: signed zeros match and a NaN never does.
+                if self.last.is_some_and(|last| {
+                    let next = &samples[0];
+                    last.timestamp_ns != next.timestamp_ns
+                        || last.angular_velocity.into_rows() != next.angular_velocity.into_rows()
+                        || last.acceleration.into_rows() != next.acceleration.into_rows()
+                }) {
                     return Err(VioError::InvalidParameter);
                 }
 
@@ -366,7 +370,7 @@ macro_rules! impl_integrate {
                 self.position_gyro_bias_jacobian = Matrix::from_rows(position_jacobian);
                 self.velocity_accel_bias_jacobian = Matrix::from_rows(accel_velocity);
                 self.position_accel_bias_jacobian = Matrix::from_rows(accel_position);
-                self.end_ns = samples.last().map(|sample| sample.timestamp_ns);
+                self.last = samples.last().copied();
                 Ok(())
             }
         }
