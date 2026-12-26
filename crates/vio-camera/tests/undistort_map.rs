@@ -110,3 +110,11 @@ fn larger_destination_rejects_sources_outside_the_source_image() {
         assert_eq!(sample.valid, inside, "column {column} row {row}");
     }
 }
+#[test]
+fn empty_source_image_is_rejected() {
+    let mut table = [RemapSample::invalid(); WIDTH * HEIGHT];
+    for size in [[0, 7], [9, 0]] {
+        let result = fill_undistort_map(&ds(), &dest(), size, WIDTH, HEIGHT, &mut table);
+        assert_eq!(result, Err(VioError::InvalidParameter));
+    }
+}
