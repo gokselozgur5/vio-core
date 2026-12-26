@@ -22,6 +22,11 @@ impl Track {
         self.id
     }
 
+    /// Number of frame advances since the track was inserted.
+    pub fn age(&self) -> u32 {
+        self.age
+    }
+
     pub fn position(&self) -> (f64, f64) {
         self.position
     }
@@ -83,5 +88,13 @@ impl<const N: usize> TrackTable<N> {
     /// Live tracks in slot order, which is not identity order after reuse.
     pub fn tracks(&self) -> impl Iterator<Item = &Track> {
         self.slots.iter().flatten()
+    }
+
+    /// Moves to the next frame and ages every live track by one, including
+    /// tracks inserted since the previous advance. Ages saturate.
+    pub fn advance(&mut self) {
+        for track in self.slots.iter_mut().flatten() {
+            track.age = track.age.saturating_add(1);
+        }
     }
 }
