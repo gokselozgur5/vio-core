@@ -100,3 +100,9 @@ fn uncovered_rows_follow_input_order_and_span_ends_are_covered() {
     assert_eq!(report.images_outside_inertial, 1);
     assert_eq!(report.first_uncovered_image_row, Some(2));
 }
+
+#[test]
+fn one_inertial_row_is_refused_before_the_solve() {
+    let result = require_clean_streams(&[50], &[50], 100);
+    assert!(result.is_err(), "expected a refusal, got {result:?}");
+}
