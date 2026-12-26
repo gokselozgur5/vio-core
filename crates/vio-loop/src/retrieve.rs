@@ -22,6 +22,8 @@ pub struct Candidate {
 
 /// Writes the best `out.len()` keyframes to `out`, best first, and returns
 /// how many were written. Equal scores put the earlier frame id first.
+///
+/// Keyframes within `exclusion` frame ids of `query_frame` are skipped.
 pub fn rank(
     query_frame: u64,
     query: &[f32],
@@ -32,6 +34,9 @@ pub fn rank(
     let query_sum: f32 = query.iter().sum();
     let mut len = 0;
     for &Keyframe { frame, histogram } in keyframes {
+        if frame.abs_diff(query_frame) <= exclusion {
+            continue;
+        }
         let sum: f32 = histogram.iter().sum();
         let pairs = query.iter().zip(histogram);
         let apart: f32 = pairs
