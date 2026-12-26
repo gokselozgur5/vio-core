@@ -99,3 +99,20 @@ fn removing_a_landmark_frees_its_entries() {
     assert_eq!(tight.remove_landmark(l0), 1);
     assert_eq!(tight.insert(a, reused), Ok(()));
 }
+
+#[test]
+fn a_newer_frame_replaces_the_old_row() {
+    let mut window = KeyframeWindow::<3>::new();
+    let [_, b] = [(); 2].map(|()| window.insert(STATE()).unwrap());
+    let [l0, l1] = landmarks();
+    let mut index = Index::new();
+    index.insert(b, l0).unwrap();
+
+    window.remove(b).unwrap();
+    let reused = window.insert(STATE()).unwrap();
+    assert_eq!(index.observations(reused).unwrap().count(), 0);
+    index.insert(reused, l1).unwrap();
+    assert!(index.observations(reused).unwrap().eq([l1]));
+    assert_eq!(index.len(), 1);
+    assert_eq!(index.insert(b, l0), Err(TrackError::StaleHandle));
+}
