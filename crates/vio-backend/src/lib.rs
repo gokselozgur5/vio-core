@@ -77,3 +77,5 @@ mod marginalize;
 
 mod depth_cov;
 pub use depth_cov::{stereo_depth_uncertainty, DepthUncertainty};
+mod track_index;
+pub use track_index::{TrackError, TrackIndex};
