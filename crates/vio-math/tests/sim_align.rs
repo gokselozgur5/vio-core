@@ -75,3 +75,14 @@ fn mirrored_target_never_returns_a_reflection() {
         + a[2] * (b[0] * c[1] - b[1] * c[0]);
     assert!((det - 1.0).abs() < 1e-12, "determinant {det}");
 }
+
+#[test]
+fn nearly_collinear_cloud_far_from_the_origin_is_singular() {
+    for (offset, dir) in [(1000.0, [0.01, 0.02, 0.04]), (10000.0, [0.1, 0.1, 0.5])] {
+        let line = [0.0, 1.0, 3.0].map(|t| dir.map(|d| offset + t * d));
+        for (source, target) in [(&line[..], &SOURCE[..3]), (&SOURCE[..3], &line[..])] {
+            let result = fit(source, target, &[1.0; 3]);
+            assert_eq!(result, Err(VioError::SingularMatrix), "offset {offset}");
+        }
+    }
+}
