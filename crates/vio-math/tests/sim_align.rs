@@ -128,3 +128,21 @@ fn assert_scale_and_rotation_f32(sim: Sim3<f32>) {
 fn single_precision_cloud_far_from_the_origin_still_fits() {
     assert_scale_and_rotation_f32(fit_shifted_f32(1e6).unwrap());
 }
+
+#[test]
+fn single_precision_offsets_on_both_sides_of_the_supported_range() {
+    assert_scale_and_rotation_f32(fit_shifted_f32(1e5).unwrap());
+    assert_eq!(fit_shifted_f32(1e7).err(), Some(VioError::SingularMatrix));
+}
+
+#[test]
+fn single_precision_line_far_from_the_origin_is_singular() {
+    let source = SOURCE.map(|p| p.map(|v| v as f32));
+    for offset in [1e3_f32, 1e5, 1e6] {
+        let line = [0.0, 1.0, 3.0].map(|t| [0.3, 0.1, 0.7].map(|d| offset + t * d));
+        for (from, to) in [(&line[..], &source[..3]), (&source[..3], &line[..])] {
+            let result = fit_f32(from, to).err();
+            assert_eq!(result, Some(VioError::SingularMatrix), "offset {offset}");
+        }
+    }
+}
