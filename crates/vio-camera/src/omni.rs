@@ -37,7 +37,7 @@ where
         let denom = z + self.xi * d;
         // For `xi > 1` the image folds back at `z = -d / xi`.
         let folded = self.xi > T::ONE && self.xi * z + d <= T::ZERO;
-        if denom <= T::ZERO || folded {
+        if d == T::ZERO || denom <= T::ZERO || folded {
             return Err(VioError::InvalidProjection);
         }
         Ok((x, y, d, denom))
