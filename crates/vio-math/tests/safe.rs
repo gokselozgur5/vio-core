@@ -108,6 +108,10 @@ fn estimation_crates_forbid_unsafe_code() {
     assert!(!forbids_unsafe("#![deny(unsafe_code)]"));
     assert!(!forbids_unsafe("/* #![forbid(unsafe_code)] */"));
     assert!(!forbids_unsafe("mod a {\n    #![forbid(unsafe_code)]\n}"));
+    let hidden = r##"#![doc = r#"x" ] #![forbid(unsafe_code)] "#]"##;
+    assert!(!forbids_unsafe(hidden));
+    let backslash = "#![doc = r\"C:\\\"]\n#![forbid(unsafe_code)]";
+    assert!(forbids_unsafe(backslash));
     for name in CRATES {
         let source = read(name, "src/lib.rs");
         assert!(forbids_unsafe(&source), "{name}: unsafe code not forbidden");
