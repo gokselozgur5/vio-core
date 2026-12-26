@@ -32,6 +32,8 @@ impl<const N: usize, const M: usize> TrackIndex<N, M> {
     }
 
     /// Records that a frame observes a landmark.
+    ///
+    /// A newer handle for the same slot replaces the previous frame and drops its observations.
     pub fn insert(
         &mut self,
         frame: FrameHandle,
