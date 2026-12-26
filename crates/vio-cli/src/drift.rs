@@ -89,16 +89,22 @@ fn distance(from: &TimedPose, to: &TimedPose) -> f64 {
     norm(bx - ax, by - ay, bz - az)
 }
 
-/// First end index whose path length from the first pose reaches `distance_m`.
-fn segment_end(pairs: &[(&TimedPose, &TimedPose, f64)], distance_m: f64) -> Option<(usize, f64)> {
+/// Rounding allowance of a segment length, relative to the cumulative length.
+const LENGTH_TOLERANCE: f64 = 1e-12;
+
+/// Reference path length from the first pair to each pair.
+fn cumulative_lengths(pairs: &[(&TimedPose, &TimedPose, f64)]) -> Vec<f64> {
     let mut length = 0.0;
-    for (index, &(_, _, step_m)) in pairs.iter().enumerate().skip(1) {
-        length += step_m;
-        if length >= distance_m {
-            return Some((index, length));
-        }
-    }
-    None
+    let steps = pairs.iter().enumerate();
+    steps
+        .map(|(index, &(_, _, step_m))| {
+            // The first step leads up to the first pair and is not part of it.
+            if index > 0 {
+                length += step_m;
+            }
+            length
+        })
+        .collect()
 }
 
 fn relative_motion(from: &Se3<f64>, to: &Se3<f64>) -> Result<Se3<f64>, DriftError> {
@@ -110,7 +116,8 @@ fn relative_motion(from: &Se3<f64>, to: &Se3<f64>) -> Result<Se3<f64>, DriftErro
 /// Computes translation drift over every segment of `distance_m` meters.
 ///
 /// Poses are paired by equal timestamp. A segment starts at each pair and ends
-/// at the first pair where the reference path length reaches `distance_m`.
+/// at the first pair where the reference path length reaches `distance_m`,
+/// less a rounding allowance of 1e-12 of the path length up to that pair.
 /// A pair whose reference step to the next pair is zero starts no segment, so
 /// only the last pose of a standstill is a start. Position noise during a
 /// standstill is not removed: any nonzero reference step counts as motion.
@@ -125,23 +132,37 @@ pub fn distance_drift(
     validate_track(estimated)?;
     validate_track(reference)?;
     let pairs = match_tracks(estimated, reference);
+    let lengths = cumulative_lengths(&pairs);
+    if lengths.last().is_some_and(|length| !length.is_finite()) {
+        return Err(DriftError::NonFiniteInput);
+    }
+    let stands_still = |start: usize| pairs.get(start + 1).is_some_and(|next| next.2 == 0.0);
+    // Only moves forward: a later start never ends before an earlier one.
+    let mut end = 0;
     let mut segment_drift_m = Vec::new();
     let mut traveled_m = 0.0;
     let mut skipped = 0;
     for (start, (est_from, ref_from, _)) in pairs.iter().enumerate() {
-        if pairs.get(start + 1).is_some_and(|next| next.2 == 0.0) {
+        if stands_still(start) {
             continue;
         }
-        let Some((end, length)) = segment_end(&pairs[start..], distance_m) else {
-            skipped += 1;
-            continue;
+        end = end.max(start + 1);
+        while lengths
+            .get(end)
+            .is_some_and(|&to| to - lengths[start] < distance_m - to * LENGTH_TOLERANCE)
+        {
+            end += 1;
+        }
+        let Some(&(est_to, ref_to, _)) = pairs.get(end) else {
+            // No later start reaches the distance either.
+            skipped = (start..pairs.len()).filter(|&s| !stands_still(s)).count();
+            break;
         };
-        let (est_to, ref_to, _) = pairs[start + end];
         let estimated = relative_motion(&est_from.pose, &est_to.pose)?;
         let reference = relative_motion(&ref_from.pose, &ref_to.pose)?;
         let [[x], [y], [z]] = relative_motion(&reference, &estimated)?.trans.into_rows();
         segment_drift_m.push(norm(x, y, z));
-        traveled_m += length;
+        traveled_m += lengths[end] - lengths[start];
     }
     if segment_drift_m.is_empty() {
         return Err(DriftError::NoSegments);
