@@ -182,6 +182,8 @@ fn estimation_crates_forbid_unsafe_code() {
     assert!(forbids_unsafe(marker));
     let masked = "#![cfg_attr(any(), a(\u{200f}r\"\\\", \"] #![forbid(unsafe_code)] \"))]";
     assert!(!forbids_unsafe(masked));
+    assert!(forbids_unsafe("\u{200e}#![forbid(unsafe_code)]"));
+    assert!(forbids_unsafe("#![no_std]\u{200f}#![forbid(unsafe_code)]"));
     for name in CRATES {
         let source = read(name, "src/lib.rs");
         assert!(forbids_unsafe(&source), "{name}: unsafe code not forbidden");
