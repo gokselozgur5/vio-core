@@ -34,18 +34,10 @@ macro_rules! impl_factor {
                 let [first, .., last] = samples else {
                     return Err(VioError::InvalidImuSample);
                 };
-                // The last sample closes the interval without advancing it.
-                if ![last.angular_velocity, last.acceleration]
-                    .into_iter()
-                    .flat_map(|v| v.into_rows())
-                    .all(|[x]| x.is_finite())
-                {
-                    return Err(VioError::NonFiniteInput);
-                }
                 let mut motion = MotionIntegrator::with_noise(gyro_bias, accel_bias, noise)?;
                 motion.integrate(samples)?;
-                // A single interval injects only six noise components into
-                // nine motion components, so its covariance is rank deficient.
+                // A single interval's position noise is a multiple of its
+                // velocity noise, so its covariance is rank deficient.
                 if samples.len() == 2 {
                     return Err(VioError::SingularMatrix);
                 }

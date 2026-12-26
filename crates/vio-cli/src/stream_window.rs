@@ -194,23 +194,6 @@ impl StreamState {
         while self.imu.len() > 2 {
             self.advance_window()?;
         }
-        if let Some(&last) = self.imu.last() {
-            let mut motion = self
-                .at_end
-                .clone()
-                .or(self.motion.clone())
-                .expect("integrator");
-            motion.reset();
-            let start = MotionSample {
-                timestamp_ns: 0,
-                ..last
-            };
-            let end = MotionSample {
-                timestamp_ns: 1,
-                ..last
-            };
-            motion.integrate(&[start, end])?;
-        }
         Ok(StreamReplay {
             poses: self.poses,
             peak_resident: self.peak_resident,
