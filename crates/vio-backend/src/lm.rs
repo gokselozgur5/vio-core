@@ -42,6 +42,8 @@ pub enum LmStop {
     SingularSystem,
     /// The gradient at the accepted state is within `gradient_tolerance`.
     Converged,
+    /// An accepted step was within `step_tolerance` and the gradient did not converge.
+    SmallStep,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
