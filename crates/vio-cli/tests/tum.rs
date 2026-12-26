@@ -1101,3 +1101,17 @@ fn accepts_an_explicit_key_that_ends_the_keys_of_the_cam0_block() {
     ];
     assert_loads("explicit-inside", &texts);
 }
+
+#[test]
+fn rejects_a_second_calibration_key_after_an_explicit_key_marker() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let keys = [
+        "? resolution\n  : [640, 480]",
+        "k: 1\n  ? 'intrinsics' # n\n  : [1.0, 1.0, 1.0, 1.0]",
+        "?\t\"camera_model\"\n  : pinhole",
+        "k: 1\n  ? resolution\n  : [640, 480]",
+    ];
+    let texts = keys.map(|key| format!("{block}  {key}\n"));
+    let edits = texts.each_ref().map(|text| (CAMCHAIN, text.as_str()));
+    assert_rejected("explicit-key-twice", &edits);
+}
