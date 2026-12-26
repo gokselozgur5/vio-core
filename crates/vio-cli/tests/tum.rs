@@ -365,3 +365,17 @@ fn rejects_a_model_found_only_in_a_nested_mapping() {
     ];
     assert_rejected("nested-model", &edits);
 }
+
+#[test]
+fn accepts_a_comment_after_a_model_name() {
+    let camera = CAMCHAIN.replace("model: pinhole\n", "model: pinhole # c\n");
+    let lens = CAMCHAIN.replace("model: equidistant", "model: equidistant\t# c");
+    assert_loads("model-comment", &[camera, lens]);
+}
+
+#[test]
+fn rejects_a_hash_that_touches_the_model_name() {
+    let camera = ("model: pinhole\n", "model: pinhole#c\n");
+    let lens = ("model: equidistant", "model: equidistant#c");
+    assert_rejected("model-hash", &[camera, lens]);
+}
