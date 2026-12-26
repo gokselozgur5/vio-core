@@ -273,23 +273,29 @@ fn list<const N: usize>(text: &str) -> Result<([f64; N], &str), VioError> {
     Ok((values, rest))
 }
 
+// Returns the text from the first character that is neither blank nor in a comment.
+fn skip_comments(mut text: &str) -> &str {
+    loop {
+        text = text.trim_start_matches(BLANK);
+        if !text.starts_with('#') {
+            return text;
+        }
+        text = text.find('\n').map_or("", |end| &text[end..]);
+    }
+}
+
 // Reads four consecutive `- [...]` rows that end in the homogeneous row.
 fn transform(mut text: &str) -> Result<[[f64; 4]; 4], VioError> {
     let mut rows = [[0.0; 4]; 4];
     for row in &mut rows {
-        let value = text
-            .trim_start_matches(BLANK)
+        let value = skip_comments(text)
             .strip_prefix('-')
             .map(|value| value.trim_start_matches([' ', '\t']))
             .filter(|value| value.starts_with('['))
             .ok_or(VioError::InvalidParameter)?;
         (*row, text) = list(value)?;
     }
-    let next = text
-        .lines()
-        .map(|line| line.trim_start_matches(BLANK))
-        .find(|line| !line.is_empty() && !line.starts_with('#'));
-    if next.is_some_and(|line| line.starts_with('-')) || rows[3] != [0.0, 0.0, 0.0, 1.0] {
+    if skip_comments(text).starts_with('-') || rows[3] != [0.0, 0.0, 0.0, 1.0] {
         return Err(VioError::InvalidParameter);
     }
     Ok(rows)
