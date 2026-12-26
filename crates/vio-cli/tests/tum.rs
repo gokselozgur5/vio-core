@@ -935,3 +935,27 @@ fn accepts_a_cam0_block_one_blank_below_an_entry_without_text() {
         &heads.map(|head| format!("{head}\n{left}")),
     );
 }
+
+#[test]
+fn rejects_a_cam0_block_at_or_left_of_a_nested_dash() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let left: String = block.lines().map(|line| format!(" {line}\n")).collect();
+    let below = indented(block);
+    let heads = ["- - # n", "- - &x", "- - !t"];
+    let texts = heads.map(|head| [format!("{head}\n{left}"), format!("{head}\n{below}")]);
+    let mut texts = texts.concat();
+    texts.push(format!("- -\n{below}"));
+    let edits: Vec<_> = texts.iter().map(|text| (CAMCHAIN, text.as_str())).collect();
+    assert_rejected("nested-dash", &edits);
+}
+
+#[test]
+fn accepts_a_cam0_block_right_of_a_nested_dash() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let deep: String = block.lines().map(|line| format!("   {line}\n")).collect();
+    let heads = ["- -", "- - # n", "- - &x", "- - !t"];
+    assert_loads(
+        "nested-dash-open",
+        &heads.map(|head| format!("{head}\n{deep}")),
+    );
+}
