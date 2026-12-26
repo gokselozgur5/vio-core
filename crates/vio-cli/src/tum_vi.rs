@@ -301,10 +301,9 @@ fn continues_list(rest: &str, depth: usize) -> bool {
     next.is_some_and(|line| {
         let text = line.trim_start_matches([' ', '\t']);
         // A `#` opens a comment only after a blank, and not inside quotes.
-        let quoted = quoted_length(text);
-        let tail = &text[quoted..];
+        let tail = &text[quoted_length(text)..];
         let end = tail.find(" #").into_iter().chain(tail.find("\t#")).min();
-        let code = &text[..end.map_or(text.len(), |end| quoted + end)];
+        let code = &tail[..end.unwrap_or(tail.len())];
         let row = text.starts_with("- ") || text.starts_with("-\t");
         // A key needs a blank or the end of the line after its colon.
         let key = code.trim_end().ends_with(':') || code.contains(": ") || code.contains(":\t");
