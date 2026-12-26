@@ -16,3 +16,23 @@ fn selects_inverse_columns_in_requested_order() {
         }
     }
 }
+
+#[test]
+fn out_of_range_column_leaves_output_untouched() {
+    let before = Matrix::from_rows([[7.0; 2]; 3]);
+    let mut out = before;
+    let result = factor().inverse_columns([0, 3], &mut out);
+    assert_eq!(result, Err(VioError::InvalidParameter));
+    assert_eq!(out, before);
+}
+
+#[test]
+fn later_column_overflow_leaves_output_untouched() {
+    let matrix = Matrix::from_rows([[1.0, 0.0], [0.0, 1e-320]]);
+    let factor = Cholesky::<f64, 2>::factor(&matrix, 0.0).unwrap();
+    let before = Matrix::from_rows([[7.0; 2]; 2]);
+    let mut out = before;
+    let result = factor.inverse_columns([0, 1], &mut out);
+    assert_eq!(result, Err(VioError::NonFiniteInput));
+    assert_eq!(out, before);
+}
