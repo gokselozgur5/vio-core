@@ -41,7 +41,18 @@ fn interpolated(
             if from[i][0] == to[i][0] {
                 [from[i][0]]
             } else {
-                [(1.0 - weight) * from[i][0] + weight * to[i][0]]
+                let (from, to) = (from[i][0], to[i][0]);
+                let value = (1.0 - weight) * from + weight * to;
+                let (low, high) = if from <= to { (from, to) } else { (to, from) };
+                // The sum rounds twice and can leave the interval.
+                // Plain comparisons let a NaN through to integrate.
+                [if value > high {
+                    high
+                } else if value < low {
+                    low
+                } else {
+                    value
+                }]
             }
         }))
     };
