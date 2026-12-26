@@ -194,17 +194,22 @@ fn load_images(cam0: &Path, imu: &[MotionSample<f64>]) -> Result<Vec<TumViImage>
 const BLANK: [char; 4] = [' ', '\t', '\r', '\n'];
 
 // The block is what follows the `cam0:` line, up to the next line that is neither
-// indented deeper than it, blank nor a comment.
+// indented deeper than it, blank nor a comment. A second `cam0:` key at the same
+// indentation is rejected.
 fn mapping(text: &str) -> Result<&str, VioError> {
     let mut lines = text.split_inclusive('\n');
     let mut start = 0;
+    // The indentation of a line that opens a `cam0:` key.
+    let cam0 = |line: &str| {
+        let line = line.trim_start_matches('\u{feff}');
+        let key = line.trim_start_matches([' ', '\t']);
+        key.starts_with("cam0:").then(|| line.len() - key.len())
+    };
     let indent = lines
         .by_ref()
         .find_map(|line| {
             start += line.len();
-            let line = line.trim_start_matches('\u{feff}');
-            let key = line.trim_start_matches([' ', '\t']);
-            key.starts_with("cam0:").then(|| line.len() - key.len())
+            cam0(line)
         })
         .ok_or(VioError::InvalidParameter)?;
     let inside = |line: &&str| {
@@ -212,7 +217,11 @@ fn mapping(text: &str) -> Result<&str, VioError> {
         line.len() - rest.len() > indent || rest.starts_with(['#', '\r', '\n'])
     };
     let length: usize = lines.take_while(inside).map(str::len).sum();
-    Ok(&text[start..start + length])
+    let (block, rest) = text[start..].split_at(length);
+    if rest.lines().any(|line| cam0(line) == Some(indent)) {
+        return Err(VioError::InvalidParameter);
+    }
+    Ok(block)
 }
 
 // Returns the text after `key` and its colon where they open exactly one line of
