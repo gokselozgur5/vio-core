@@ -1,5 +1,5 @@
 use vio_camera::{Pinhole, RectifiedStereo, StereoRectification};
-use vio_math::{Se3, So3, Vec3, VioError};
+use vio_math::{Matrix, Se3, So3, Vec3, VioError};
 
 fn pose(rotation: [f64; 3], trans: [f64; 3]) -> Se3<f64> {
     let [x, y, z] = rotation;
@@ -180,4 +180,20 @@ fn single_precision_tilted_baseline_keeps_rows_and_depth() {
     let baseline = (0.1_f64 * 0.1 + 0.01 * 0.01 + 0.02 * 0.02).sqrt();
     let measured = 400.0 * baseline / f64::from(left[0] - right[0]);
     assert!((measured - expected).abs() < 0.002, "{measured} {expected}");
+}
+
+#[test]
+fn upside_down_right_camera_is_accepted_and_stays_upside_down() {
+    let roll = [[-1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]];
+    let pair = Se3 {
+        rot: So3::from_matrix(Matrix::from_rows(roll)).unwrap(),
+        trans: Vec3::from_rows([[1.0], [0.0], [0.0]]),
+    };
+    let rectification = StereoRectification::new(&pair).unwrap();
+    assert_eq!(rectification.baseline(), 1.0);
+    assert_eq!(rectification.rect_from_left(), So3::identity());
+    assert_eq!(rectification.rect_from_right().matrix().into_rows(), roll);
+    let ray = Vec3::from_rows([[0.1], [0.2], [1.0]]);
+    let rectified = rectification.rect_from_right().act(&ray).unwrap();
+    assert_eq!(rectified.into_rows(), [[-0.1], [-0.2], [1.0]]);
 }
