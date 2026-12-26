@@ -75,3 +75,19 @@ fn rejects_an_occluded_patch_and_retains_its_equally_displaced_neighbor() {
     assert!((position.0 - 47.0).hypot(position.1 - 32.0) < 0.01);
     assert!(distance < 0.01);
 }
+
+/// A round blob at (cx, 32) that saturates at 230.
+fn blob(cx: f64) -> [u8; SIDE * SIDE] {
+    rasterize(|x, y| (35.0 + (x - cx).powi(2) + (y - 32.0).powi(2)).min(230.0))
+}
+
+#[test]
+fn keeps_a_large_displacement_with_a_good_prediction() {
+    let (before, after) = (blob(25.0), blob(35.0));
+    let reference = [GrayImage::new(&before, SIZE, SIDE).unwrap()];
+    let target = [GrayImage::new(&after, SIZE, SIDE).unwrap()];
+    let (position, distance) =
+        track_forward_backward(&reference, &target, (25.0, 32.0), (35.0, 32.0), 0.2).unwrap();
+    assert!((position.0 - 35.0).hypot(position.1 - 32.0) < 0.01);
+    assert!(distance < 0.01);
+}
