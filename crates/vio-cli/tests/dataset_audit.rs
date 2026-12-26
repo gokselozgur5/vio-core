@@ -20,6 +20,11 @@ fn counts_and_locates_each_anomaly_and_blocks_the_solve() {
     assert_eq!(report.largest_inertial_gap_ns, 40_000_000);
     assert_eq!(report.largest_inertial_gap_row, Some(3));
     assert_eq!(report.overlap_ns, 50_000_000);
+    assert_eq!(report.images_outside_inertial, 2);
+    assert_eq!(report.first_uncovered_image_row, Some(1));
+    assert!(report
+        .to_string()
+        .contains("images outside inertial span: 2 (first at image row 1)"));
     assert!(report
         .to_string()
         .contains("missing images: 1 (first at image row 2)"));
@@ -73,12 +78,25 @@ fn empty_stream_and_nonpositive_period_are_errors() {
 #[test]
 fn an_image_inside_the_inertial_span_is_covered_without_overlap() {
     for inertial in [&[0, 50, 100][..], &[50, 60][..]] {
-        assert!(require_clean_streams(&[50], inertial, 100).is_ok());
+        let report = require_clean_streams(&[50], inertial, 100).unwrap();
+        assert_eq!(report.images_outside_inertial, 0);
+        assert_eq!(report.first_uncovered_image_row, None);
     }
 }
 
 #[test]
 fn images_before_the_inertial_span_are_not_clean_despite_overlap() {
     let result = require_clean_streams(&[0, 100, 200], &[150, 160, 200], 100);
-    assert!(matches!(result, Err(DatasetAuditError::Anomalies(_))));
+    let Err(DatasetAuditError::Anomalies(report)) = result else {
+        panic!("expected anomalies, got {result:?}");
+    };
+    assert_eq!(report.images_outside_inertial, 2);
+    assert_eq!(report.first_uncovered_image_row, Some(0));
+}
+
+#[test]
+fn uncovered_rows_follow_input_order_and_span_ends_are_covered() {
+    let report = audit_streams(&[100, 200, 0], &[100, 200], 100).unwrap();
+    assert_eq!(report.images_outside_inertial, 1);
+    assert_eq!(report.first_uncovered_image_row, Some(2));
 }
