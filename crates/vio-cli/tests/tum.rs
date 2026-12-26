@@ -502,6 +502,15 @@ fn rejects_a_quoted_value_with_a_colon_in_its_comment() {
 }
 
 #[test]
+fn rejects_a_quoted_value_with_a_colon_inside_the_quotes() {
+    let from = "resolution: [512, 512]";
+    for value in [r#""a #b: c""#, "'a #b: c'", r#""a: b""#] {
+        let to = format!("{from}\n  {value}");
+        assert_rejected("quoted-colon", &[(from, to.as_str())]);
+    }
+}
+
+#[test]
 fn accepts_a_key_or_nested_mapping_after_a_calibration_list() {
     let from = "resolution: [512, 512]";
     let key = "resolution: [512, 512]\n  rostopic: /cam0";
