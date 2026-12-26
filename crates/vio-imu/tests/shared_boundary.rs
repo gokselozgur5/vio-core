@@ -1,4 +1,4 @@
-use vio_imu::{MotionDelta, MotionIntegrator, MotionSample};
+use vio_imu::{ImuNoise, MotionDelta, MotionIntegrator, MotionSample};
 use vio_math::{Matrix, Vec3, VioError};
 
 fn vector(values: [f64; 3]) -> Vec3<f64> {
@@ -29,8 +29,17 @@ fn start() -> MotionIntegrator {
     MotionIntegrator::new(vector([0.0; 3]), vector([0.0; 3])).unwrap()
 }
 
-fn state(motion: &MotionIntegrator) -> (MotionDelta, Matrix<f64, 9, 9>) {
-    (motion.delta(), motion.covariance().matrix())
+type State = (MotionDelta, Matrix<f64, 9, 9>, [Matrix<f64, 3, 3>; 5]);
+
+fn state(motion: &MotionIntegrator) -> State {
+    let jacobians = [
+        motion.rotation_gyro_bias_jacobian(),
+        motion.velocity_gyro_bias_jacobian(),
+        motion.velocity_accel_bias_jacobian(),
+        motion.position_gyro_bias_jacobian(),
+        motion.position_accel_bias_jacobian(),
+    ];
+    (motion.delta(), motion.covariance().matrix(), jacobians)
 }
 
 fn assert_rejected(mut motion: MotionIntegrator, boundary: MotionSample) {
@@ -73,4 +82,12 @@ fn reset_forgets_the_boundary_sample() {
     motion.integrate(&[a, b]).unwrap();
     motion.reset();
     assert_eq!(motion.integrate(&[b2, c]), Ok(()));
+}
+
+#[test]
+fn rejection_leaves_a_propagated_covariance_unchanged() {
+    let zero = vector([0.0; 3]);
+    let noise = ImuNoise::diagonal([1e-4; 6]).unwrap();
+    let motion = MotionIntegrator::with_noise(zero, zero, noise).unwrap();
+    assert_rejected(motion, samples()[3]);
 }
