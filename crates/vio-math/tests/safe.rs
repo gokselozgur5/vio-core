@@ -70,6 +70,10 @@ fn forbids_unsafe(mut source: &str) -> bool {
     false
 }
 
+fn names_ffi(_manifest: &str) -> bool {
+    false
+}
+
 #[test]
 fn estimation_crates_forbid_unsafe_code() {
     assert!(forbids_unsafe("#![no_std]\n#![forbid(unsafe_code)]"));
@@ -82,5 +86,22 @@ fn estimation_crates_forbid_unsafe_code() {
     for name in CRATES {
         let source = read(name, "src/lib.rs");
         assert!(forbids_unsafe(&source), "{name}: unsafe code not forbidden");
+    }
+}
+
+#[test]
+fn estimation_crates_do_not_depend_on_ffi() {
+    let bad = "[dependencies]\nvio-ffi = { path = \"../vio-ffi\" }";
+    assert!(names_ffi(bad));
+    assert!(names_ffi("[dev-dependencies.vio-ffi]"));
+    assert!(names_ffi(
+        "[target.'cfg(unix)'.dependencies]\nffi = { package = \"vio-ffi\" }"
+    ));
+    assert!(names_ffi("dependencies.vio-ffi.path = \"../vio-ffi\""));
+    assert!(!names_ffi("[dependencies]\n# vio-ffi is not allowed"));
+    assert!(!names_ffi("[package]\ndescription = \"used by vio-ffi\""));
+    for name in CRATES {
+        let manifest = read(name, "Cargo.toml");
+        assert!(!names_ffi(&manifest), "{name}: depends on vio-ffi");
     }
 }
