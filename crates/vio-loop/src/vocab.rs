@@ -10,9 +10,24 @@ pub enum TrainError {
     CapacityExceeded,
 }
 
+#[derive(Debug, Clone, Copy)]
+struct Node {
+    centre: [u8; DESCRIPTOR_BYTES],
+    first_child: usize,
+    children: usize,
+}
+
+const EMPTY: Node = Node {
+    centre: [0; DESCRIPTOR_BYTES],
+    first_child: 0,
+    children: 0,
+};
+
 /// A vocabulary holding at most `N` tree nodes, including the root.
 #[derive(Debug, Clone)]
-pub struct Vocabulary<const N: usize>;
+pub struct Vocabulary<const N: usize> {
+    nodes: [Node; N],
+}
 
 impl<const N: usize> Vocabulary<N> {
     /// Trains a tree with at most `branching` children per node.
@@ -29,7 +44,7 @@ impl<const N: usize> Vocabulary<N> {
         if N == 0 {
             return Err(TrainError::CapacityExceeded);
         }
-        Ok(Self)
+        Ok(Self { nodes: [EMPTY; N] })
     }
 
     /// Returns the leaf number reached by `word`.
@@ -37,8 +52,35 @@ impl<const N: usize> Vocabulary<N> {
     /// A word that is not `DESCRIPTOR_BYTES` long is an invalid parameter.
     pub fn query(&self, word: &[u8]) -> Result<usize, VioError> {
         check_length(word)?;
-        Ok(0)
+        let mut node = 0;
+        while self.nodes[node].children > 0 {
+            node = self.nearest(node, word);
+        }
+        let earlier = &self.nodes[..node];
+        Ok(earlier.iter().filter(|n| n.children == 0).count())
     }
+
+    /// Child of `parent` at the least Hamming distance; ties take the first.
+    fn nearest(&self, parent: usize, word: &[u8]) -> usize {
+        let Node {
+            first_child,
+            children,
+            ..
+        } = self.nodes[parent];
+        let mut best = first_child;
+        for child in first_child + 1..first_child + children {
+            if distance(&self.nodes[child].centre, word) < distance(&self.nodes[best].centre, word)
+            {
+                best = child;
+            }
+        }
+        best
+    }
+}
+
+fn distance(centre: &[u8], word: &[u8]) -> u32 {
+    let pairs = centre.iter().zip(word);
+    pairs.map(|(a, b)| (a ^ b).count_ones()).sum()
 }
 
 fn check_length(word: &[u8]) -> Result<(), VioError> {
