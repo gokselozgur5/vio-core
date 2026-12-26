@@ -1,9 +1,10 @@
 use std::io::{self, Write};
 
-/// Rigid alignment recorded with a sequence summary.
+/// Alignment recorded with a sequence summary.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Alignment {
     Se3,
+    Sim3,
 }
 
 impl Alignment {
@@ -11,6 +12,7 @@ impl Alignment {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Se3 => "se3",
+            Self::Sim3 => "sim3",
         }
     }
 }
@@ -48,7 +50,16 @@ fn finite_non_negative(value: f64) -> bool {
     value.is_finite() && value >= 0.0
 }
 
-/// Rejects empty names, a zero RPE interval, and non-finite or negative errors.
+/// A rigid fit holds scale at one; a similarity fit needs a finite positive scale.
+fn valid_scale(alignment: Alignment, scale: f64) -> bool {
+    match alignment {
+        Alignment::Se3 => scale == 1.0,
+        Alignment::Sim3 => scale.is_finite() && scale > 0.0,
+    }
+}
+
+/// Rejects empty names, a zero RPE interval, non-finite or negative errors, and
+/// a scale that the alignment cannot produce.
 pub fn validate_metrics(record: &SequenceMetrics) -> Result<(), MetricsError> {
     if record.sequence.is_empty() {
         return Err(MetricsError::EmptySequence);
@@ -56,7 +67,7 @@ pub fn validate_metrics(record: &SequenceMetrics) -> Result<(), MetricsError> {
     if record.matched == 0 || record.rpe_interval_ns == 0 {
         return Err(MetricsError::InvalidValue);
     }
-    if record.scale != 1.0 || !record.scale.is_finite() {
+    if !valid_scale(record.alignment, record.scale) {
         return Err(MetricsError::InvalidValue);
     }
     if [
