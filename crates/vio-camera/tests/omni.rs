@@ -63,3 +63,11 @@ fn jacobian_matches_central_differences() {
         }
     }
 }
+
+#[test]
+fn underflowed_norm_is_refused() {
+    assert_eq!(
+        camera(0.8).project(&point(1e-200, 0.0, 1e-200)),
+        Err(VioError::InvalidProjection)
+    );
+}
