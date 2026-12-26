@@ -101,9 +101,7 @@ fn records<T>(
 
 fn imu_record(row: &str) -> Option<(i64, MotionSample<f64>)> {
     let sample = crate::parse_imu(&row.replace(',', " ")).ok()?;
-    let values = [sample.angular_velocity, sample.acceleration].map(|v| v.into_rows());
-    let finite = values.iter().flatten().flatten().all(|v| v.is_finite());
-    (finite && row.matches(',').count() == 6).then_some((sample.timestamp_ns, sample))
+    (row.matches(',').count() == 6).then_some((sample.timestamp_ns, sample))
 }
 
 // Columns are time, position, then a unit quaternion in `w, x, y, z` order.
