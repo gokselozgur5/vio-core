@@ -53,4 +53,21 @@ where
         }
         Ok(pixel)
     }
+
+    /// Recovers a unit camera-frame ray from a pixel in the invertible domain.
+    pub fn unproject(&self, &[u, v]: &[T; 2]) -> Result<Vec3<T>, VioError> {
+        let [fx, fy, cx, cy] = self.intrinsics.intrinsics();
+        let [mx, my] = [(u - cx) / fx, (v - cy) / fy];
+        if ![mx, my].into_iter().all(Scalar::is_finite) {
+            return Err(VioError::NonFiniteInput);
+        }
+        let r2 = mx * mx + my * my;
+        let root = checked_sqrt(T::ONE + (T::ONE - self.xi * self.xi) * r2)?;
+        let scale = (self.xi + root) / (T::ONE + r2);
+        let ray = [scale * mx, scale * my, scale - self.xi];
+        if !ray.into_iter().all(Scalar::is_finite) {
+            return Err(VioError::NonFiniteInput);
+        }
+        Ok(Vec3::from_rows(ray.map(|value| [value])))
+    }
 }
