@@ -1,5 +1,5 @@
 use crate::{interval::interval_ns, MotionSample};
-use vio_math::{EstimatorScalar, Scalar, VioError};
+use vio_math::{EstimatorScalar, Scalar, Vec3, VioError};
 
 /// The samples covering one image span, with endpoints that may be interpolated.
 #[derive(Debug, Clone, Copy)]
@@ -47,10 +47,11 @@ macro_rules! impl_span {
     ($scalar:ty) => {
         impl ImageSpan<'_, $scalar> {
             /// Splits the span at an image timestamp. Both parts share one
-            /// boundary sample, and an image on an end leaves that part empty.
+            /// boundary sample: the sample at that time, or the linear
+            /// interpolation of the two that bracket it. An image on an end
+            /// leaves that part empty.
             ///
-            /// Returns `InvalidParameter` for a timestamp outside the span or
-            /// between two samples.
+            /// Returns `InvalidParameter` for a timestamp outside the span.
             pub fn split_at(&self, image_ns: i64) -> Result<(Self, Self), VioError> {
                 if image_ns < self.first.timestamp_ns || image_ns > self.last.timestamp_ns {
                     return Err(VioError::InvalidParameter);
@@ -67,7 +68,20 @@ macro_rules! impl_span {
                 } else if left.timestamp_ns == image_ns {
                     left
                 } else {
-                    return Err(VioError::InvalidParameter);
+                    let elapsed = (image_ns - left.timestamp_ns) as f64;
+                    let weight = elapsed / (right.timestamp_ns - left.timestamp_ns) as f64;
+                    let weight = weight as $scalar;
+                    let lerp = |a: Vec3<$scalar>, b: Vec3<$scalar>| {
+                        let (a, b) = (a.into_rows(), b.into_rows());
+                        Vec3::from_rows(core::array::from_fn(|i| {
+                            [(1.0 - weight) * a[i][0] + weight * b[i][0]]
+                        }))
+                    };
+                    MotionSample {
+                        timestamp_ns: image_ns,
+                        angular_velocity: lerp(left.angular_velocity, right.angular_velocity),
+                        acceleration: lerp(left.acceleration, right.acceleration),
+                    }
                 };
                 let before = Self {
                     interior: &self.interior[..head],
