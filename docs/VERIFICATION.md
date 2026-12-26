@@ -54,3 +54,17 @@ The ratio is the main figure; the times move with machine load.
 | `f64` | 26.05 | 4.03 | 6.47 |
 
 Command: `cargo test --release -p vio-math --test compose_cost -- --ignored --nocapture`
+
+## 6. Per-Commit Checks and Bisecting `main`
+
+A rebase merge puts every commit of a pull request on `main`, so CI runs `cargo test --locked --workspace` on each of them.
+A deliberate reproduction commit declares itself with the trailer `Expected-Failure: <reason>` in its message; it must build and its tests must fail.
+
+One known broken range predates this check: `a3297e6` to `9e12277` (#254, merged through #286).
+It starts with the reproduction test `a3297e6`, continues with the implementation commits `36a3841` to `574e00d`, and ends when `95ae25f` updates the last affected test.
+`cargo test --locked --workspace` fails on every commit in it.
+When `git bisect` lands inside it, use `git bisect skip`, or skip the range up front:
+
+```sh
+git bisect skip a3297e6^..95ae25f^
+```
