@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-use vio_cli::{distance_drift, TimedPose};
+use vio_cli::{distance_drift, DriftError, TimedPose};
 use vio_math::{Se3, So3, Vec3};
 
 fn track(points: &[[f64; 3]]) -> Vec<TimedPose> {
@@ -35,4 +35,44 @@ fn reports_planted_drift_on_a_straight_track() {
 #[test]
 fn measures_a_curved_track_by_path_length_not_chord() {
     assert_planted_drift([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0]]);
+}
+
+#[test]
+fn skips_a_stationary_track_and_rejects_invalid_distances() {
+    let still = track(&[[1.0, 2.0, 3.0]; 3]);
+    assert_eq!(
+        distance_drift(&still, &still, 2.0),
+        Err(DriftError::NoSegments)
+    );
+    for distance_m in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        assert_eq!(
+            distance_drift(&still, &still, distance_m),
+            Err(DriftError::InvalidDistance)
+        );
+    }
+}
+
+#[test]
+fn divides_by_the_traveled_length_when_a_segment_overshoots() {
+    let reference = track(&[[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [4.0, 0.0, 0.0]]);
+    let estimated = track(&[[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [4.0, 0.2, 0.0]]);
+    let report = distance_drift(&estimated, &reference, 2.0).unwrap();
+    assert_eq!(report.distance_m, 2.0);
+    assert_eq!(report.segment_drift_m.len(), 2);
+    assert!((report.drift_ratio - 0.05).abs() < 1e-12);
+}
+
+#[test]
+fn compares_motion_in_the_body_frame_of_each_start() {
+    let reference = track(&[[0.0, 0.0, 0.0], [2.0, 0.0, 0.0]]);
+    let rigid = Se3 {
+        rot: So3::exp(&Vec3::from_rows([[0.2], [-0.1], [0.3]])).unwrap(),
+        trans: Vec3::from_rows([[1.5], [-0.7], [0.4]]),
+    };
+    let mut estimated = reference.clone();
+    for sample in &mut estimated {
+        sample.pose = rigid.compose(&sample.pose).unwrap();
+    }
+    let report = distance_drift(&estimated, &reference, 1.0).unwrap();
+    assert!(report.segment_drift_m[0] < 1e-12);
 }
