@@ -118,3 +118,21 @@ fn off_axis_angle_ranks_hosts_not_depth() {
     assert!(x.abs() < 1e-12 && y.abs() < 1e-12);
     assert!((rho - 1.0 / 3.0).abs() < 1e-12);
 }
+
+#[test]
+fn unrepresentable_hosts_do_not_hide_a_usable_one() {
+    let origin = Se3::identity();
+    let top = pose(0.0, [0.0, 0.0, 1e308]);
+    let bottom = pose(0.0, [0.0, 0.0, -1e308]);
+    let ahead = InverseDepthLandmark::new([0.0, 0.0], 0.25).unwrap();
+    let grazing = InverseDepthLandmark::new([1e30, 0.0], 1e-300).unwrap();
+    let turned = pose(0.5, [0.0; 3]);
+    for (landmark, old, bad) in [(ahead, top, bottom), (grazing, origin, turned)] {
+        for (hosts, host) in [([old, bad], 0), ([bad, old], 1)] {
+            let expected = Ok(Reanchor::Moved { host, landmark });
+            assert_eq!(reanchor(&landmark, &old, &hosts), expected);
+        }
+        let alone = reanchor(&landmark, &old, &[bad]);
+        assert_eq!(alone, Err(VioError::NonFiniteInput));
+    }
+}
