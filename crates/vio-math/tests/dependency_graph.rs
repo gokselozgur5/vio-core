@@ -7,31 +7,44 @@ fn allowed(krate: &str, dep: &str) -> bool {
     krate != "vio-math" && dep.starts_with("vio-") && !adapter
 }
 
-/// Segments of a dotted TOML key or table header, without quotes.
-fn segments(key: &str) -> Vec<String> {
+/// Matches `wanted` outside TOML quotes, for `str::find` and `str::split`.
+fn unquoted(wanted: char) -> impl FnMut(char) -> bool {
     let mut quote = None;
-    let dot = |c: char| {
+    move |c| {
         if quote == Some(c) {
             quote = None;
         } else if quote.is_none() && (c == '"' || c == '\'') {
             quote = Some(c);
         }
-        quote.is_none() && c == '.'
-    };
+        quote.is_none() && c == wanted
+    }
+}
+
+/// `line` without its trailing TOML comment.
+fn uncommented(line: &str) -> &str {
+    line[..line.find(unquoted('#')).unwrap_or(line.len())].trim()
+}
+
+/// Segments of a dotted TOML key or table header, without quotes.
+fn segments(key: &str) -> Vec<String> {
     let bare = |s: &str| s.trim().trim_matches(['"', '\'']).to_string();
-    key.split(dot).map(bare).collect()
+    key.split(unquoted('.')).map(bare).collect()
 }
 
 /// The crate a `package = "..."` rename inside `text` points at.
 fn renamed(text: &str) -> Option<&str> {
-    let value = text.split_once("package")?.1.trim_start();
-    value.strip_prefix('=')?.split('"').nth(1)
+    text.split("package").skip(1).find_map(|rest| {
+        let rest = rest.trim_start_matches(['"', '\'']).trim_start();
+        let value = rest.strip_prefix('=')?.trim_start();
+        let quote = value.chars().next().filter(|c| "\"'".contains(*c))?;
+        value[1..].split(quote).next()
+    })
 }
 
 /// Names of the normal dependencies of `krate` that break the rule.
 fn violations(krate: &str, manifest: &str) -> Vec<String> {
     let (mut table, mut found) = (Vec::new(), Vec::new());
-    for line in manifest.lines().map(str::trim) {
+    for line in manifest.lines().map(uncommented) {
         let mut path: Vec<String>;
         if let Some(header) = line.strip_prefix('[') {
             table = segments(header.rsplit_once(']').map_or(header, |h| h.0));
