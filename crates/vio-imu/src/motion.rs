@@ -168,7 +168,6 @@ where
     fn corrected_measurement(
         &self,
         sample: &MotionSample<T>,
-        dt: T,
     ) -> Result<(Vec3<T>, Vec3<T>), VioError> {
         let subtract_bias = |measurement: Vec3<T>, bias: Vec3<T>| {
             let measurement = measurement.into_rows();
@@ -177,7 +176,6 @@ where
         };
         let rate = subtract_bias(sample.angular_velocity, self.gyro_bias);
         check_angular_rate(rate.map(|[value]| [value.into()]))?;
-        let angle = Vec3::from_rows(rate.map(|[value]| [value * dt]));
         let acceleration = subtract_bias(sample.acceleration, self.accel_bias);
         let norm_squared: f64 = acceleration
             .iter()
@@ -193,7 +191,7 @@ where
         if norm_squared > MAX_ACCELERATION * MAX_ACCELERATION {
             return Err(VioError::InvalidImuSample);
         }
-        Ok((angle, Vec3::from_rows(acceleration)))
+        Ok((Vec3::from_rows(rate), Vec3::from_rows(acceleration)))
     }
 
     fn advance_translation_jacobians(
@@ -282,7 +280,12 @@ macro_rules! impl_integrate {
                 for pair in samples.windows(2) {
                     let duration_ns = interval_ns(pair[0].timestamp_ns, pair[1].timestamp_ns)?;
                     let dt = duration_ns as $scalar / 1_000_000_000.0;
-                    let (angle, acceleration) = self.corrected_measurement(&pair[0], dt)?;
+                    let (start_rate, acceleration) = self.corrected_measurement(&pair[0])?;
+                    let (end_rate, _) = self.corrected_measurement(&pair[1])?;
+                    let (start_rate, end_rate) = (start_rate.into_rows(), end_rate.into_rows());
+                    let angle = Vec3::from_rows(core::array::from_fn(|i| {
+                        [(0.5 * start_rate[i][0] + 0.5 * end_rate[i][0]) * dt]
+                    }));
                     // The derivative of R * Exp(perturbation) * acceleration
                     // uses the interval's starting rotation and tangent.
                     let rotation = delta.rotation.matrix();
