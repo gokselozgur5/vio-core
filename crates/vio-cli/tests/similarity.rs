@@ -2,7 +2,7 @@
 
 use vio_cli::{
     align_rigid, align_similarity, write_metrics_csv, write_metrics_json, AlignError, Alignment,
-    SequenceMetrics, TimedPose,
+    MetricsError, SequenceMetrics, TimedPose,
 };
 use vio_math::{Se3, So3, Vec3};
 
@@ -100,5 +100,20 @@ fn both_writers_label_the_chosen_alignment() {
         );
         let fields = format!("\"alignment\":\"{label}\",\"scale\":{scale},");
         assert!(json.contains(&fields), "{json}");
+    }
+}
+
+#[test]
+fn both_writers_reject_a_scale_the_alignment_cannot_produce() {
+    let cases = [0.0, -2.0, f64::NAN, f64::INFINITY]
+        .map(|scale| (Alignment::Sim3, scale))
+        .into_iter()
+        .chain([(Alignment::Se3, 2.0)]);
+    for (alignment, scale) in cases {
+        let records = [record(alignment, scale)];
+        let csv = write_metrics_csv(Vec::new(), &records);
+        let json = write_metrics_json(Vec::new(), &records);
+        assert!(matches!(csv, Err(MetricsError::InvalidValue)), "{scale}");
+        assert!(matches!(json, Err(MetricsError::InvalidValue)), "{scale}");
     }
 }
