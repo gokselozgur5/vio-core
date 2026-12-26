@@ -29,6 +29,35 @@ impl<const N: usize, const M: usize> TrackIndex<N, M> {
         Self { rows: [row; N] }
     }
 
+    /// Records that a frame observes a landmark.
+    pub fn insert(
+        &mut self,
+        frame: FrameHandle,
+        landmark: LandmarkHandle,
+    ) -> Result<(), TrackError> {
+        let row = self.rows.get_mut(frame.slot).ok_or(TrackError::Full)?;
+        let current = row.generation.filter(|&known| known <= frame.generation);
+        if current.ok_or(TrackError::StaleHandle)? < frame.generation {
+            row.generation = Some(frame.generation);
+            row.landmarks = [None; M];
+        }
+        let vacant = row.landmarks.iter_mut().find(|entry| entry.is_none());
+        *vacant.ok_or(TrackError::Full)? = Some(landmark);
+        Ok(())
+    }
+
+    /// Lists the landmarks of a frame in insertion order.
+    pub fn observations(
+        &self,
+        frame: FrameHandle,
+    ) -> Result<impl Iterator<Item = LandmarkHandle> + '_, TrackError> {
+        let row = self.rows.get(frame.slot).ok_or(TrackError::Full)?;
+        let current = row.generation.filter(|&known| known <= frame.generation);
+        let same = current.ok_or(TrackError::StaleHandle)? == frame.generation;
+        let resident = if same { M } else { 0 };
+        Ok(row.landmarks[..resident].iter().flatten().copied())
+    }
+
     /// Returns the number of stored observations.
     pub fn len(&self) -> usize {
         let entries = self.rows.iter().flat_map(|row| &row.landmarks);
