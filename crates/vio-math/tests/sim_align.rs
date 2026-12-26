@@ -86,3 +86,19 @@ fn nearly_collinear_cloud_far_from_the_origin_is_singular() {
         }
     }
 }
+
+#[test]
+fn well_conditioned_clouds_far_from_the_origin_still_fit() {
+    let far = SOURCE.map(|p| p.map(|v| v + 1000.0));
+    let sim = fit(&far, &TARGET, &[1.0; 4]).unwrap();
+    assert!((sim.scale - 2.0).abs() < 1e-9, "scale {}", sim.scale);
+    let shifted = TARGET.map(|p| p.map(|v| v + 1000.0));
+    let sim = fit(&SOURCE, &shifted, &[1.0; 4]).unwrap();
+    assert_near_shifted(sim, 1000.0);
+}
+
+fn assert_near_shifted(mut sim: Sim3<f64>, shift: f64) {
+    let trans = sim.trans.into_rows().map(|[v]| [v - shift]);
+    sim.trans = Vec3::from_rows(trans);
+    assert_near(sim, 1e-9);
+}
