@@ -16,12 +16,23 @@ fn read(name: &str, file: &str) -> String {
     fs::read_to_string(root.join(name).join(file)).unwrap_or_else(|e| panic!("{name}: {e}"))
 }
 
-/// Returns the text after leading whitespace and line comments.
+/// Returns the text after leading whitespace and (nested) comments.
 fn skip_trivia(mut text: &str) -> &str {
     loop {
         text = text.trim_start();
         if text.starts_with("//") {
             text = text.find('\n').map_or("", |end| &text[end..]);
+        } else if text.starts_with("/*") {
+            let mut depth = 0;
+            while let Some(c) = text.chars().next() {
+                let open = text.starts_with("/*");
+                let close = text.starts_with("*/");
+                depth += i32::from(open) - i32::from(close);
+                text = &text[if open || close { 2 } else { c.len_utf8() }..];
+                if depth == 0 {
+                    break;
+                }
+            }
         } else {
             return text;
         }
@@ -66,6 +77,7 @@ fn estimation_crates_forbid_unsafe_code() {
     let gated = "#![cfg_attr(feature = \"std\", forbid(unsafe_code))]";
     assert!(!forbids_unsafe(gated));
     assert!(!forbids_unsafe("#![deny(unsafe_code)]"));
+    assert!(!forbids_unsafe("/* #![forbid(unsafe_code)] */"));
     assert!(!forbids_unsafe("mod a {\n    #![forbid(unsafe_code)]\n}"));
     for name in CRATES {
         let source = read(name, "src/lib.rs");
