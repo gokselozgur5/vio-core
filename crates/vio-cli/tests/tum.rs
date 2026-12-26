@@ -460,6 +460,10 @@ fn rejects_an_indented_line_after_a_calibration_list() {
             (resolution, "resolution: [512, 512]\n    999"),
             (coefficients, "0.0004]\n    999"),
             (resolution, "resolution: [512, 512]\n\n  # note\n    999"),
+            (resolution, "resolution: [512, 512]\n    -999"),
+            (resolution, "resolution: [512, 512]\n    - 999"),
+            (coefficients, "0.0004]\n    - 999"),
+            (LAST_ROW, "  - [0.0, 0.0, 0.0, 1.0]\n    999\n"),
         ],
     );
 }
@@ -469,4 +473,11 @@ fn accepts_an_indented_comment_after_a_calibration_list() {
     let from = "resolution: [512, 512]";
     let to = "resolution: [512, 512]\n    # note";
     assert_loads("indented-comment", &[CAMCHAIN.replace(from, to)]);
+}
+
+#[test]
+fn accepts_a_key_with_a_hash_after_a_calibration_list() {
+    let from = "resolution: [512, 512]";
+    let to = "resolution: [512, 512]\n  a#b: 1";
+    assert_loads("hash-key", &[CAMCHAIN.replace(from, to)]);
 }
