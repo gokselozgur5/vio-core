@@ -4,6 +4,11 @@ use vio_math::{Matrix, Se3, So3, Vec3, VioError};
 
 const POSE_COLUMNS: &str = "x_m,y_m,z_m,r00,r01,r02,r10,r11,r12,r20,r21,r22";
 
+/// Largest accepted deviation of a loaded rotation's row dot products from the
+/// identity. Wide enough for rotations written with nine decimals or composed
+/// without renormalization.
+const ROTATION_TOLERANCE: f64 = 1e-6;
+
 /// A typed failure while reading a trajectory file. Lines are numbered from 1.
 #[derive(Debug)]
 pub enum TrajectoryError {
@@ -66,6 +71,28 @@ fn parse_timestamp(line: usize, field: &str, places: usize) -> Result<i64, Traje
     i64::try_from(sign * value).map_err(|_| overflow())
 }
 
+/// Projects a nearly orthonormal matrix back onto a rotation.
+fn load_rotation(rows: [[f64; 3]; 3]) -> Result<So3<f64>, VioError> {
+    let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let near = (0..3).all(|i| {
+        (0..=i).all(|j| {
+            let expected = if i == j { 1.0 } else { 0.0 };
+            (dot(rows[i], rows[j]) - expected).abs() <= ROTATION_TOLERANCE
+        })
+    });
+    let [a, b, c] = rows;
+    let cross = [
+        b[1] * c[2] - b[2] * c[1],
+        b[2] * c[0] - b[0] * c[2],
+        b[0] * c[1] - b[1] * c[0],
+    ];
+    // A reflection is orthonormal too, so the determinant sign is checked.
+    if !near || dot(a, cross) <= 0.0 {
+        return Err(VioError::InvalidParameter);
+    }
+    So3::normalize(Matrix::from_rows(rows))
+}
+
 fn parse_row(line: usize, row: &str, places: usize) -> Result<TimedPose, TrajectoryError> {
     let invalid = || TrajectoryError::InvalidRecord { line };
     let rejected = |error| TrajectoryError::InvalidPose { line, error };
@@ -84,7 +111,7 @@ fn parse_row(line: usize, row: &str, places: usize) -> Result<TimedPose, Traject
         return Err(invalid());
     }
     let rows = [[v[3], v[4], v[5]], [v[6], v[7], v[8]], [v[9], v[10], v[11]]];
-    let rot = So3::from_matrix(Matrix::from_rows(rows)).map_err(rejected)?;
+    let rot = load_rotation(rows).map_err(rejected)?;
     let trans = Vec3::from_rows([[v[0]], [v[1]], [v[2]]]);
     let pose = Se3 { rot, trans };
     Ok(TimedPose { timestamp_ns, pose })
@@ -94,6 +121,10 @@ fn parse_row(line: usize, row: &str, places: usize) -> Result<TimedPose, Traject
 ///
 /// The first column declares the time unit: `timestamp_ns` holds integer
 /// nanoseconds and `timestamp_s` holds decimal seconds.
+///
+/// A rotation is accepted when every dot product of its rows is within `1e-6`
+/// of the identity and its determinant is positive. It is then projected onto
+/// the nearest rotation. Other matrices return [`TrajectoryError::InvalidPose`].
 pub fn read_poses(input: impl BufRead) -> Result<Vec<TimedPose>, TrajectoryError> {
     let mut lines = input.lines();
     let header = lines.next().ok_or(TrajectoryError::InvalidHeader)?;
