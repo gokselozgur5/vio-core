@@ -977,3 +977,30 @@ fn accepts_a_cam0_block_beside_the_key_of_a_sequence_entry() {
     let heads = ["- a: 1", "- a:", "- 'a': 1", "- &x", "- ? a", "- {} : 1"];
     assert_loads("beside-key", &heads.map(|head| format!("{head}\n{below}")));
 }
+
+#[test]
+fn rejects_a_cam0_block_in_the_column_of_entries_without_a_key() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let below = indented(block);
+    let texts = [
+        format!("- a\n{block}"),
+        format!("---\n- a\n{block}"),
+        format!("r:\n  - a\n{below}"),
+    ];
+    let edits = texts.each_ref().map(|text| (CAMCHAIN, text.as_str()));
+    assert_rejected("no-owner", &edits);
+}
+
+#[test]
+fn accepts_a_cam0_block_in_the_column_of_entries_of_a_key() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let below = indented(block);
+    let texts = [
+        format!("r:\n- a\n{block}"),
+        format!("r:\n- a: 1\n  b: 2\n- c\n{block}"),
+        format!("- r:\n  - a\n{below}"),
+        format!("? r:\n  - a\n{below}"),
+        format!("?\n- a\n{block}"),
+    ];
+    assert_loads("owner", &texts);
+}
