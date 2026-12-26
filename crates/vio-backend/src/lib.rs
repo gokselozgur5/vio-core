@@ -66,6 +66,7 @@ mod velocity;
 mod lm;
 pub use lm::{LmError, LmOptions, LmStop, LmTrial};
 
+mod state_scale;
 mod step;
 
 mod damping;
