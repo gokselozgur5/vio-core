@@ -959,3 +959,21 @@ fn accepts_a_cam0_block_right_of_a_nested_dash() {
         &heads.map(|head| format!("{head}\n{deep}")),
     );
 }
+
+#[test]
+fn rejects_a_cam0_block_beside_the_value_of_a_sequence_entry() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let below = indented(block);
+    let heads = ["- a", "- 'a'", "- *x", "- &x a"];
+    let texts = heads.map(|head| format!("{head}\n{below}"));
+    let edits = texts.each_ref().map(|text| (CAMCHAIN, text.as_str()));
+    assert_rejected("beside-value", &edits);
+}
+
+#[test]
+fn accepts_a_cam0_block_beside_the_key_of_a_sequence_entry() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let below = indented(block);
+    let heads = ["- a: 1", "- a:", "- 'a': 1", "- &x", "- ? a", "- {} : 1"];
+    assert_loads("beside-key", &heads.map(|head| format!("{head}\n{below}")));
+}
