@@ -27,7 +27,7 @@ Every numerical, algorithmic, or memory-boundary defect follows a strict two-com
 
 ## 3. Deterministic Seed & Ordering Policy
 
-- **Canonical PRNG:** All randomized algorithms (2-point/5-point RANSAC, synthetic noise injection, vocabulary-tree k-means initialization) accept an explicit 64-bit `XorShift64` state seeded by default with `0x5649_4F5F_434F_5245`.
+- **Canonical PRNG:** All randomized algorithms (2-point/5-point RANSAC, synthetic noise injection) accept an explicit 64-bit `XorShift64` state seeded by default with `0x5649_4F5F_434F_5245`. `Vocabulary::train` in `crates/vio-loop/src/vocab.rs` takes no seed and starts each node from its first distinct words in input order, up to the branching factor, so for the same words and tree parameters the result depends only on input order.
 - **Zero ambient non-determinism:** Reading OS entropy, wall-clock timestamps inside estimator math, or `std::collections::HashMap` iteration order is prohibited; factor assembly iterates strictly in ascending `(KeyframeId, LandmarkId)` order.
 - **Bitwise replay parity:** Re-running the same dataset sequence on the same target architecture must emit bitwise-identical pose states (`f64::to_bits`) and identical trajectory checksums.
 
