@@ -253,10 +253,13 @@ fn mapping(text: &str) -> Result<&str, VioError> {
             let above = text_above.lines().rev().find(|above| {
                 let rest = above.trim_start_matches(BLANK);
                 let comment = rest.is_empty() || rest.starts_with('#');
-                let entry = indent_of(above) == depth && key_column(above) > depth;
+                let entry = indent_of(above) == depth && is_entry(rest);
                 !comment && !entry && indent_of(above) <= depth
             });
-            above.is_some_and(|above| key_column(above) == depth)
+            // No key above the start of the document encloses the block.
+            above.is_some_and(|above| {
+                key_column(above) == depth && above.split([' ', '\t']).next() != Some("---")
+            })
         };
         !(marker || (opens_key(text) && enclosed()))
     });
