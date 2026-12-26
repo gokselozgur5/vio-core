@@ -96,3 +96,44 @@ fn a_rejected_span_leaves_the_integrator_unchanged() {
         MotionIntegrator::new(zero, zero).unwrap().delta()
     );
 }
+
+// Covers 20 ms with the image a quarter of the way in, so that swapped
+// interpolation weights give different values.
+fn quarter_trace() -> [MotionSample<f32>; 2] {
+    let sample = |timestamp_ns, rate, force| MotionSample {
+        timestamp_ns,
+        angular_velocity: Vec3::from_rows([[0.0], [0.0], [rate]]),
+        acceleration: Vec3::from_rows(force),
+    };
+    [
+        sample(100_000_000, 1.0, [[2.0], [-4.0], [8.0]]),
+        sample(120_000_000, 3.0, [[6.0], [4.0], [-8.0]]),
+    ]
+}
+
+#[test]
+fn interpolates_the_boundary_at_a_quarter_in_single_precision() {
+    const TOLERANCE: f32 = 1e-6;
+    let samples = quarter_trace();
+    let span = ImageSpan::new(&samples).unwrap();
+    let (before, after) = span.split_at(105_000_000).unwrap();
+    let boundary = before.samples().last().unwrap();
+    let shared = after.samples().next().unwrap();
+    for point in [boundary, shared] {
+        assert_eq!(point.timestamp_ns, 105_000_000);
+        let rate = point.angular_velocity.into_rows();
+        let force = point.acceleration.into_rows();
+        for (axis, expected) in [0.0, 0.0, 1.5].into_iter().enumerate() {
+            assert!((rate[axis][0] - expected).abs() < TOLERANCE);
+        }
+        for (axis, expected) in [3.0, -2.0, 4.0].into_iter().enumerate() {
+            assert!((force[axis][0] - expected).abs() < TOLERANCE);
+        }
+    }
+    assert_eq!(before.duration_ns(), 5_000_000);
+    assert_eq!(after.duration_ns(), 15_000_000);
+    assert_eq!(
+        before.duration_ns() + after.duration_ns(),
+        span.duration_ns()
+    );
+}
