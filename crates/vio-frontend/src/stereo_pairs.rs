@@ -55,6 +55,10 @@ pub struct StereoPairer<'a> {
 impl<'a> StereoPairer<'a> {
     /// Both streams must be in nondecreasing timestamp order. The timestamps
     /// and `max_skew` share one unit. The left stream is checked first.
+    ///
+    /// `max_skew` should be less than half the shortest frame period of either
+    /// stream. With a larger bound, a dropped image can shift the pairs that
+    /// follow it onto images from different exposures. This is not checked.
     pub fn new(left: &'a [i64], right: &'a [i64], max_skew: u64) -> Result<Self, StereoPairError> {
         for (side, stamps) in [(Side::Left, left), (Side::Right, right)] {
             if let Some(before) = stamps.windows(2).position(|pair| pair[1] < pair[0]) {
