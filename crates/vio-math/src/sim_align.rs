@@ -185,6 +185,9 @@ where
     T: Add<Output = T> + Sub<Output = T> + Mul<Output = T> + Div<Output = T>,
 {
     let m = moments(source, target, weights)?;
+    if !m.cross.iter().flatten().all(|v| v.is_finite()) {
+        return Err(VioError::NonFiniteInput);
+    }
     let mut n = horn(m.cross);
     let size = n
         .iter()
