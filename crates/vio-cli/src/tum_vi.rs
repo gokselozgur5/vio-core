@@ -3,7 +3,9 @@ use std::path::{Path, PathBuf};
 use vio_imu::MotionSample;
 use vio_math::{Matrix, Se3, So3, Vec3, VioError};
 
-// Motion capture runs near 120 Hz. A wider spacing is a recording gap.
+// A local choice, not a published dataset value. Motion capture runs near 120 Hz,
+// a period of 8.33 ms. One dropped sample (16.7 ms) is still interpolated; two
+// dropped samples (25 ms) make a recording gap. Exactly 20 ms is not a gap.
 const MAX_TRUTH_SPACING_NS: i64 = 20_000_000;
 
 /// A typed failure while reading a TUM VI sequence directory.
@@ -649,6 +651,11 @@ fn parse_camchain(text: &str) -> Result<FisheyeCalibration, VioError> {
 }
 
 /// Loads a TUM VI sequence from the directory holding `mav0` and `dso`.
+///
+/// Ground truth is interpolated between rows at most 20 ms apart; an image
+/// inside a wider spacing has no truth. The limit is a local choice, not a
+/// published dataset value: at a rate near 120 Hz (8.33 ms period) one dropped
+/// sample (16.7 ms) is still interpolated and two (25 ms) are a gap.
 pub fn load_tum_vi(root: impl AsRef<Path>) -> Result<TumViSequence, TumViError> {
     let path = root.as_ref().join("dso/camchain.yaml");
     let text = String::from_utf8_lossy(&read(&path)?).into_owned();
