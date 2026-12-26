@@ -9,9 +9,21 @@ impl<const W: usize> KeyframeWindow<W, f64> {
         &mut self,
         frames: &[FrameHandle],
         options: LmOptions,
+        evaluate: impl FnMut(&Self) -> Result<NormalEquations<N>, LmError>,
+        observe: impl FnMut(LmTrial),
+    ) -> Result<LmStop, LmError> {
+        self.optimize_lm_report(frames, options, evaluate, observe)
+            .map(|(stop, _)| stop)
+    }
+
+    /// Same as [`Self::optimize_lm`], also returning the last accepted cost.
+    pub fn optimize_lm_report<const N: usize>(
+        &mut self,
+        frames: &[FrameHandle],
+        options: LmOptions,
         mut evaluate: impl FnMut(&Self) -> Result<NormalEquations<N>, LmError>,
         mut observe: impl FnMut(LmTrial),
-    ) -> Result<LmStop, LmError> {
+    ) -> Result<(LmStop, f64), LmError> {
         options.validate().map_err(LmError::Numerical)?;
         self.validate_selection(frames, N)
             .map_err(LmError::Window)?;
@@ -41,9 +53,9 @@ impl<const W: usize> KeyframeWindow<W, f64> {
             observe(trial);
             damping = trial.next_damping;
             if singular_attempts == 6 {
-                return Ok(LmStop::SingularSystem);
+                return Ok((LmStop::SingularSystem, equations.cost));
             }
         }
-        Ok(LmStop::TrialLimit)
+        Ok((LmStop::TrialLimit, equations.cost))
     }
 }
