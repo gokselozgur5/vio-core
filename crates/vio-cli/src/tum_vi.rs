@@ -498,6 +498,14 @@ fn is_scalar(text: &str) -> bool {
         let rest = text.split_once([' ', '\t']).map_or("", |(_, rest)| rest);
         return is_scalar(rest.trim_start_matches([' ', '\t']));
     }
+    // `[a]:` opens a key, although `opens_key` never takes a flow collection for one.
+    let flow_key = |(at, _)| {
+        let value = text[at + 1..].trim_start_matches(BLANK).strip_prefix(':');
+        value.is_some_and(|rest| (rest.is_empty() || rest.starts_with(BLANK)) && !holds_text(rest))
+    };
+    if text.starts_with(['{', '[']) && text.match_indices(['}', ']']).any(flow_key) {
+        return false;
+    }
     // Document markers, directives and bare `-`, `?` and `:` markers hold no value.
     let first = text.split_whitespace().next();
     let marker = matches!(first, Some("---" | "..." | "-" | "?" | ":"));
