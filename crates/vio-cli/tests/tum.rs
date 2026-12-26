@@ -1035,3 +1035,22 @@ fn rejects_an_explicit_key_after_the_cam0_block_in_no_enclosing_column() {
     let text = format!("r:\n{}  ? k\n", indented(&indented(block)));
     assert_rejected("explicit-stray", &[(CAMCHAIN, &text)]);
 }
+
+#[test]
+fn rejects_a_cam0_block_in_the_column_of_entries_below_no_open_key() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let heads = ["a", "r: 1", "r: 1\n..."];
+    let texts = heads.map(|head| format!("{head}\n- b\n{block}"));
+    let edits = texts.each_ref().map(|text| (CAMCHAIN, text.as_str()));
+    assert_rejected("no-open-key", &edits);
+}
+
+#[test]
+fn accepts_a_cam0_block_in_the_column_of_entries_below_an_open_key() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let heads = ["r: # n", "r: &x", "&x r:", "'r # s':", "[a]:"];
+    assert_loads(
+        "open-key",
+        &heads.map(|head| format!("{head}\n- b\n{block}")),
+    );
+}
