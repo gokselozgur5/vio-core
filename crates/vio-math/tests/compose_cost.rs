@@ -37,17 +37,28 @@ fn plain_product_agrees_with_compose() {
     }
 }
 
-/// Nanoseconds per call of `step` chained over `inputs`, best of `ROUNDS`.
-fn time<A: Copy>(start: A, inputs: &[A], step: impl Fn(&A, &A) -> A) -> f64 {
+/// Nanoseconds per call of `step` chained over `inputs`, best of `ROUNDS`, and the last result.
+fn time<A: Copy>(start: A, inputs: &[A], step: impl Fn(&A, &A) -> A) -> (f64, A) {
     let round = || {
+        let inputs = black_box(inputs);
         let mut acc = black_box(start);
         let clock = Instant::now();
         for input in inputs.iter().cycle().take(CALLS) {
-            acc = black_box(step(&acc, black_box(input)));
+            acc = step(&acc, input);
         }
-        clock.elapsed().as_secs_f64() * 1e9 / CALLS as f64
+        let acc = black_box(acc);
+        (clock.elapsed().as_secs_f64() * 1e9 / CALLS as f64, acc)
     };
-    (0..ROUNDS).map(|_| round()).fold(f64::INFINITY, f64::min)
+    (1..ROUNDS).map(|_| round()).fold(
+        round(),
+        |best, next| {
+            if next.0 < best.0 {
+                next
+            } else {
+                best
+            }
+        },
+    )
 }
 
 fn report<T>(label: &str, tolerance: f64)
