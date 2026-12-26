@@ -35,6 +35,8 @@ pub struct FisheyeCalibration {
     pub intrinsics: [f64; 4],
     /// Angular polynomial coefficients `[k1, k2, k3, k4]`.
     pub coefficients: [f64; 4],
+    /// Row-major transform mapping IMU coordinates into camera coordinates.
+    pub t_cam_imu: [[f64; 4]; 4],
 }
 
 /// Records loaded from a TUM VI sequence directory.
@@ -83,10 +85,12 @@ fn parse_camchain(text: &str) -> Result<FisheyeCalibration, VioError> {
     {
         return Err(VioError::InvalidParameter);
     }
+    let row = |index| list::<4>(block, "T_cam_imu:", index);
     Ok(FisheyeCalibration {
         resolution: resolution.map(|v| v as usize),
         intrinsics,
         coefficients: list(block, "distortion_coeffs:", 0)?,
+        t_cam_imu: [row(0)?, row(1)?, row(2)?, row(3)?],
     })
 }
 
