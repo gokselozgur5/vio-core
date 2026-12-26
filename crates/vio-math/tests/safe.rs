@@ -66,7 +66,7 @@ fn split_attribute(text: &str) -> Option<(&str, &str)> {
                 && !text[..i]
                     .strip_suffix(['b', 'c'])
                     .unwrap_or(&text[..i])
-                    .ends_with(identifier) =>
+                    .ends_with(|c| identifier(c) || c == '\'' || c == '"') =>
             {
                 let rest = &text[i + 1..];
                 let hashes = rest.len() - rest.trim_start_matches('#').len();
