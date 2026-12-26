@@ -2,6 +2,8 @@ use core::ops::{Add, Div, Mul, Neg, Sub};
 
 use vio_math::{Matrix, Scalar, Se3, So3, Vec3, VioError};
 
+use crate::Pinhole;
+
 /// Rotations that align two camera views with their common baseline.
 ///
 /// The rectified x axis points from the left camera center to the right one,
@@ -58,6 +60,41 @@ where
     /// Returns the distance between the camera centers in translation units.
     pub fn baseline(&self) -> T {
         self.baseline
+    }
+}
+
+/// Maps pixels of a stereo pair into two views with one shared pinhole.
+///
+/// Matching points then have equal rows, and the disparity `left u - right u`
+/// equals `fx * baseline / z` for a depth `z` in the rectified left frame.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RectifiedStereo<T: Scalar> {
+    pub left: Pinhole<T>,
+    pub right: Pinhole<T>,
+    pub rectified: Pinhole<T>,
+    pub rotations: StereoRectification<T>,
+}
+
+impl<T> RectifiedStereo<T>
+where
+    T: Scalar + Add<Output = T> + Sub<Output = T> + Mul<Output = T> + Div<Output = T>,
+{
+    /// Maps a left source pixel to the rectified left view.
+    ///
+    /// Returns [`VioError::InvalidProjection`] for a ray that does not point
+    /// forward after rotation and [`VioError::NonFiniteInput`] for non-finite values.
+    pub fn rectify_left(&self, pixel: &[T; 2]) -> Result<[T; 2], VioError> {
+        let ray = self.left.unproject(pixel)?;
+        let rotated = self.rotations.rect_from_left.act(&ray)?;
+        self.rectified.project(&rotated)
+    }
+
+    /// Maps a right source pixel to the rectified right view.
+    /// Returns the same errors as [`Self::rectify_left`].
+    pub fn rectify_right(&self, pixel: &[T; 2]) -> Result<[T; 2], VioError> {
+        let ray = self.right.unproject(pixel)?;
+        let rotated = self.rotations.rect_from_right.act(&ray)?;
+        self.rectified.project(&rotated)
     }
 }
 
