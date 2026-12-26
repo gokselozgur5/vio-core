@@ -249,7 +249,18 @@ fn mapping(text: &str) -> Result<&str, VioError> {
             });
             return !above.is_some_and(|above| opens_entry_at(above, indent_of(line)));
         }
-        !(marker || opens_key(text))
+        // A shallower key has to stand in the column of a key that encloses the block.
+        let enclosed = || {
+            let depth = indent_of(line);
+            let above = text_above.lines().rev().find(|above| {
+                let rest = above.trim_start_matches(BLANK);
+                let comment = rest.is_empty() || rest.starts_with('#');
+                let entry = indent_of(above) == depth && key_column(above) > depth;
+                !comment && !entry && indent_of(above) <= depth
+            });
+            above.is_some_and(|above| key_column(above) == depth)
+        };
+        !(marker || (opens_key(text) && enclosed()))
     });
     if stray {
         return Err(VioError::InvalidParameter);
@@ -259,6 +270,15 @@ fn mapping(text: &str) -> Result<&str, VioError> {
 
 fn indent_of(line: &str) -> usize {
     line.len() - line.trim_start_matches([' ', '\t']).len()
+}
+
+// The column of the first text of `line` after its indentation and `- ` markers.
+fn key_column(line: &str) -> usize {
+    let mut rest = line.trim_start_matches([' ', '\t']);
+    while let Some(tail) = rest.strip_prefix("- ") {
+        rest = tail.trim_start_matches([' ', '\t']);
+    }
+    line.len() - rest.len()
 }
 
 // Whether `text`, a line without its indentation, opens a sequence entry.
