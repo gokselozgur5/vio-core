@@ -322,8 +322,7 @@ fn mapping(text: &str) -> Result<&str, VioError> {
             })
         };
         // `?` opens a key as well.
-        let explicit = text.split([' ', '\t']).next() == Some("?");
-        !(marker || ((explicit || opens_key(text)) && enclosed()))
+        !(marker || ((is_explicit(text) || opens_key(text)) && enclosed()))
     });
     if stray {
         return Err(VioError::InvalidParameter);
@@ -347,6 +346,11 @@ fn key_column(line: &str) -> usize {
 // Whether `text`, a line without its indentation, opens a sequence entry.
 fn is_entry(text: &str) -> bool {
     text.split([' ', '\t']).next() == Some("-")
+}
+
+// Whether `text`, a line without its indentation, opens a key with a `?` marker.
+fn is_explicit(text: &str) -> bool {
+    text.split([' ', '\t']).next() == Some("?")
 }
 
 // Whether `line` opens a sequence entry whose `-` stands at `column`, as the
@@ -470,7 +474,7 @@ fn continues_list(rest: &str, depth: usize) -> bool {
     next.is_some_and(|line| {
         let text = line.trim_start_matches([' ', '\t']);
         let row = text.starts_with("- ") || text.starts_with("-\t");
-        indent_of(line) != depth || row || !opens_key(text)
+        indent_of(line) != depth || row || !(is_explicit(text) || opens_key(text))
     })
 }
 
