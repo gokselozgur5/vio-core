@@ -235,6 +235,14 @@ fn mapping(text: &str) -> Result<&str, VioError> {
     {
         return Err(VioError::InvalidParameter);
     }
+    // The line that ends the block has to be a key or a document marker.
+    let stray = rest.lines().next().is_some_and(|line| {
+        let marker = matches!(line.split([' ', '\t']).next(), Some("---" | "..."));
+        !(marker || line.contains(':'))
+    });
+    if stray {
+        return Err(VioError::InvalidParameter);
+    }
     Ok(block)
 }
 
