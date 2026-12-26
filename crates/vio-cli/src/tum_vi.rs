@@ -275,8 +275,7 @@ fn entry<'a>(block: &'a str, key: &str) -> Result<&'a str, VioError> {
 }
 
 // An indented line under a closed list or a model name may only open the next key,
-// and not one deeper than the keys of the block, which are at `depth`.
-// Unindented lines are not judged here.
+// at `depth`, the indentation of the keys of the block.
 fn continues_list(rest: &str, depth: usize) -> bool {
     let next = rest.lines().skip(1).find(|line| {
         let line = line.trim();
@@ -290,7 +289,7 @@ fn continues_list(rest: &str, depth: usize) -> bool {
         let row = text.starts_with("- ") || text.starts_with("-\t");
         // A key needs a blank or the end of the line after its colon.
         let key = code.trim_end().ends_with(':') || code.contains(": ") || code.contains(":\t");
-        indent_of(line) > depth || (text.len() < line.len() && (row || !key))
+        indent_of(line) != depth || row || !key
     })
 }
 
