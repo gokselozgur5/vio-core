@@ -59,13 +59,16 @@ fn right_updates_match_independent_whitening_on_the_spin_axis() {
             .unwrap()
     };
     let h = 0.001;
-    // Axial velocity and position have covariance [[1/2, 1/4], [1/4, 5/32]].
+    // Axial velocity and position have covariance [[3/8, 3/16], [3/16, 13/128]].
     let cases = [
-        (2, [(8, h / 0.03125_f64.sqrt()), (0, 0.0)]),
-        (5, [(2, h * 2.0_f64.sqrt()), (0, 0.0)]),
+        (2, [(8, h / 0.0078125_f64.sqrt()), (0, 0.0)]),
+        (5, [(2, h / 0.375_f64.sqrt()), (0, 0.0)]),
         (
             8,
-            [(5, h * 2.0_f64.sqrt()), (8, -0.5 * h / 0.03125_f64.sqrt())],
+            [
+                (5, h / 0.375_f64.sqrt()),
+                (8, -0.5 * h / 0.0078125_f64.sqrt()),
+            ],
         ),
         (11, [(11, h), (0, 0.0)]),
         (14, [(14, h), (0, 0.0)]),
@@ -101,7 +104,7 @@ fn starting_bias_changes_correct_the_measured_motion() {
         .unwrap();
     for (i, value) in residual.into_iter().enumerate() {
         let expected = if i == 2 || i == 5 {
-            h * 2.0_f64.sqrt()
+            h / 0.375_f64.sqrt()
         } else {
             0.0
         };

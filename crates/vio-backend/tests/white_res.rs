@@ -33,14 +33,15 @@ fn correlated_motion_matches_dense_quadratic_form() {
     end.pose.rot = So3::exp(&axial(raw[0])).unwrap();
     end.velocity = axial(raw[1]);
     end.pose.trans = axial(raw[2]);
-    // Two half-second steps give axial rotation variance 1/2 and
-    // velocity-position covariance [[1/2, 1/4], [1/4, 5/32]].
+    // Two half-second steps give axial rotation variance 3/8 and
+    // velocity-position covariance [[3/8, 3/16], [3/16, 13/128]].
     let [r, v, p] = raw;
-    let expected = 2.0 * r * r + v * (10.0 * v - 16.0 * p) + p * (32.0 * p - 16.0 * v);
+    let expected =
+        8.0 / 3.0 * r * r + v * (104.0 / 3.0 * v - 64.0 * p) + p * (128.0 * p - 64.0 * v);
     let blocks = factor
         .residual_block_squared_norms(&start, &end, span, zero)
         .unwrap();
-    for (block, reference) in blocks.into_iter().zip([0.03125, 0.125, 2.0]) {
+    for (block, reference) in blocks.into_iter().zip([1.0 / 24.0, 1.0 / 6.0, 8.0]) {
         assert!((block - reference).abs() < 1e-12);
     }
     let residual = factor.residual(&start, &end, span, zero).unwrap();
