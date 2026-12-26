@@ -91,3 +91,41 @@ fn rejection_leaves_a_propagated_covariance_unchanged() {
     let motion = MotionIntegrator::with_noise(zero, zero, noise).unwrap();
     assert_rejected(motion, samples()[3]);
 }
+
+#[test]
+fn a_failed_call_does_not_move_the_boundary() {
+    let [a, b, c, b2] = samples();
+    let nan = sample(15_000_000, [0.0, 0.0, 0.1], f64::NAN);
+    let mut motion = start();
+    motion.integrate(&[a, b]).unwrap();
+    let failed = motion.integrate(&[b, nan, c]);
+    assert_eq!(failed, Err(VioError::NonFiniteInput));
+    let moved = motion.integrate(&[b2, c]);
+    assert_eq!(moved, Err(VioError::InvalidParameter));
+    assert_eq!(motion.integrate(&[b, c]), Ok(()));
+}
+
+#[test]
+fn signed_zero_is_the_same_measurement() {
+    let [a, b, c, _] = samples();
+    let mut boundary = b;
+    boundary.angular_velocity = vector([-0.0, 0.0, 0.1]);
+    let mut motion = start();
+    motion.integrate(&[a, b]).unwrap();
+    assert_eq!(motion.integrate(&[boundary, c]), Ok(()));
+}
+
+#[test]
+fn rejects_a_different_single_precision_sample() {
+    let zero = Vec3::from_rows([[0.0_f32]; 3]);
+    let sample = |timestamp_ns, accel: f32| MotionSample {
+        timestamp_ns,
+        angular_velocity: zero,
+        acceleration: Vec3::from_rows([[0.0], [0.0], [accel]]),
+    };
+    let mut motion = MotionIntegrator::new(zero, zero).unwrap();
+    let first = [sample(0, 1.0), sample(10_000_000, 1.0)];
+    motion.integrate(&first).unwrap();
+    let next = [sample(10_000_000, 2.0), sample(20_000_000, 1.0)];
+    assert_eq!(motion.integrate(&next), Err(VioError::InvalidParameter));
+}
