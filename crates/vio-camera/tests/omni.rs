@@ -38,3 +38,27 @@ fn domain_limits_return_errors() {
     );
     assert!(camera(1.5).unproject(&[320.0 + 1e6, 240.0]).is_err());
 }
+
+#[test]
+fn jacobian_matches_central_differences() {
+    let p = [0.4, -0.3, 1.2];
+    for xi in [0.8, 0.0] {
+        let camera = camera(xi);
+        let (_, jacobian) = camera
+            .project_with_jacobian(&point(p[0], p[1], p[2]))
+            .unwrap();
+        let jacobian = jacobian.into_rows();
+        for axis in 0..3 {
+            let pixel = |step: f64| {
+                let mut q = p;
+                q[axis] += step;
+                camera.project(&point(q[0], q[1], q[2])).unwrap()
+            };
+            let (plus, minus) = (pixel(1e-6), pixel(-1e-6));
+            for row in 0..2 {
+                let numeric = (plus[row] - minus[row]) / 2e-6;
+                assert!((jacobian[row][axis] - numeric).abs() < 1e-6);
+            }
+        }
+    }
+}
