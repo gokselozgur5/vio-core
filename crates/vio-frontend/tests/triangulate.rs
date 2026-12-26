@@ -63,3 +63,23 @@ fn rejects_parallel_rays_and_accepts_skew_rays_only_within_the_gap_limit() {
         close(actual, expected);
     }
 }
+
+#[test]
+fn rejects_points_behind_either_camera_and_invalid_gap_limits() {
+    let z = [0.0, 0.0, 1.0];
+    // Behind camera 2, behind camera 1, then at the first centre.
+    for (centre, second) in [
+        ([2.0, 0.0, 2.0], [0.0, 0.0, -1.0]),
+        ([2.0, 0.0, -2.0], z),
+        ([2.0, 0.0, 0.0], z),
+    ] {
+        let behind = solve(&turned(), centre, second, 0.1);
+        assert_eq!(behind, Err(VioError::InvalidProjection));
+    }
+    for (max_gap, error) in [
+        (-1.0, VioError::InvalidParameter),
+        (f64::NAN, VioError::NonFiniteInput),
+    ] {
+        assert_eq!(solve(&turned(), [2.0, 0.0, 2.0], z, max_gap), Err(error));
+    }
+}
