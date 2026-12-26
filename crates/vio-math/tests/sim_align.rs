@@ -162,3 +162,31 @@ fn single_precision_line_with_many_points_is_singular() {
         }
     }
 }
+
+/// Point `k` of `n` is `offset + extent * (k / n) * d` per axis.
+fn long_line_f32(n: u32, offset: f32, extent: f32) -> Vec<[f32; 3]> {
+    (0..n)
+        .map(|k| [0.62, -0.31, 0.47].map(|d| offset + extent * (k as f32 / n as f32) * d))
+        .collect()
+}
+
+#[test]
+fn single_precision_line_with_very_large_point_counts_is_singular() {
+    for (n, offset, extent) in [(1_000_000, 0.0, 1.0), (300_000, 1e3, 0.1)] {
+        let line = long_line_f32(n, offset, extent);
+        let result = fit_f32(&line, &line).err();
+        assert_eq!(result, Some(VioError::SingularMatrix), "{n} points");
+    }
+}
+
+#[test]
+fn single_precision_cloud_with_a_million_points_still_fits() {
+    let source: Vec<[f32; 3]> = (0..1_000_000_u32)
+        .map(|k| [101, 103, 107].map(|m| (k % m) as f32 / m as f32))
+        .collect();
+    let target: Vec<[f32; 3]> = source
+        .iter()
+        .map(|&[x, y, z]| [1.0 - 2.0 * y, 2.0 + 2.0 * x, 3.0 + 2.0 * z])
+        .collect();
+    assert_scale_and_rotation_f32(fit_f32(&source, &target).unwrap());
+}
