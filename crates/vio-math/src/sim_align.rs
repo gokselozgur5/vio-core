@@ -90,8 +90,9 @@ where
         let (raw_p, raw_q) = (p.map(|[v]| v), q.map(|[v]| v));
         let p: [T; 3] = core::array::from_fn(|i| raw_p[i] - m.source[i]);
         let q: [T; 3] = core::array::from_fn(|i| raw_q[i] - m.target[i]);
-        // Each point is only known to one ulp of its distance from the origin.
-        let noise = |raw, other| share(w) * T::EPSILON * peak(raw) * peak(other);
+        // A stored coordinate is within half a unit in the last place of the real one.
+        let half_ulp = T::EPSILON / (T::ONE + T::ONE);
+        let noise = |raw, other| share(w) * half_ulp * peak(raw) * peak(other);
         m.rounding = m.rounding + noise(raw_p, q) + noise(raw_q, p);
         for (row, &a) in m.cross.iter_mut().zip(&p) {
             *row = core::array::from_fn(|j| row[j] + share(w) * a * q[j]);
@@ -123,6 +124,11 @@ where
 /// `SingularMatrix` when no unique rotation exists (for example collinear
 /// points), `InvalidParameter` for unequal lengths, a negative weight or no
 /// positive weight, and `NonFiniteInput` for non-finite input or overflow.
+///
+/// Supported coordinate range: a cloud only a few units in the last place of
+/// its coordinates wide is reported as singular. In `f32` this means an extent
+/// below roughly one millionth of the distance from the origin. Subtract a
+/// common origin from such data before converting it to `f32`.
 pub fn estimate_similarity<T>(
     source: &[Vec3<T>],
     target: &[Vec3<T>],
