@@ -20,3 +20,6 @@ mod boundary;
 pub use boundary::ImageSpan;
 mod saturation;
 pub use saturation::{SaturationFlags, SaturationMonitor};
+
+mod merge;
+pub use merge::Preintegrated;
