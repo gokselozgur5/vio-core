@@ -293,14 +293,16 @@ fn transform(mut text: &str) -> Result<[[f64; 4]; 4], VioError> {
 
 fn parse_camchain(text: &str) -> Result<FisheyeCalibration, VioError> {
     let block = mapping(text)?;
-    let has = |entry: &str| block.lines().any(|line| line.trim() == entry);
+    let has = |key: &str, model: &str| {
+        entry(block, key).map(|value| {
+            let line = value.lines().next().unwrap_or("");
+            line.starts_with([' ', '\t']) && line.trim() == model
+        })
+    };
     let resolution = list::<2>(entry(block, "resolution:")?)?.0;
     let intrinsics = list::<4>(entry(block, "intrinsics:")?)?.0;
-    // The model lines are matched whole below; this rejects a second one.
-    entry(block, "camera_model:")?;
-    entry(block, "distortion_model:")?;
-    if !has("camera_model: pinhole")
-        || !has("distortion_model: equidistant")
+    if !has("camera_model:", "pinhole")?
+        || !has("distortion_model:", "equidistant")?
         || resolution.iter().any(|v| *v < 1.0 || v.fract() != 0.0)
         || intrinsics[0] <= 0.0
         || intrinsics[1] <= 0.0
