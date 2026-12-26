@@ -217,7 +217,7 @@ fn mapping(text: &str) -> Result<&str, VioError> {
 
 // Returns the text after `key` and its colon where they open exactly one line of
 // the block at its own indentation, so keys of a nested mapping are not matched.
-// YAML allows blanks between the two.
+// YAML allows the key in quotes and blanks between the two.
 fn entry<'a>(block: &'a str, key: &str) -> Result<&'a str, VioError> {
     let name = key.trim_end_matches(':');
     let indent = |line: &str| line.len() - line.trim_start_matches([' ', '\t']).len();
@@ -234,7 +234,11 @@ fn entry<'a>(block: &'a str, key: &str) -> Result<&'a str, VioError> {
         end += line.len();
         let after = (indent(line) == depth)
             .then(|| line.trim_start_matches(BLANK))
-            .and_then(|rest| rest.strip_prefix(name));
+            .and_then(|rest| match rest.strip_prefix(['"', '\'']) {
+                // The closing quote has to match the opening one.
+                Some(quoted) => quoted.strip_prefix(name)?.strip_prefix(&rest[..1]),
+                None => rest.strip_prefix(name),
+            });
         if let Some(value) =
             after.and_then(|rest| rest.trim_start_matches([' ', '\t']).strip_prefix(':'))
         {
