@@ -603,3 +603,10 @@ fn rejects_a_stray_line_with_a_colon_that_ends_the_cam0_block() {
         assert_rejected("stray-colon", &[(CAMCHAIN, &flat), (CAMCHAIN, &nested)]);
     }
 }
+
+#[test]
+fn rejects_a_quoted_key_whose_colon_has_no_blank_after_it() {
+    let from = "resolution: [512, 512]";
+    let to = format!("{from}\n  \"a\" :b: 1");
+    assert_rejected("quoted-colon-tail", &[(from, to.as_str())]);
+}
