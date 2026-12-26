@@ -107,3 +107,11 @@ fn tilted_baseline_depth_survives_a_common_rig_rotation() {
         assert!((measured - expected).abs() < 1e-9);
     }
 }
+
+#[test]
+fn swapped_pair_is_rejected() {
+    assert_eq!(
+        StereoRectification::new(&pose([0.0; 3], [-0.1, 0.0, 0.0])),
+        Err(VioError::InvalidParameter)
+    );
+}
