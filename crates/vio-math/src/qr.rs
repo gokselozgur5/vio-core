@@ -76,16 +76,55 @@ where
     if !entries.all(|entry| entry.is_finite()) {
         return Err(VioError::NonFiniteInput);
     }
-    let column_order = core::array::from_fn(|col| col);
+    let mut column_order = core::array::from_fn(|col| col);
     for col in 0..N {
+        let (mut pivot, mut largest) = (col, T::ZERO);
+        for candidate in col..N {
+            let norm = column_norm(&upper[col..], candidate)?;
+            if norm > largest {
+                (pivot, largest) = (candidate, norm);
+            }
+        }
+        column_order.swap(col, pivot);
+        upper.iter_mut().for_each(|row| row.swap(col, pivot));
         rotate_below(&mut upper, &mut transformed, col)?;
     }
-    let solution = back_substitute(&upper, &transformed, N)?;
+    let pivoted = back_substitute(&upper, &transformed, N)?;
+    let mut solution = [[T::ZERO]; N];
+    for (value, &col) in pivoted.iter().zip(&column_order) {
+        solution[col] = *value;
+    }
     Ok(RankedSolution {
         solution: Matrix::from_rows(solution),
         column_order,
         rank: N,
     })
+}
+
+/// Euclidean norm of one column, scaled so that squaring cannot overflow.
+fn column_norm<T, const N: usize>(rows: &[[T; N]], col: usize) -> Result<T, VioError>
+where
+    T: Scalar + Add<Output = T> + Mul<Output = T> + Div<Output = T>,
+{
+    let scale = rows.iter().fold(T::ZERO, |scale, row| {
+        if row[col].abs() > scale {
+            row[col].abs()
+        } else {
+            scale
+        }
+    });
+    if scale == T::ZERO {
+        return Ok(T::ZERO);
+    }
+    let sum = rows.iter().fold(T::ZERO, |sum, row| {
+        let value = row[col] / scale;
+        sum + value * value
+    });
+    let norm = scale * sum.sqrt();
+    if !norm.is_finite() {
+        return Err(VioError::NonFiniteInput);
+    }
+    Ok(norm)
 }
 
 /// Eliminates the entries below the diagonal of column `col`.

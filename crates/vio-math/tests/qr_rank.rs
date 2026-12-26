@@ -9,3 +9,13 @@ fn solves_a_full_rank_system_in_input_order() {
     assert_eq!(result.rank, 2);
     assert_eq!(result.solution.into_rows(), [[2.0], [3.0]]);
 }
+
+#[test]
+fn unpivots_a_solution_whose_largest_column_is_last() {
+    let matrix = Matrix::from_rows([[1.0_f64, 0.0], [0.0, 10.0], [0.0, 0.0]]);
+    let rhs = Matrix::from_rows([[2.0], [30.0], [0.0]]);
+    let result = solve_least_squares_ranked(&matrix, &rhs).unwrap();
+    assert_eq!(result.column_order, [1, 0]);
+    assert_eq!(result.rank, 2);
+    assert_eq!(result.solution.into_rows(), [[2.0], [3.0]]);
+}
