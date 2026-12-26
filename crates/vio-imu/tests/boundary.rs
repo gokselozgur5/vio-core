@@ -137,3 +137,27 @@ fn interpolates_the_boundary_at_a_quarter_in_single_precision() {
         span.duration_ns()
     );
 }
+
+#[test]
+fn integrates_both_parts_of_a_quarter_split_in_single_precision() {
+    const TOLERANCE: f32 = 1e-7;
+    let samples = quarter_trace();
+    let span = ImageSpan::new(&samples).unwrap();
+    let (before, after) = span.split_at(105_000_000).unwrap();
+    let zero = Vec3::from_rows([[0.0_f32]; 3]);
+    let start = MotionIntegrator::new(zero, zero).unwrap();
+    let angle = |m: &MotionIntegrator<f32>| {
+        let rotation = m.delta().rotation.matrix().into_rows();
+        rotation[1][0].atan2(rotation[0][0])
+    };
+    // Mean rate times duration: 1.25 * 0.005, 2.25 * 0.015 and 2.0 * 0.02.
+    for (part, expected) in [(before, 0.00625), (after, 0.03375), (span, 0.04)] {
+        let mut integrator = start.clone();
+        part.integrate(&mut integrator).unwrap();
+        assert!((angle(&integrator) - expected).abs() < TOLERANCE);
+    }
+    let mut joined = start.clone();
+    before.integrate(&mut joined).unwrap();
+    after.integrate(&mut joined).unwrap();
+    assert!((angle(&joined) - 0.04).abs() < TOLERANCE);
+}
