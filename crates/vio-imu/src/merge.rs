@@ -102,12 +102,16 @@ macro_rules! impl_preintegrated {
 
             /// Composes this increment with the one that starts where it ends,
             /// as R = Ra Rb, v = va + Ra vb and p = pa + va dtb + Ra pb.
-            /// Covariance and bias Jacobians are not composed. The readings at
-            /// the shared timestamp are not compared.
+            /// With `Ja` and `Jb` the bias Jacobians of the two intervals, the
+            /// rotation one is Rb^T JRa + JRb, the velocity ones are
+            /// Jva + Ra Jvb and the position ones Jpa + Jva dtb + Ra Jpb. The
+            /// gyroscope velocity and position ones also subtract
+            /// Ra [vb] JRa and Ra [pb] JRa. Covariance is not composed. The
+            /// readings at the shared timestamp are not compared.
             ///
             /// Returns `Gap` or `Overlap` for spans that are not adjacent,
-            /// `BiasMismatch` for unequal biases, and `Math` if the result is
-            /// not finite or its duration overflows.
+            /// `BiasMismatch` for unequal biases, and `Math` if the increments
+            /// or Jacobians are not finite or the duration overflows.
             pub fn merge(&self, next: &Self) -> Result<Self, MergeError> {
                 let (end_ns, start_ns) = (self.end_ns, next.start_ns);
                 if start_ns > end_ns {
