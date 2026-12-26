@@ -33,4 +33,4 @@ pub use replay::{replay, TimedPose};
 pub use rpe::{relative_pose_error, RpeError, RpeReport};
 pub use stamp_pairs::{associate_stamps, StampPairError, StampPairReport};
 pub use stream::{replay_stream, StreamError, StreamReplay};
-pub use trajectory_file::TrajectoryError;
+pub use trajectory_file::{read_poses, TrajectoryError};
