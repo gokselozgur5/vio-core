@@ -60,3 +60,14 @@ fn decreasing_stamps_name_the_stream_and_index() {
     let right = StereoPairer::new(&[0], &[4, 3], 2).unwrap_err();
     assert_eq!(right, error(Side::Right, 1));
 }
+
+#[test]
+fn bound_below_half_a_period_does_not_shift_pairs_after_a_drop() {
+    // The right image near left 0 is missing, so bound 9 would pair one frame late.
+    let decisions = StereoPairer::new(&[0, 10, 20], &[9, 19], 2).unwrap();
+    assert!(decisions.eq([
+        discard(Side::Left, 0, DiscardReason::NoUnusedPartnerWithinBound),
+        pair(1, 0),
+        pair(2, 1),
+    ]));
+}
