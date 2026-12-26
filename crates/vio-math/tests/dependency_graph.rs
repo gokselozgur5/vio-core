@@ -105,6 +105,12 @@ const ESTIMATION: [&str; 6] = [
 ];
 
 #[test]
+fn an_unlisted_workspace_crate_is_forbidden() {
+    let map = "[dependencies]\nvio-map = { path = \"../vio-map\" }\n";
+    assert_eq!(violations("vio-backend", map), ["vio-map"]);
+}
+
+#[test]
 fn estimation_manifests_have_no_forbidden_runtime_edge() {
     for krate in ESTIMATION {
         let path = format!("{}/../{krate}/Cargo.toml", env!("CARGO_MANIFEST_DIR"));
