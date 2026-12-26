@@ -258,3 +258,52 @@ fn a_nan_reading_on_one_side_is_still_rejected_after_the_split() {
     check!(f64);
     check!(f32);
 }
+
+#[test]
+fn readings_at_the_norm_limit_on_two_axes_survive_the_split() {
+    macro_rules! check {
+        ($scalar:ty, $rate:expr, $force:expr, $image_ns:expr) => {{
+            let at =
+                |timestamp_ns, rate: [$scalar; 2], force: [$scalar; 2]| MotionSample::<$scalar> {
+                    timestamp_ns,
+                    angular_velocity: Vec3::from_rows([[rate[0]], [rate[1]], [0.0]]),
+                    acceleration: Vec3::from_rows([[force[0]], [force[1]], [0.0]]),
+                };
+            let next = |[x, y]: [$scalar; 2]| {
+                if x == 0.0 {
+                    [x, y]
+                } else {
+                    [x.next_up(), y.next_down()]
+                }
+            };
+            let samples = [
+                at(0, $rate, $force),
+                at(5_000_000, next($rate), next($force)),
+            ];
+            let span = ImageSpan::new(&samples).unwrap();
+            let (before, after) = span.split_at($image_ns).unwrap();
+            let zero = Vec3::from_rows([[0.0]; 3]);
+            let mut integrator = MotionIntegrator::<$scalar>::new(zero, zero).unwrap();
+            assert_eq!(before.integrate(&mut integrator), Ok(()));
+            assert_eq!(after.integrate(&mut integrator), Ok(()));
+        }};
+    }
+    check!(f64, [21.0, 28.0], [0.0, 0.0], 2_000);
+    check!(f32, [21.0, 28.0], [0.0, 0.0], 52_000);
+    check!(f64, [0.0, 0.0], [96.0, 128.0], 11_000);
+    check!(f32, [0.0, 0.0], [96.0, 128.0], 1_000);
+}
+
+#[test]
+fn readings_clearly_above_a_limit_are_still_rejected() {
+    macro_rules! check {
+        ($scalar:ty) => {{
+            for (rate, force) in [(35.001, 0.0), (0.0, 160.001)] {
+                let (result, _) = split_z!($scalar, [rate, force], [rate, force], 2_000);
+                assert_eq!(result, Err(VioError::InvalidImuSample));
+            }
+        }};
+    }
+    check!(f64);
+    check!(f32);
+}
