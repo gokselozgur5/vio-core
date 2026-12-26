@@ -897,3 +897,12 @@ fn rejects_a_cam0_block_under_an_explicit_key_in_a_sequence_entry() {
     let edits = texts.each_ref().map(|text| (CAMCHAIN, text.as_str()));
     assert_rejected("entry-explicit-value", &edits);
 }
+
+#[test]
+fn rejects_a_cam0_block_under_a_sequence_entry_with_text_after_a_tab() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let deep = indented(&indented(block));
+    let texts = ["-\ta", "-\t{}", "-\ta:"].map(|head| format!("{head}\n{deep}"));
+    let edits = texts.each_ref().map(|text| (CAMCHAIN, text.as_str()));
+    assert_rejected("tab-entry", &edits);
+}
