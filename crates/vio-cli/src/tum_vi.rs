@@ -285,7 +285,9 @@ fn mapping(text: &str) -> Result<&str, VioError> {
         let text = &line[column..];
         // Only a key without a value of its own can own the entries.
         let key = opens_key(text) || text.starts_with(['{', '[']);
-        marker || (column == indent && key && !has_value(text))
+        // No key can follow a document marker on its line.
+        let document = matches!(line.split([' ', '\t']).next(), Some("---" | "..."));
+        marker || (column == indent && !document && key && !has_value(text))
     });
     if entries && !owned {
         return Err(VioError::InvalidParameter);
