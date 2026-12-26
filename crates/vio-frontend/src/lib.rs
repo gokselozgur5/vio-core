@@ -17,4 +17,5 @@ pub mod ransac;
 pub mod sampling;
 mod scoring;
 pub mod track;
+pub mod track_table;
 pub mod twopoint;
