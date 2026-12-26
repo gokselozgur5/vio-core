@@ -239,8 +239,18 @@ fn mapping(text: &str) -> Result<&str, VioError> {
         let rest = above.trim_start_matches(BLANK);
         !rest.is_empty() && !rest.starts_with('#') && indent_of(above) < indent
     });
-    if parent.is_some_and(|line| key_column(line) < indent && has_value(&line[key_column(line)..]))
-    {
+    // `? a: 1` and `: a: 1` open a mapping in the column of `a`, as `- a: 1` does.
+    let beside = |line: &str| {
+        let rest = line[key_column(line)..].strip_prefix(['?', ':']);
+        rest.filter(|rest| rest.starts_with(' '))
+            .is_some_and(|rest| {
+                let key = rest.trim_start_matches(' ');
+                line.len() - key.len() == indent && opens_key(key)
+            })
+    };
+    if parent.is_some_and(|line| {
+        key_column(line) < indent && has_value(&line[key_column(line)..]) && !beside(line)
+    }) {
         return Err(VioError::InvalidParameter);
     }
     // The line that ends the block has to be a key, a document marker or an entry
