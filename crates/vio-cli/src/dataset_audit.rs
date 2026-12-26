@@ -28,6 +28,10 @@ pub struct DatasetAuditReport {
     pub largest_inertial_gap_row: Option<usize>,
     /// Time covered by both streams.
     pub overlap_ns: u64,
+    /// Image rows stamped before the first or after the last inertial stamp.
+    pub images_outside_inertial: usize,
+    /// First such row in input order.
+    pub first_uncovered_image_row: Option<usize>,
 }
 
 /// Audits image and inertial stamps in nanoseconds. Input may be unordered:
@@ -59,6 +63,11 @@ pub fn audit_streams(
     let largest = gaps(&inertial).min_by_key(|&(gap, _)| u64::MAX - gap);
     let start = images.keys().next().max(inertial.keys().next());
     let end = images.keys().next_back().min(inertial.keys().next_back());
+    let span = inertial.keys().next().zip(inertial.keys().next_back());
+    let mut uncovered = (0..images_ns.len()).filter(|&row| {
+        span.is_none_or(|(&first, &last)| !(first..=last).contains(&images_ns[row]))
+    });
+    let first_uncovered_image_row = uncovered.next();
 
     Ok(DatasetAuditReport {
         missing_images,
@@ -74,6 +83,8 @@ pub fn audit_streams(
             .zip(end)
             .filter(|(start, end)| start < end)
             .map_or(0, |(start, end)| end.abs_diff(*start)),
+        images_outside_inertial: first_uncovered_image_row.map_or(0, |_| 1 + uncovered.count()),
+        first_uncovered_image_row,
     })
 }
 
@@ -102,14 +113,15 @@ fn first_unordered(stamps: &[i64]) -> Option<usize> {
 }
 
 impl DatasetAuditReport {
-    /// No missing, repeated or unordered rows, and the streams share some time.
+    /// No missing, repeated or unordered rows, and every image lies inside the
+    /// inertial span, ends included.
     /// The largest inertial gap is a measurement and has no limit here.
     pub fn is_clean(&self) -> bool {
         self.missing_images == 0
             && self.duplicate_times == 0
             && self.first_image_unordered_row.is_none()
             && self.first_inertial_unordered_row.is_none()
-            && self.overlap_ns > 0
+            && self.images_outside_inertial == 0
     }
 }
 
@@ -131,6 +143,9 @@ impl fmt::Display for DatasetAuditReport {
         let gap_at = at("inertial", self.largest_inertial_gap_row);
         let gap = self.largest_inertial_gap_ns;
         writeln!(f, "largest inertial gap: {gap} ns{gap_at}")?;
+        let uncovered_at = at("image", self.first_uncovered_image_row);
+        let uncovered = self.images_outside_inertial;
+        writeln!(f, "images outside inertial span: {uncovered}{uncovered_at}")?;
         write!(f, "overlap: {} ns", self.overlap_ns)
     }
 }
