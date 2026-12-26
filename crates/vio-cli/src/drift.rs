@@ -41,22 +41,33 @@ fn validate_track(track: &[TimedPose]) -> Result<(), DriftError> {
     }
 }
 
-/// Returns `(estimated, reference)` poses that share a timestamp.
+/// Returns `(estimated, reference, step_m)` for poses that share a timestamp.
+/// `step_m` is the reference path length since the previous pair.
 fn match_tracks<'a>(
     estimated: &'a [TimedPose],
     reference: &'a [TimedPose],
-) -> Vec<(&'a TimedPose, &'a TimedPose)> {
+) -> Vec<(&'a TimedPose, &'a TimedPose, f64)> {
     let (mut i, mut j) = (0, 0);
     let mut pairs = Vec::new();
+    let mut step_m = 0.0;
+    let step_to = |j: usize| match j {
+        0 => 0.0,
+        _ => distance(&reference[j - 1], &reference[j]),
+    };
     while i < estimated.len() && j < reference.len() {
         match estimated[i].timestamp_ns.cmp(&reference[j].timestamp_ns) {
             core::cmp::Ordering::Equal => {
-                pairs.push((&estimated[i], &reference[j]));
+                step_m += step_to(j);
+                pairs.push((&estimated[i], &reference[j], step_m));
+                step_m = 0.0;
                 i += 1;
                 j += 1;
             }
             core::cmp::Ordering::Less => i += 1,
-            core::cmp::Ordering::Greater => j += 1,
+            core::cmp::Ordering::Greater => {
+                step_m += step_to(j);
+                j += 1;
+            }
         }
     }
     pairs
@@ -66,15 +77,19 @@ fn norm(x: f64, y: f64, z: f64) -> f64 {
     x.hypot(y).hypot(z)
 }
 
+fn distance(from: &TimedPose, to: &TimedPose) -> f64 {
+    let [[ax], [ay], [az]] = from.pose.trans.into_rows();
+    let [[bx], [by], [bz]] = to.pose.trans.into_rows();
+    norm(bx - ax, by - ay, bz - az)
+}
+
 /// First end index whose path length from the first pose reaches `distance_m`.
-fn segment_end(pairs: &[(&TimedPose, &TimedPose)], distance_m: f64) -> Option<(usize, f64)> {
+fn segment_end(pairs: &[(&TimedPose, &TimedPose, f64)], distance_m: f64) -> Option<(usize, f64)> {
     let mut length = 0.0;
-    for (index, step) in pairs.windows(2).enumerate() {
-        let [[ax], [ay], [az]] = step[0].1.pose.trans.into_rows();
-        let [[bx], [by], [bz]] = step[1].1.pose.trans.into_rows();
-        length += norm(bx - ax, by - ay, bz - az);
+    for (index, &(_, _, step_m)) in pairs.iter().enumerate().skip(1) {
+        length += step_m;
         if length >= distance_m {
-            return Some((index + 1, length));
+            return Some((index, length));
         }
     }
     None
@@ -103,11 +118,11 @@ pub fn distance_drift(
     let pairs = match_tracks(estimated, reference);
     let mut segment_drift_m = Vec::new();
     let mut traveled_m = 0.0;
-    for (start, (est_from, ref_from)) in pairs.iter().enumerate() {
+    for (start, (est_from, ref_from, _)) in pairs.iter().enumerate() {
         let Some((end, length)) = segment_end(&pairs[start..], distance_m) else {
             continue;
         };
-        let (est_to, ref_to) = pairs[start + end];
+        let (est_to, ref_to, _) = pairs[start + end];
         let estimated = relative_motion(&est_from.pose, &est_to.pose)?;
         let reference = relative_motion(&ref_from.pose, &ref_to.pose)?;
         let [[x], [y], [z]] = relative_motion(&reference, &estimated)?.trans.into_rows();
