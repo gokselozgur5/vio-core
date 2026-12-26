@@ -103,7 +103,9 @@ where
 {
     let largest = check(source, target, weights)?;
     // Dividing by the largest weight keeps the weight sum from overflowing.
-    let total = weights.iter().fold(T::ZERO, |sum, &w| sum + w / largest);
+    let mut total = Sum::ZERO;
+    weights.iter().for_each(|&w| total.add(w / largest));
+    let total = total.value;
     let share = |w: T| w / largest / total;
     let mut m = Moments {
         source: [T::ZERO; 3],
