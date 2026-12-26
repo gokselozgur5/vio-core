@@ -24,3 +24,6 @@ pub use undistort_map::{fill_undistort_map, PixelCoord, RemapSample, UndistortMa
 
 mod rectify;
 pub use rectify::{RectifiedStereo, StereoRectification};
+
+mod rig;
+pub use rig::{relative_extrinsic, CameraExtrinsic};
