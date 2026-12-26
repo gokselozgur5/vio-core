@@ -1,9 +1,28 @@
 //! Guards the estimator workspace against forbidden runtime dependency edges.
 //! Checked at manifest level only, not through `cargo metadata`.
 
+/// Whether `krate` may have a normal dependency on `dep`.
+fn allowed(krate: &str, dep: &str) -> bool {
+    let adapter = dep == "vio-ffi" || dep == "vio-cli" || dep.contains("viz");
+    krate != "vio-math" && dep.starts_with("vio-") && !adapter
+}
+
 /// Names of the normal dependencies of `krate` that break the rule.
-fn violations(_krate: &str, _manifest: &str) -> Vec<String> {
-    Vec::new()
+fn violations(krate: &str, manifest: &str) -> Vec<String> {
+    let mut table = String::new();
+    let mut found = Vec::new();
+    for line in manifest.lines().map(str::trim) {
+        if let Some(header) = line.strip_prefix('[') {
+            table = header.trim_end_matches(']').to_string();
+        } else if let Some((key, _)) = line.split_once('=') {
+            let target = table.starts_with("target.") && table.ends_with(".dependencies");
+            let dep = key.trim();
+            if (table == "dependencies" || target) && !allowed(krate, dep) {
+                found.push(dep.to_string());
+            }
+        }
+    }
+    found
 }
 
 const EXTERNAL: &str = "nalgebra = \"0.33\"\n";
