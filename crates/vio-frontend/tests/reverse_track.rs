@@ -226,3 +226,38 @@ fn rejects_wide_alternation_at_a_coarse_level() {
     let at = (32.0, 32.0);
     assert_eq!(track(&reference, &target, at, at), Err(KltError::Diverged));
 }
+
+#[test]
+fn counts_more_false_accepts_of_occluded_patches_with_a_prediction() {
+    // Synthetic scenes only; the rate on real images is not measured.
+    // A flat occluder covers the lower left feature from row `edge` down.
+    // From row 36 on it reaches only the last window row or misses the window.
+    let before = rasterize(|x, y| {
+        let local_x = if x < 34.0 { x - 21.0 } else { x - 45.0 };
+        (35.0 + local_x.powi(2) + (y - 32.0).powi(2)).min(230.0)
+    });
+    let limits = [0.2, 0.5, 0.7, 1.0, 2.0];
+    let (mut without, mut with) = ([0; 5], [0; 5]);
+    for edge in 27..=35 {
+        let after = rasterize(|x, y| {
+            if x < 34.0 && y >= f64::from(edge) {
+                60.0
+            } else {
+                before[y as usize * SIDE + (x as usize).saturating_sub(2)] as f64
+            }
+        });
+        let reference = [GrayImage::new(&before, SIZE, SIDE).unwrap()];
+        let target = [GrayImage::new(&after, SIZE, SIDE).unwrap()];
+        let origin = (21.0, 32.0);
+        for (counts, estimate) in [(&mut without, origin), (&mut with, (23.0, 32.0))] {
+            for (count, limit) in counts.iter_mut().zip(limits) {
+                let result = track_forward_backward(&reference, &target, origin, estimate, limit);
+                *count += usize::from(result.is_ok());
+            }
+        }
+    }
+    assert_eq!(without, [0, 0, 0, 0, 1]);
+    assert_eq!(with, [0, 1, 3, 7, 7]);
+    assert!(with.iter().zip(without).all(|(&w, wo)| w >= wo));
+    assert!(with.iter().zip(without).any(|(&w, wo)| w > wo));
+}
