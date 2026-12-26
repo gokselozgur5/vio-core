@@ -212,3 +212,19 @@ fn loads_calibration_keys_in_any_order_and_with_either_line_ending() {
     }
     let _ = fs::remove_dir_all(root);
 }
+
+#[test]
+fn rejects_a_key_found_only_after_the_cam0_block() {
+    let from = "  intrinsics: [190.0, 191.0, 254.0, 256.0]\n  resolution: [512, 512]\n";
+    let to = "  resolution: [512, 512]\ncam2:\n  intrinsics: [7.0, 7.0, 7.0, 7.0]\n";
+    assert_rejected("next-block", &[(from, to)]);
+}
+
+#[test]
+fn keeps_the_cam0_block_across_comments_and_blank_lines() {
+    let root = fixture("block-comment", &[150]);
+    let spaced = "\n# unindented\n\n  intrinsics:";
+    let camera = load_edited(&root, "  intrinsics:", spaced).unwrap().camera;
+    assert_eq!(camera.intrinsics, [190.0, 191.0, 254.0, 256.0]);
+    let _ = fs::remove_dir_all(root);
+}
