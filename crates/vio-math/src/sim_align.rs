@@ -83,6 +83,20 @@ struct Moments<T> {
     rounding: T,
 }
 
+/// Weighted mean of the points measured from `origin`.
+fn mean<T>(points: &[Vec3<T>], weights: &[T], share: impl Fn(T) -> T, origin: [T; 3]) -> [T; 3]
+where
+    T: Scalar + Add<Output = T> + Sub<Output = T> + Mul<Output = T>,
+{
+    let mut sums = [Sum::ZERO; 3];
+    for (p, &w) in points.iter().zip(weights) {
+        for ((s, [v]), o) in sums.iter_mut().zip(p.into_rows()).zip(origin) {
+            s.add(share(w) * (v - o));
+        }
+    }
+    sums.map(|s| s.value)
+}
+
 fn moments<T>(source: &[Vec3<T>], target: &[Vec3<T>], weights: &[T]) -> Result<Moments<T>, VioError>
 where
     T: Scalar + Add<Output = T> + Sub<Output = T> + Mul<Output = T> + Div<Output = T>,
@@ -102,19 +116,12 @@ where
         v.iter()
             .fold(T::ZERO, |m, x| if x.abs() > m { x.abs() } else { m })
     };
-    for ((p, q), &w) in source.iter().zip(target).zip(weights) {
-        let (p, q) = (p.into_rows(), q.into_rows());
-        m.source = core::array::from_fn(|i| m.source[i] + share(w) * p[i][0]);
-        m.target = core::array::from_fn(|i| m.target[i] + share(w) * q[i][0]);
-    }
+    m.source = mean(source, weights, share, [T::ZERO; 3]);
+    m.target = mean(target, weights, share, [T::ZERO; 3]);
     // Those sums lose precision far from the origin, so average what they missed.
     let (near_p, near_q) = (m.source, m.target);
-    let (mut rest_p, mut rest_q) = ([T::ZERO; 3], [T::ZERO; 3]);
-    for ((p, q), &w) in source.iter().zip(target).zip(weights) {
-        let (p, q) = (p.into_rows(), q.into_rows());
-        rest_p = core::array::from_fn(|i| rest_p[i] + share(w) * (p[i][0] - near_p[i]));
-        rest_q = core::array::from_fn(|i| rest_q[i] + share(w) * (q[i][0] - near_q[i]));
-    }
+    let rest_p = mean(source, weights, share, near_p);
+    let rest_q = mean(target, weights, share, near_q);
     m.source = core::array::from_fn(|i| near_p[i] + rest_p[i]);
     m.target = core::array::from_fn(|i| near_q[i] + rest_q[i]);
     let mut cross = [[Sum::ZERO; 3]; 3];
