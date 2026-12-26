@@ -234,6 +234,15 @@ fn mapping(text: &str) -> Result<&str, VioError> {
         return Err(VioError::InvalidParameter);
     }
     let text_above = text[..start].trim_start_matches('\u{feff}');
+    // The nearest shallower line above the key cannot hold a value of its own.
+    let parent = text_above.lines().rev().skip(1).find(|above| {
+        let rest = above.trim_start_matches(BLANK);
+        !rest.is_empty() && !rest.starts_with('#') && indent_of(above) < indent
+    });
+    if parent.is_some_and(|line| key_column(line) < indent && has_value(&line[key_column(line)..]))
+    {
+        return Err(VioError::InvalidParameter);
+    }
     // The line that ends the block has to be a key, a document marker or an entry
     // of an enclosing sequence.
     let stray = rest.lines().next().is_some_and(|line| {
@@ -368,6 +377,20 @@ fn opens_key(text: &str) -> bool {
     }
     // A key needs a blank or the end of the line after its colon.
     code.trim_end().ends_with(':') || code.contains(": ") || code.contains(":\t")
+}
+
+// Whether `text`, a line without its indentation, opens a key with a value on its
+// line. A comment, an anchor or a tag is not a value.
+fn has_value(text: &str) -> bool {
+    let tail = &text[quoted_length(text)..];
+    let value = tail.split_once(": ").or_else(|| tail.split_once(":\t"));
+    opens_key(text)
+        && value.is_some_and(|(_, value)| {
+            let mut words = value
+                .split_whitespace()
+                .take_while(|word| !word.starts_with('#'));
+            words.any(|word| !word.starts_with(['&', '!']))
+        })
 }
 
 // An indented line under a closed list or a model name may only open the next key,
