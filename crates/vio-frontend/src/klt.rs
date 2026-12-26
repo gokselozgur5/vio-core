@@ -171,6 +171,9 @@ pub fn track(
 /// | without prediction |   0 |   0 |   0 |   0 |   1 |
 /// | with prediction    |   0 |   1 |   3 |   7 |   7 |
 ///
+/// The table counts accepted covered patches, not position errors. The accepted
+/// positions in that sweep were correct because the prediction was exact.
+///
 /// With predictions, start near 0.2 pixels and validate any looser limit on
 /// the target imagery. The rate on real images is not measured.
 ///
