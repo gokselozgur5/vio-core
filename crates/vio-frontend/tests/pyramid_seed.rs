@@ -33,3 +33,10 @@ fn falls_back_to_the_previous_pixel_without_a_usable_projection() {
     let seed = seed_from_rotation(PREVIOUS, intrinsics, So3::identity(), 2);
     assert_seed(seed, (16.0, 12.0), false);
 }
+
+#[test]
+fn warps_an_off_centre_pixel_with_unequal_focal_lengths() {
+    let quarter_turn = So3::exp(&Vec3::from_rows([[0.0], [0.0], [90.0_f64.to_radians()]])).unwrap();
+    let seed = seed_from_rotation((84.0, 58.0), (100.0, 50.0, 64.0, 48.0), quarter_turn, 2);
+    assert_seed(seed, (11.0, 14.5), true);
+}
