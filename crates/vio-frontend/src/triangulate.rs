@@ -17,3 +17,53 @@ pub struct Triangulation<T> {
     pub second_depth: T,
 }
 
+macro_rules! impl_triangulate {
+    ($scalar:ty) => {
+        impl RayPair<$scalar> {
+            /// Returns the midpoint of the closest points on the two rays.
+            /// `rotation` maps second-camera vectors into the first frame and
+            /// `centre` is the second camera centre in the first frame.
+            /// A squared ray sine of at most machine epsilon returns `SingularMatrix`.
+            pub fn triangulate(
+                &self,
+                rotation: &So3<$scalar>,
+                centre: &Vec3<$scalar>,
+                _max_gap: $scalar,
+            ) -> Result<Triangulation<$scalar>, VioError> {
+                let first = Self::unit(&self.first)?;
+                let second = Self::unit(&rotation.act(&self.second)?)?;
+                let normal = first.cross(&second)?;
+                let [[x], [y], [z]] = normal.into_rows();
+                let sine_squared = x * x + y * y + z * z;
+                if sine_squared <= <$scalar>::EPSILON {
+                    return Err(VioError::SingularMatrix);
+                }
+                let along = |ray: &Vec3<$scalar>| -> Result<$scalar, VioError> {
+                    let [[a], [b], [c]] = centre.cross(ray)?.into_rows();
+                    Ok((a * x + b * y + c * z) / sine_squared)
+                };
+                let (first_depth, second_depth) = (along(&second)?, along(&first)?);
+                let (p, q, c) = (first.into_rows(), second.into_rows(), centre.into_rows());
+                let point = core::array::from_fn(|i| {
+                    [0.5 * (first_depth * p[i][0] + c[i][0] + second_depth * q[i][0])]
+                });
+                Ok(Triangulation {
+                    point: Vec3::from_rows(point),
+                    first_depth,
+                    second_depth,
+                })
+            }
+
+            fn unit(ray: &Vec3<$scalar>) -> Result<Vec3<$scalar>, VioError> {
+                let length = ray.checked_norm()?;
+                if length == 0.0 {
+                    return Err(VioError::InvalidParameter);
+                }
+                Ok(Vec3::from_rows(ray.into_rows().map(|[v]| [v / length])))
+            }
+        }
+    };
+}
+
+impl_triangulate!(f32);
+impl_triangulate!(f64);
