@@ -493,3 +493,17 @@ fn accepts_a_key_or_nested_mapping_after_a_calibration_list() {
         &[key, nested].map(|to| CAMCHAIN.replace(from, to)),
     );
 }
+
+#[test]
+fn rejects_an_indented_line_after_a_model_name() {
+    let camera = "camera_model: pinhole\n  distortion_coeffs";
+    let longer = "camera_model: pinhole\n    999\n  distortion_coeffs";
+    let lens = "distortion_model: equidistant";
+    assert_rejected(
+        "model-continuation",
+        &[
+            (camera, longer),
+            (lens, "distortion_model: equidistant\n    999"),
+        ],
+    );
+}
