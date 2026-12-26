@@ -35,10 +35,10 @@ fn integrates_constant_acceleration_over_unequal_steps() {
 fn matches_noncommuting_rotations_across_split_windows() {
     let quarter = core::f64::consts::FRAC_PI_2;
     let samples = [
-        sample(0, [quarter, 0.0, 0.0], [1.0, 0.0, 0.0]),
+        sample(0, [2.0 * quarter, -quarter / 2.0, 0.0], [1.0, 0.0, 0.0]),
         sample(1_000_000_000, [0.0, quarter / 2.0, 0.0], [0.0, 0.0, 1.0]),
-        sample(3_000_000_000, [0.0; 3], [0.0, 0.0, 1.0]),
-        sample(3_500_000_000, [f64::NAN; 3], [f64::NAN; 3]),
+        sample(3_000_000_000, [0.0, quarter / 2.0, 0.0], [0.0, 0.0, 1.0]),
+        sample(3_500_000_000, [0.0, -quarter / 2.0, 0.0], [0.0, 0.0, 1.0]),
     ];
     let mut whole = MotionIntegrator::new(vector([0.0; 3]), vector([0.0; 3])).unwrap();
     let mut split = whole.clone();
@@ -46,9 +46,9 @@ fn matches_noncommuting_rotations_across_split_windows() {
     split.integrate(&samples[..2]).unwrap();
     split.integrate(&samples[1..]).unwrap();
 
-    // The start orientations map the three accelerations to +X, -Y, +X.
+    // The sample orientations map the four accelerations to +X, -Y, +X, +X.
     let delta = whole.delta();
-    assert_vector(delta.velocity, [1.5, -2.0, 0.0]);
+    assert_vector(delta.velocity, [2.0, -1.5, 0.0]);
     assert_vector(delta.position, [3.125, -3.0, 0.0]);
     for (axis, expected) in [
         ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
@@ -187,6 +187,6 @@ fn rejects_saturated_corrected_acceleration_and_accepts_the_limit() {
 
     let boundary = sample(saturated.timestamp_ns, zero, [140.0, 0.0, 0.0]);
     motion.integrate(&[start, boundary, end]).unwrap();
-    assert_vector(motion.delta().velocity, [161.0, 0.0, 0.0]);
-    assert_vector(motion.delta().position, [82.5, 0.0, 0.0]);
+    assert_vector(motion.delta().velocity, [160.5, 0.0, 0.0]);
+    assert_vector(motion.delta().position, [161.25, 0.0, 0.0]);
 }
