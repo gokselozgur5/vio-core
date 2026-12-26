@@ -208,3 +208,21 @@ fn rejects_alternation_above_the_step_or_intensity_limit() {
         );
     }
 }
+
+#[test]
+fn rejects_wide_alternation_at_a_coarse_level() {
+    // Only the coarse target level is offset, so level zero cannot reject it.
+    let pixels = blob(32.0);
+    let brighter = pixels.map(|pixel| pixel + 15);
+    let mut storage = vec![0; pyramid_len(SIZE, 2).unwrap()];
+    let mut brighter_storage = storage.clone();
+    let level = |pixels, storage| {
+        let base = GrayImage::new(pixels, SIZE, SIDE).unwrap();
+        build_pyramid(base, 2, storage).unwrap().collect::<Vec<_>>()
+    };
+    let reference = level(&pixels, &mut storage);
+    let brighter = level(&brighter, &mut brighter_storage);
+    let target = [reference[0], brighter[1]];
+    let at = (32.0, 32.0);
+    assert_eq!(track(&reference, &target, at, at), Err(KltError::Diverged));
+}
