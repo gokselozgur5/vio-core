@@ -127,3 +127,26 @@ fn gradient_reaching_tolerance_on_the_last_trial_converges() {
     assert_eq!(cost, quadratic(&window, frame, 1.0, 1.0).cost);
     assert!(cost < 1e-4);
 }
+
+#[test]
+fn tiny_accepted_step_reports_small_step_and_accepted_cost() {
+    let mut window = KeyframeWindow::<1>::new();
+    let frame = window.insert(state()).unwrap();
+    let options = LmOptions {
+        step_tolerance: Some(1e-6),
+        ..LmOptions::default()
+    };
+    let mut trials = Vec::new();
+    let report = window.optimize_lm_report(
+        &[frame],
+        options,
+        |window| Ok(quadratic(window, frame, 1e-8, 1.0)),
+        |trial| trials.push(trial),
+    );
+    let (stop, cost) = report.unwrap();
+    assert_eq!(stop, LmStop::SmallStep);
+    assert_eq!(trials.len(), 1);
+    assert!(trials[0].accepted);
+    assert_eq!(cost, quadratic(&window, frame, 1e-8, 1.0).cost);
+    assert!(cost < 0.5 * 1e-8 * 1e-8);
+}

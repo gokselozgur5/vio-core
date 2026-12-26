@@ -40,9 +40,13 @@ impl<const W: usize> KeyframeWindow<W, f64> {
             return Ok((LmStop::Converged, equations.cost));
         }
         for _ in 0..options.max_trials {
+            let mut small_step = false;
             let trial = match equations.damped_step(damping) {
                 Ok(step) => {
                     singular_attempts = 0;
+                    small_step = options
+                        .step_tolerance
+                        .is_some_and(|tolerance| step.0.iter().all(|d| d.abs() <= tolerance));
                     self.evaluate_lm_step(
                         frames,
                         &mut equations,
@@ -62,6 +66,9 @@ impl<const W: usize> KeyframeWindow<W, f64> {
             damping = trial.next_damping;
             if trial.accepted && converged(&equations) {
                 return Ok((LmStop::Converged, equations.cost));
+            }
+            if trial.accepted && small_step {
+                return Ok((LmStop::SmallStep, equations.cost));
             }
             if singular_attempts == 6 {
                 return Ok((LmStop::SingularSystem, equations.cost));
