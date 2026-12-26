@@ -77,3 +77,20 @@ fn scaled_velocity_and_bias_blocks_match_the_dense_solve() {
         assert!((actual - expected).abs() < 1e-12, "{actual} {expected}");
     }
 }
+
+#[test]
+fn a_scale_that_underflows_the_scaled_diagonal_is_refused() {
+    let system = equations([[2.0, 1.0], [1.0, 3.0]], [1.0, 2.0]);
+    for tiny in [1e-161, 1e-162] {
+        let refused = system.scaled_step(&[tiny, tiny]);
+        assert_eq!(refused, Err(VioError::InvalidParameter), "{tiny}");
+    }
+    // Far apart scales that keep every scaled diagonal entry normal still solve.
+    let step = system.scaled_step(&[1e-100, 1e100]).unwrap();
+    for (actual, expected) in step.into_iter().zip([0.2, 0.6]) {
+        assert!((actual - expected).abs() < 1e-12, "{step:?}");
+    }
+    // A diagonal that is zero before scaling is singular, not a bad scale.
+    let singular = equations([[0.0]], [1.0]);
+    assert_eq!(singular.scaled_step(&[1.0]), Err(VioError::SingularMatrix));
+}
