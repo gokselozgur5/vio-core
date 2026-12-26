@@ -71,3 +71,44 @@ impl<'a> StereoPairer<'a> {
         })
     }
 }
+
+impl Iterator for StereoPairer<'_> {
+    type Item = Decision;
+
+    fn next(&mut self) -> Option<Decision> {
+        let (i, j) = (self.next_left, self.next_right);
+        let repeated =
+            |stamps: &[i64], at: usize| at > 0 && stamps.get(at) == Some(&stamps[at - 1]);
+        let (side, reason) = if repeated(self.left, i) {
+            (Side::Left, DiscardReason::RepeatedTimestamp)
+        } else if repeated(self.right, j) {
+            (Side::Right, DiscardReason::RepeatedTimestamp)
+        } else {
+            let side = match (self.left.get(i), self.right.get(j)) {
+                (Some(&left), Some(&right)) if left.abs_diff(right) <= self.max_skew => {
+                    self.next_left += 1;
+                    self.next_right += 1;
+                    return Some(Decision::Pair { left: i, right: j });
+                }
+                (Some(left), Some(right)) if left < right => Side::Left,
+                (_, Some(_)) => Side::Right,
+                (Some(_), None) => Side::Left,
+                (None, None) => return None,
+            };
+            (side, DiscardReason::NoUnusedPartnerWithinBound)
+        };
+        let next = match side {
+            Side::Left => &mut self.next_left,
+            Side::Right => &mut self.next_right,
+        };
+        let index = *next;
+        *next += 1;
+        Some(Decision::Discard {
+            side,
+            index,
+            reason,
+        })
+    }
+}
+
+impl core::iter::FusedIterator for StereoPairer<'_> {}
