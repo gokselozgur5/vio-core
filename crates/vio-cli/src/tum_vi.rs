@@ -264,7 +264,10 @@ fn mapping(text: &str) -> Result<&str, VioError> {
         let left = indent < column && holds_text(text);
         // Neither can one stand in the column of a nested dash or left of it.
         let nested = (indent..line.len()).any(|at| opens_entry_at(line, at));
-        left || nested || (column < indent && value && !beside(line))
+        // A plain or quoted value is no key that the block could stand beside.
+        let plain = !text.starts_with(['?', ':', '{', '[']) && !opens_key(text);
+        let value_beside = column == indent && plain && holds_text(text);
+        left || nested || value_beside || (column < indent && value && !beside(line))
     }) {
         return Err(VioError::InvalidParameter);
     }
