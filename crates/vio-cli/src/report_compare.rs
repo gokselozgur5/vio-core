@@ -30,3 +30,41 @@ pub struct ReportComparison {
     pub only_in_baseline: Vec<String>,
     pub only_in_candidate: Vec<String>,
 }
+
+fn by_sequence(
+    records: &[SequenceMetrics],
+    side: ReportSide,
+) -> Result<BTreeMap<&str, &SequenceMetrics>, CompareError> {
+    let mut map = BTreeMap::new();
+    for record in records {
+        if map.insert(record.sequence.as_str(), record).is_some() {
+            let sequence = record.sequence.clone();
+            return Err(CompareError::DuplicateSequence { side, sequence });
+        }
+    }
+    Ok(map)
+}
+
+/// Joins two reports by sequence name, independent of record order.
+pub fn compare_reports(
+    baseline: &[SequenceMetrics],
+    candidate: &[SequenceMetrics],
+) -> Result<ReportComparison, CompareError> {
+    let baseline = by_sequence(baseline, ReportSide::Baseline)?;
+    let mut candidate = by_sequence(candidate, ReportSide::Candidate)?;
+    let mut report = ReportComparison::default();
+    for (name, old) in baseline {
+        let Some(new) = candidate.remove(name) else {
+            report.only_in_baseline.push(name.to_string());
+            continue;
+        };
+        report.changes.push(SequenceChange {
+            sequence: name.to_string(),
+            ate_rmse_m: new.ate_rmse_m - old.ate_rmse_m,
+            rpe_translation_rmse_m: new.rpe_translation_rmse_m - old.rpe_translation_rmse_m,
+            rpe_rotation_rmse_rad: new.rpe_rotation_rmse_rad - old.rpe_rotation_rmse_rad,
+        });
+    }
+    report.only_in_candidate = candidate.keys().map(|name| name.to_string()).collect();
+    Ok(report)
+}
