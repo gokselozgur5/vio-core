@@ -44,3 +44,25 @@ fn adapter_crates_and_any_vio_math_edge_are_forbidden() {
     assert!(violations("vio-imu", math).is_empty());
     assert_eq!(violations("vio-math", math), ["vio-math"]);
 }
+
+const ESTIMATION: [&str; 6] = [
+    "vio-math",
+    "vio-camera",
+    "vio-imu",
+    "vio-frontend",
+    "vio-backend",
+    "vio-loop",
+];
+
+#[test]
+fn estimation_manifests_have_no_forbidden_runtime_edge() {
+    for krate in ESTIMATION {
+        let path = format!("{}/../{krate}/Cargo.toml", env!("CARGO_MANIFEST_DIR"));
+        let manifest = std::fs::read_to_string(&path).expect(krate);
+        let found = violations(krate, &manifest);
+        assert!(
+            found.is_empty(),
+            "{krate} forbidden dependencies: {found:?}"
+        );
+    }
+}
