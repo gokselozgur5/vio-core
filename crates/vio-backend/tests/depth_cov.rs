@@ -1,4 +1,5 @@
 use vio_backend::stereo_depth_uncertainty;
+use vio_math::VioError;
 
 const FOCAL_PX: f64 = 400.0;
 const BASELINE_M: f64 = 0.1;
@@ -19,4 +20,32 @@ fn variance_matches_symmetric_disparity_perturbations() {
     }
     let example = stereo_depth_uncertainty(FOCAL_PX, BASELINE_M, 8.0, 0.5).unwrap();
     assert!((example.variance_m2 - 0.097_656_25).abs() < 1e-15);
+}
+
+#[test]
+fn tiny_disparity_exposes_poor_conditioning() {
+    let result = stereo_depth_uncertainty(FOCAL_PX, BASELINE_M, 0.5, 0.5).unwrap();
+    assert_eq!(result.disparity_ratio, 1.0);
+}
+
+#[test]
+fn unusable_inputs_and_results_are_typed_errors() {
+    let valid = [FOCAL_PX, BASELINE_M, 8.0, 0.5];
+    let call = |[f, b, d, s]: [f64; 4]| stereo_depth_uncertainty(f, b, d, s);
+    for index in 0..valid.len() {
+        for bad in [0.0, -1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let mut input = valid;
+            input[index] = bad;
+            let expected = if bad.is_finite() {
+                VioError::InvalidParameter
+            } else {
+                VioError::NonFiniteInput
+            };
+            assert_eq!(call(input), Err(expected), "{input:?}");
+        }
+    }
+    // Finite inputs whose variance overflows or underflows are not reported.
+    for input in [[1e200, 1.0, 1.0, 1.0], [1.0, 1.0, 1.0, 1e-200]] {
+        assert_eq!(call(input), Err(VioError::NonFiniteInput), "{input:?}");
+    }
 }
