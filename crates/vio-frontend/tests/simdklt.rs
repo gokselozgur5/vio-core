@@ -275,3 +275,26 @@ fn vector_track_converges_when_steps_alternate() {
     assert!((x - 25.5).abs() < 0.02, "x={x}");
     assert!((y - 32.0).abs() < 0.02, "y={y}");
 }
+
+#[test]
+fn vector_track_keeps_the_limits_on_alternating_steps() {
+    // (slope, offset): the first row exceeds the step bound, the second the RMS limit.
+    for (k, offset) in [(1.0, 3.0), (16.0, 25.0)] {
+        let scene = |cx: f64, offset: f64| -> [u8; SIDE * SIDE] {
+            core::array::from_fn(|i| {
+                let (x, y) = ((i % SIDE) as f64, (i / SIDE) as f64);
+                let bowl = 35.0 + k * ((x - cx).powi(2) + (y - 32.0).powi(2));
+                (bowl.min(230.0) + offset).round() as u8
+            })
+        };
+        let (pixels, shifted) = (scene(32.0, 0.0), scene(32.25, offset));
+        let reference = GrayImage::new(&pixels, (SIDE, SIDE), SIDE).unwrap();
+        let target = GrayImage::new(&shifted, (SIDE, SIDE), SIDE).unwrap();
+        let at = (32.0, 32.0);
+        assert_eq!(
+            track(&[reference], &[target], at, at),
+            Err(TrackError::Diverged),
+            "k = {k}"
+        );
+    }
+}
