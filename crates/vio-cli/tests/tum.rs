@@ -267,3 +267,42 @@ fn accepts_a_comment_after_a_calibration_list() {
     assert_eq!(camera.resolution, [512, 512]);
     let _ = fs::remove_dir_all(root);
 }
+
+fn indented(text: &str) -> String {
+    text.lines().map(|line| format!("  {line}\n")).collect()
+}
+
+fn assert_loads(tag: &str, texts: &[String]) {
+    let root = fixture(tag, &[150]);
+    for text in texts {
+        let camera = load_edited(&root, CAMCHAIN, text).unwrap().camera;
+        assert_eq!(camera.intrinsics, [190.0, 191.0, 254.0, 256.0], "{text}");
+    }
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn loads_an_indented_or_nested_cam0_block() {
+    let text = indented(CAMCHAIN);
+    assert_loads("indented", &[format!("cameras:\n{text}"), text]);
+}
+
+#[test]
+fn ignores_cam0_named_in_a_header_comment() {
+    let text = format!("# cam0: left, cam1: right\n{CAMCHAIN}");
+    assert_loads("header", &[text]);
+}
+
+#[test]
+fn rejects_a_key_found_only_after_an_indented_cam0_block() {
+    let key = "  intrinsics: [190.0, 191.0, 254.0, 256.0]\n";
+    let other = "cam2:\n  intrinsics: [7.0, 7.0, 7.0, 7.0]\n";
+    let next = "cam1:\n  camera_model: pinhole\n";
+    let moved = indented(&CAMCHAIN.replace(key, "").replace(next, other));
+    assert_rejected("indented-next", &[(CAMCHAIN, &moved)]);
+}
+
+#[test]
+fn loads_a_file_with_a_byte_order_mark() {
+    assert_loads("bom", &[format!("\u{feff}{CAMCHAIN}")]);
+}
