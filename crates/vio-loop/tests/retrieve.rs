@@ -32,3 +32,15 @@ fn ranks_the_previous_view_ahead_of_unrelated_ones() {
     assert_eq!(best[0].frame, 0);
     assert_eq!(rank(10, &QUERY, &[K0], 2, &mut []), Ok(0));
 }
+
+#[test]
+fn excludes_local_neighbors() {
+    for near in [8, 9, 10, 11, 12] {
+        let k = keyframe(near, &QUERY);
+        assert_eq!(frames(&QUERY, &[K0, K1, K2, k]), [0, 1, 2]);
+    }
+    for far in [7, 13] {
+        let k = keyframe(far, &QUERY);
+        assert_eq!(frames(&QUERY, &[K1, k, K0]), [0, far, 1]);
+    }
+}
