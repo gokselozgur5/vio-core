@@ -243,3 +243,27 @@ fn rejects_a_duplicate_calibration_key() {
         ],
     );
 }
+
+#[test]
+fn rejects_text_after_a_calibration_list() {
+    let resolution = "resolution: [512, 512]";
+    let coefficients = "0.0004]";
+    assert_rejected(
+        "trailing",
+        &[
+            (resolution, "resolution: [512, 512] 999"),
+            (coefficients, "0.0004] 999"),
+            (LAST_ROW, "  - [0.0, 0.0, 0.0, 1.0] 999\n"),
+        ],
+    );
+}
+
+#[test]
+fn accepts_a_comment_after_a_calibration_list() {
+    let root = fixture("trailing-comment", &[150]);
+    let from = "resolution: [512, 512]";
+    let to = "resolution: [512, 512] # comment";
+    let camera = load_edited(&root, from, to).unwrap().camera;
+    assert_eq!(camera.resolution, [512, 512]);
+    let _ = fs::remove_dir_all(root);
+}
