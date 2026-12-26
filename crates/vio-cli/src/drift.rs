@@ -19,6 +19,12 @@ pub struct DriftReport {
     pub segment_drift_m: Vec<f64>,
     /// Mean drift divided by the mean traveled reference length.
     pub drift_ratio: f64,
+    /// Samples of both tracks without a partner at the same timestamp.
+    pub discarded: usize,
+    /// Matched starts whose remaining reference path is shorter than
+    /// `distance_m`. A pair followed by a zero reference step starts no
+    /// segment and is not counted.
+    pub skipped: usize,
 }
 
 fn validate_track(track: &[TimedPose]) -> Result<(), DriftError> {
@@ -121,11 +127,13 @@ pub fn distance_drift(
     let pairs = match_tracks(estimated, reference);
     let mut segment_drift_m = Vec::new();
     let mut traveled_m = 0.0;
+    let mut skipped = 0;
     for (start, (est_from, ref_from, _)) in pairs.iter().enumerate() {
         if pairs.get(start + 1).is_some_and(|next| next.2 == 0.0) {
             continue;
         }
         let Some((end, length)) = segment_end(&pairs[start..], distance_m) else {
+            skipped += 1;
             continue;
         };
         let (est_to, ref_to, _) = pairs[start + end];
@@ -147,5 +155,7 @@ pub fn distance_drift(
         distance_m,
         segment_drift_m,
         drift_ratio,
+        discarded: estimated.len() + reference.len() - 2 * pairs.len(),
+        skipped,
     })
 }
