@@ -79,22 +79,32 @@ fn unequal_steps_match_dense_reference() {
         angular_velocity: Vec3::zeros(),
         acceleration: Vec3::from_rows([[2.0], [0.0], [0.0]]),
     });
-    samples[0].angular_velocity = Vec3::from_rows([[0.0], [0.0], [theta * 4.0]]);
+    samples[0].angular_velocity = Vec3::from_rows([[0.0], [0.0], [theta * 8.0]]);
     let mut integrator = MotionIntegrator::with_noise(Vec3::zeros(), Vec3::zeros(), noise).unwrap();
     integrator.integrate(&samples).unwrap();
 
-    let mut first = Matrix::<f64, 9, 6>::zeros().into_rows();
-    let k = 0.25 / theta;
-    let mut second = first;
+    // Noise Jacobians of the start and end samples of the turning interval.
+    let mut start = Matrix::<f64, 9, 6>::zeros().into_rows();
+    let k = 0.125 / theta;
+    (start[0][0], start[0][1], start[1][0], start[1][1]) = (k, k, -k, k);
+    (start[2][2], start[3][2]) = (0.125, -0.03125);
+    (start[5][0], start[5][1]) = (k / 4.0, -k / 4.0);
+    (start[6][2], start[8][0], start[8][1]) = (-0.00390625, k / 32.0, -k / 32.0);
+    let mut end = start;
     for i in 0..3 {
-        first[i][i] = k;
-        first[3 + i][3 + i] = 0.25;
-        first[6 + i][3 + i] = 0.03125;
-        second[i][i] = 0.5;
+        start[3 + i][3 + i] = 0.125;
+        start[6 + i][3 + i] = 0.015625;
     }
-    (first[0][1], first[1][0], first[2][2]) = (k, -k, 0.25);
-    (second[3][4], second[4][3], second[5][5]) = (-0.5, 0.5, 0.5);
-    (second[6][4], second[7][3], second[8][5]) = (-0.125, 0.125, 0.125);
+    (end[3][4], end[4][3], end[5][5]) = (-0.125, 0.125, 0.125);
+    (end[6][4], end[7][3], end[8][5]) = (-0.015625, 0.015625, 0.015625);
+    // Both samples of the second interval have the same Jacobian.
+    let mut last = Matrix::<f64, 9, 6>::zeros().into_rows();
+    for (i, row) in last.iter_mut().enumerate().take(3) {
+        row[i] = 0.25;
+    }
+    (last[3][2], last[5][1], last[6][2], last[8][1]) = (-0.125, -0.125, -0.03125, -0.03125);
+    (last[3][4], last[4][3], last[5][5]) = (-0.25, 0.25, 0.25);
+    (last[6][4], last[7][3], last[8][5]) = (-0.0625, 0.0625, 0.0625);
     let mut f = Matrix::<f64, 9, 9>::identity().into_rows();
     for i in 0..3 {
         f[6 + i][3 + i] = 0.5;
@@ -105,13 +115,24 @@ fn unequal_steps_match_dense_reference() {
         weighted.checked_mul(&g.transpose()).unwrap().into_rows()
     };
     let transport = Matrix::from_rows(f);
-    let carried = gram(transport.checked_mul(&Matrix::from_rows(first)).unwrap());
-    let injected = gram(Matrix::from_rows(second));
+    let carry = |g| transport.checked_mul(&Matrix::from_rows(g)).unwrap();
+    // The middle sample enters through both intervals.
+    let mut middle = carry(end).into_rows();
+    for (row, added) in middle.iter_mut().zip(last) {
+        for (entry, added) in row.iter_mut().zip(added) {
+            *entry += added;
+        }
+    }
+    let parts = [
+        gram(carry(start)),
+        gram(Matrix::from_rows(middle)),
+        gram(Matrix::from_rows(last)),
+    ];
     let actual = integrator.covariance().matrix().into_rows();
     for (i, row) in actual.iter().enumerate() {
         for (j, value) in row.iter().enumerate() {
-            let error = value - carried[i][j] - injected[i][j];
-            assert!(error.abs() < 1e-12, "entry ({i}, {j})");
+            let expected: f64 = parts.iter().map(|part| part[i][j]).sum();
+            assert!((value - expected).abs() < 1e-12, "entry ({i}, {j})");
         }
     }
 }
