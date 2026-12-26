@@ -585,3 +585,11 @@ fn accepts_the_end_of_a_document_after_the_cam0_block() {
     let ends = ["", "...\n", "---\n", "... # end\n"];
     assert_loads("document-end", &ends.map(|end| format!("{block}{end}")));
 }
+
+#[test]
+fn accepts_blanks_at_the_end_of_a_nested_cam0_block() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let nested = format!("cameras:\n{}", indented(block));
+    let ends = [" ", "  ", "\t", "\n  "];
+    assert_loads("trailing-blanks", &ends.map(|end| format!("{nested}{end}")));
+}
