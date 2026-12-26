@@ -72,9 +72,20 @@ fn list<const N: usize>(block: &str, key: &str, index: usize) -> Result<[f64; N]
 fn parse_camchain(text: &str) -> Result<FisheyeCalibration, VioError> {
     let (_, rest) = text.split_once("cam0:").ok_or(VioError::InvalidParameter)?;
     let block = rest.split("\ncam1:").next().unwrap_or(rest);
+    let has = |entry: &str| block.lines().any(|line| line.trim() == entry);
+    let resolution = list::<2>(block, "resolution:", 0)?;
+    let intrinsics = list::<4>(block, "intrinsics:", 0)?;
+    if !has("camera_model: pinhole")
+        || !has("distortion_model: equidistant")
+        || resolution.iter().any(|v| *v < 1.0 || v.fract() != 0.0)
+        || intrinsics[0] <= 0.0
+        || intrinsics[1] <= 0.0
+    {
+        return Err(VioError::InvalidParameter);
+    }
     Ok(FisheyeCalibration {
-        resolution: list::<2>(block, "resolution:", 0)?.map(|v| v as usize),
-        intrinsics: list(block, "intrinsics:", 0)?,
+        resolution: resolution.map(|v| v as usize),
+        intrinsics,
         coefficients: list(block, "distortion_coeffs:", 0)?,
     })
 }
