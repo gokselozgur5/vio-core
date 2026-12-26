@@ -408,3 +408,11 @@ fn does_not_take_a_comment_or_a_deeper_key_for_a_second_cam0_block() {
     let deeper = format!("{CAMCHAIN}cam1:\n  cam0:\n    camera_model: omni\n");
     assert_loads("other-cam0", &[comment, deeper]);
 }
+
+#[test]
+fn rejects_a_cam0_block_that_follows_a_nested_one() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let first = block.replace("190.0", "7.0");
+    let text = format!("rig:\n{}{CAMCHAIN}", indented(&first));
+    assert_rejected("shallower-cam0", &[(CAMCHAIN, &text)]);
+}
