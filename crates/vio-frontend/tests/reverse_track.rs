@@ -261,3 +261,35 @@ fn counts_more_false_accepts_of_occluded_patches_with_a_prediction() {
     assert!(with.iter().zip(without).all(|(&w, wo)| w >= wo));
     assert!(with.iter().zip(without).any(|(&w, wo)| w > wo));
 }
+
+#[test]
+fn counts_misplaced_tracks_separately_from_accepted_covered_patches() {
+    // Misplaced: accepted with a forward position over 0.1 px from the true one.
+    let before = rasterize(|x, y| {
+        let local_x = if x < 34.0 { x - 21.0 } else { x - 45.0 };
+        (35.0 + local_x.powi(2) + (y - 32.0).powi(2)).min(230.0)
+    });
+    let limits = [0.2, 0.5, 0.7, 1.0, 2.0];
+    let (mut without, mut with) = ([0; 5], [0; 5]);
+    for (edge, level) in (27..=36).flat_map(|edge| [(edge, 40.0), (edge, 60.0)]) {
+        let after = rasterize(|x, y| {
+            if x < 34.0 && y >= f64::from(edge) {
+                level
+            } else {
+                before[y as usize * SIDE + (x as usize).saturating_sub(2)] as f64
+            }
+        });
+        let reference = [GrayImage::new(&before, SIZE, SIDE).unwrap()];
+        let target = [GrayImage::new(&after, SIZE, SIDE).unwrap()];
+        let origin = (21.0, 32.0);
+        for (counts, estimate) in [(&mut without, origin), (&mut with, (23.0, 32.0))] {
+            for (count, limit) in counts.iter_mut().zip(limits) {
+                let result = track_forward_backward(&reference, &target, origin, estimate, limit);
+                let misplaced = result.is_ok_and(|(p, _)| (p.0 - 23.0).hypot(p.1 - 32.0) > 0.1);
+                *count += usize::from(misplaced);
+            }
+        }
+    }
+    assert_eq!(without, [1, 1, 1, 2, 2]);
+    assert_eq!(with, [0; 5]);
+}
