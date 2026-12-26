@@ -36,3 +36,36 @@ fn clean_streams_pass_the_gate() {
     assert_eq!((report.missing_images, report.duplicate_times), (0, 0));
     assert_eq!(report.overlap_ns, 200_000_000);
 }
+
+#[test]
+fn unordered_rows_are_reported_without_false_missing_images() {
+    let report = audit_streams(&ms(&[0, 200, 100]), &ms(&[0, 200]), PERIOD_NS).unwrap();
+    assert_eq!(report.first_image_unordered_row, Some(2));
+    assert_eq!(report.first_inertial_unordered_row, None);
+    assert_eq!(report.missing_images, 0);
+    assert!(!report.is_clean());
+}
+
+#[test]
+fn streams_without_common_time_are_not_clean() {
+    let report = audit_streams(&ms(&[0, 100]), &ms(&[200, 300]), PERIOD_NS).unwrap();
+    assert_eq!(report.overlap_ns, 0);
+    assert!(!report.is_clean());
+}
+
+#[test]
+fn empty_stream_and_nonpositive_period_are_errors() {
+    let some = ms(&[0, 100]);
+    for (images, inertial) in [(&[][..], &some[..]), (&some[..], &[][..])] {
+        assert_eq!(
+            require_clean_streams(images, inertial, PERIOD_NS),
+            Err(DatasetAuditError::EmptyStream)
+        );
+    }
+    for period in [0, -1] {
+        assert_eq!(
+            audit_streams(&some, &some, period),
+            Err(DatasetAuditError::NonPositivePeriod)
+        );
+    }
+}
