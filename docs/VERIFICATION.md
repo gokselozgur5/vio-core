@@ -46,11 +46,11 @@ Every numerical, algorithmic, or memory-boundary defect follows a strict two-com
 
 `So3::compose` against a plain 3x3 product on the same chain of rotations, release profile, one run on a shared Apple M2 (`rustc 1.100.0`).
 The ratio is the main figure; the times move with machine load.
-`compose` also checks for non-finite entries, so the ratio is an upper bound on the correction alone.
+`compose` minus the plain product is the cost of the correction together with the finiteness check.
 
 | Scalar | `compose` (ns per call) | Plain product (ns per call) | Ratio |
 | --- | --- | --- | --- |
-| `f32` | 44.00 | 12.05 | 3.65 |
-| `f64` | 36.51 | 9.06 | 4.03 |
+| `f32` | 33.86 | 4.69 | 7.23 |
+| `f64` | 26.05 | 4.03 | 6.47 |
 
 Command: `cargo test --release -p vio-math --test compose_cost -- --ignored --nocapture`
