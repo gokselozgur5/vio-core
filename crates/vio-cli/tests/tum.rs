@@ -765,3 +765,15 @@ fn rejects_an_inertial_row_with_a_nan_value() {
     );
     let _ = fs::remove_dir_all(root);
 }
+
+#[test]
+fn rejects_a_key_after_the_cam0_block_beside_a_dash_with_a_colon_in_its_comment() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let deep = indented(&indented(block));
+    let texts = [
+        format!("- # note: x\n{deep}  cam2: 1\n"),
+        format!("- - # note: x\n{}    cam2: 1\n", indented(&deep)),
+    ];
+    let edits = texts.each_ref().map(|text| (CAMCHAIN, text.as_str()));
+    assert_rejected("comment-dash-key", &edits);
+}
