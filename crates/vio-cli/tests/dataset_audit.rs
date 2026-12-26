@@ -103,6 +103,8 @@ fn uncovered_rows_follow_input_order_and_span_ends_are_covered() {
 
 #[test]
 fn one_inertial_row_is_refused_before_the_solve() {
-    let result = require_clean_streams(&[50], &[50], 100);
-    assert!(result.is_err(), "expected a refusal, got {result:?}");
+    assert_eq!(
+        require_clean_streams(&[50], &[50], 100),
+        Err(DatasetAuditError::TooFewInertialRows)
+    );
 }
