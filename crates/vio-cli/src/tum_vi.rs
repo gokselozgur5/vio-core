@@ -517,6 +517,29 @@ fn skip_comments(mut text: &str) -> &str {
     }
 }
 
+// Every entry of R*R^T - I and |det(R) - 1| must be at most 1e-5, which admits
+// a rotation written with 6 decimals.
+fn is_rotation(rows: &[[f64; 4]; 4]) -> bool {
+    let [a, b, c] = [0, 1, 2].map(|i| [rows[i][0], rows[i][1], rows[i][2]]);
+    let dot = |u: [f64; 3], v: [f64; 3]| u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+    let det = dot(
+        a,
+        [
+            b[1] * c[2] - b[2] * c[1],
+            b[2] * c[0] - b[0] * c[2],
+            b[0] * c[1] - b[1] * c[0],
+        ],
+    );
+    let gram = [(a, a), (b, b), (c, c), (a, b), (a, c), (b, c)];
+    let ideal = [1.0, 1.0, 1.0, 0.0, 0.0, 0.0];
+    let close = |value: f64, target: f64| (value - target).abs() <= 1e-5;
+    close(det, 1.0)
+        && gram
+            .iter()
+            .zip(ideal)
+            .all(|(&(u, v), t)| close(dot(u, v), t))
+}
+
 // Reads four consecutive `- [...]` rows that end in the homogeneous row.
 fn transform(mut text: &str, depth: usize) -> Result<[[f64; 4]; 4], VioError> {
     let mut rows = [[0.0; 4]; 4];
@@ -530,6 +553,9 @@ fn transform(mut text: &str, depth: usize) -> Result<[[f64; 4]; 4], VioError> {
     }
     let fifth = skip_comments(text).starts_with('-');
     if fifth || continues_list(text, depth) || rows[3] != [0.0, 0.0, 0.0, 1.0] {
+        return Err(VioError::InvalidParameter);
+    }
+    if !is_rotation(&rows) {
         return Err(VioError::InvalidParameter);
     }
     Ok(rows)
