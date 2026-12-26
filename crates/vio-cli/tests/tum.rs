@@ -630,6 +630,21 @@ fn accepts_a_sequence_entry_shallower_than_the_cam0_block() {
 }
 
 #[test]
+fn rejects_a_sequence_entry_that_continues_no_enclosing_sequence() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let nested = format!("cameras:\n{}", indented(block));
+    let deep = indented(&indented(block));
+    let texts = [
+        format!("{nested}- b\n"),
+        format!("{nested}- a: b\n"),
+        format!("rigs:\n- name: a\n{nested}- b\n"),
+        format!("rigs:\n  - name: a\n{deep}   - b\n"),
+    ];
+    let edits = texts.each_ref().map(|text| (CAMCHAIN, text.as_str()));
+    assert_rejected("enclosing", &edits);
+}
+
+#[test]
 fn rejects_a_flow_collection_that_ends_the_cam0_block() {
     let from = "resolution: [512, 512]";
     for line in ["{a: b}", "[a: b]"] {
