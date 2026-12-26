@@ -316,7 +316,9 @@ fn mapping(text: &str) -> Result<&str, VioError> {
                     && opens_key(&above[depth..])
             })
         };
-        !(marker || (opens_key(text) && enclosed()))
+        // `?` opens a key as well.
+        let explicit = text.split([' ', '\t']).next() == Some("?");
+        !(marker || ((explicit || opens_key(text)) && enclosed()))
     });
     if stray {
         return Err(VioError::InvalidParameter);
