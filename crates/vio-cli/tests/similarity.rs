@@ -55,3 +55,13 @@ fn rejects_degenerate_input_like_the_rigid_fit() {
     assert_both_reject(&broken, &PLANAR, AlignError::NonFiniteInput);
     assert_both_reject(&PLANAR, &broken, AlignError::NonFiniteInput);
 }
+
+#[test]
+fn rejects_collinear_tracks_with_rounded_coordinates() {
+    for n in [3, 4, 5, 10] {
+        let line: Vec<_> = (0..n)
+            .map(|i| [0.1, 0.2, 0.3].map(|step| f64::from(i) * step))
+            .collect();
+        assert_both_reject(&line, &line, AlignError::Unobservable);
+    }
+}
