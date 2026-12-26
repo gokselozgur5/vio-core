@@ -39,28 +39,8 @@ where
     }
     let tolerance = (0..M).fold(T::ZERO, |sum, _| sum + T::EPSILON);
     for col in 0..N {
-        let (top, lower) = upper.split_at_mut(col + 1);
-        let (fixed, trailing) = transformed.split_at_mut(col + 1);
-        let pivot = &mut top[col];
-        for (row, rhs_row) in lower.iter_mut().zip(trailing) {
-            let (a, b) = (pivot[col], row[col]);
-            if b == T::ZERO {
-                continue;
-            }
-            let scale = if a.abs() > b.abs() { a.abs() } else { b.abs() };
-            let (a, b) = (a / scale, b / scale);
-            let norm = (a * a + b * b).sqrt();
-            let (c, s) = (a / norm, b / norm);
-            let left = pivot[col..].iter_mut().chain(&mut fixed[col]);
-            let right = row[col..].iter_mut().chain(rhs_row);
-            for (x, y) in left.zip(right) {
-                (*x, *y) = (c * *x + s * *y, c * *y - s * *x);
-                if !x.is_finite() || !y.is_finite() {
-                    return Err(VioError::NonFiniteInput);
-                }
-            }
-        }
-        if pivot[col].abs() / matrix_scale <= tolerance {
+        rotate_below(&mut upper, &mut transformed, col)?;
+        if upper[col][col].abs() / matrix_scale <= tolerance {
             return Err(VioError::SingularMatrix);
         }
     }
@@ -77,4 +57,37 @@ where
         solution[i][0] = x;
     }
     Ok(Matrix::from_rows(solution))
+}
+
+/// Eliminates the entries below the diagonal of column `col`.
+fn rotate_below<T, const M: usize, const N: usize>(
+    upper: &mut [[T; N]; M],
+    transformed: &mut [[T; 1]; M],
+    col: usize,
+) -> Result<(), VioError>
+where
+    T: Scalar + Add<Output = T> + Sub<Output = T> + Mul<Output = T> + Div<Output = T>,
+{
+    let (top, lower) = upper.split_at_mut(col + 1);
+    let (fixed, trailing) = transformed.split_at_mut(col + 1);
+    let pivot = &mut top[col];
+    for (row, rhs_row) in lower.iter_mut().zip(trailing) {
+        let (a, b) = (pivot[col], row[col]);
+        if b == T::ZERO {
+            continue;
+        }
+        let scale = if a.abs() > b.abs() { a.abs() } else { b.abs() };
+        let (a, b) = (a / scale, b / scale);
+        let norm = (a * a + b * b).sqrt();
+        let (c, s) = (a / norm, b / norm);
+        let left = pivot[col..].iter_mut().chain(&mut fixed[col]);
+        let right = row[col..].iter_mut().chain(rhs_row);
+        for (x, y) in left.zip(right) {
+            (*x, *y) = (c * *x + s * *y, c * *y - s * *x);
+            if !x.is_finite() || !y.is_finite() {
+                return Err(VioError::NonFiniteInput);
+            }
+        }
+    }
+    Ok(())
 }
