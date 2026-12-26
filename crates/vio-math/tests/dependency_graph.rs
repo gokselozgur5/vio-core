@@ -61,7 +61,7 @@ fn violations(krate: &str, manifest: &str) -> Vec<String> {
         if path[0] != "dependencies" || (path.len() < 2 && line.starts_with('[')) {
             continue;
         }
-        let name = path.get(1).unwrap_or(&path[0]).as_str();
+        let name = path.get(1).map_or(INLINE_TABLE, String::as_str);
         for dep in [Some(name), renamed(line)].into_iter().flatten() {
             if !allowed(krate, dep) && !found.iter().any(|f| f == dep) {
                 found.push(dep.to_string());
@@ -72,6 +72,7 @@ fn violations(krate: &str, manifest: &str) -> Vec<String> {
 }
 
 const EXTERNAL: &str = "nalgebra = \"0.33\"\n";
+const INLINE_TABLE: &str = "inline dependencies table, use a [dependencies] table";
 
 #[test]
 fn only_normal_dependency_tables_are_guarded() {
