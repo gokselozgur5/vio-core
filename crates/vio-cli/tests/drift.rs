@@ -76,3 +76,21 @@ fn compares_motion_in_the_body_frame_of_each_start() {
     let report = distance_drift(&estimated, &reference, 1.0).unwrap();
     assert!(report.segment_drift_m[0] < 1e-12);
 }
+
+#[test]
+fn measures_the_reference_path_across_estimate_gaps() {
+    let reference = track(&[
+        [0.0, 0.0, 0.0],
+        [3.0, 0.0, 0.0],
+        [3.0, 4.0, 0.0],
+        [0.0, 4.0, 0.0],
+    ]);
+    let mut estimated = vec![reference[0], reference[3]];
+    estimated[1].pose.trans = Vec3::from_rows([[0.0], [4.0], [1.0]]);
+    for distance_m in [10.0, 4.0] {
+        let report = distance_drift(&estimated, &reference, distance_m).unwrap();
+        assert_eq!(report.segment_drift_m.len(), 1);
+        assert!((report.segment_drift_m[0] - 1.0).abs() < 1e-12);
+        assert!((report.drift_ratio - 0.1).abs() < 1e-12);
+    }
+}
