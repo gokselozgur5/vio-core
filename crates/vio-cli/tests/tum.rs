@@ -184,3 +184,31 @@ fn rejects_an_extrinsic_matrix_with_a_fifth_row() {
     let commented = "  - [0.0, 0.0, 0.0, 1.0]\n  # extra\n  - [9.0, 9.0, 9.0, 9.0]\n";
     assert_rejected("fifth-row", &[(LAST_ROW, fifth), (LAST_ROW, commented)]);
 }
+
+// Key order of the camera block in the Kalibr "yaml formats" example.
+const KALIBR_ORDER: &str = "cam0:
+  camera_model: pinhole
+  intrinsics: [190.0, 191.0, 254.0, 256.0]
+  distortion_model: equidistant
+  distortion_coeffs: [0.01, 0.002, -0.003, 0.0004]
+  T_cam_imu:
+  - [0.0,-1.0,0.0,0.1]
+  - [1.0, 0.0, 0.0, 0.2]
+  - [0.0, 0.0, 1.0, 0.3]
+  - [0.0, 0.0, 0.0, 1.0]
+  cam_overlaps: [1]
+  timeshift_cam_imu: 0.0
+  rostopic: /cam0/image_raw
+  resolution: [512, 512]
+";
+
+#[test]
+fn loads_calibration_keys_in_any_order_and_with_either_line_ending() {
+    let root = fixture("key-order", &[150]);
+    let expected = load_tum_vi(&root).unwrap().camera;
+    for text in [KALIBR_ORDER.to_string(), CAMCHAIN.replace('\n', "\r\n")] {
+        write(&root.join("dso/camchain.yaml"), &text);
+        assert_eq!(load_tum_vi(&root).unwrap().camera, expected, "{text}");
+    }
+    let _ = fs::remove_dir_all(root);
+}
