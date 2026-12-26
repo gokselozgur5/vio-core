@@ -92,6 +92,32 @@ where
         Ok(Matrix::from_rows(solution))
     }
 
+    /// Writes the requested columns of `(L L^T)^-1` into `out`, in order.
+    ///
+    /// Each column is solved separately, so the full inverse is never formed.
+    /// An out-of-range index returns `InvalidParameter`, and non-finite
+    /// arithmetic returns `NonFiniteInput`. `out` is unchanged on error.
+    pub fn inverse_columns<const K: usize>(
+        &self,
+        columns: [usize; K],
+        out: &mut Matrix<T, N, K>,
+    ) -> Result<(), VioError> {
+        if columns.iter().any(|&column| column >= N) {
+            return Err(VioError::InvalidParameter);
+        }
+        let mut selected = [[T::ZERO; K]; N];
+        for (target, &column) in columns.iter().enumerate() {
+            let mut unit = [[T::ZERO]; N];
+            unit[column][0] = T::ONE;
+            let solved = self.solve(&Matrix::from_rows(unit))?.into_rows();
+            for (row, &[value]) in selected.iter_mut().zip(&solved) {
+                row[target] = value;
+            }
+        }
+        *out = Matrix::from_rows(selected);
+        Ok(())
+    }
+
     /// Returns the lower-triangular factor.
     pub fn lower(&self) -> &Matrix<T, N, N> {
         &self.0
