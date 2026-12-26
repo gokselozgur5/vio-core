@@ -133,7 +133,9 @@ fn parse_row(line: usize, row: &str, places: usize) -> Result<TimedPose, Traject
 /// the nearest rotation. Other matrices return [`TrajectoryError::InvalidPose`].
 ///
 /// A row earlier than the one before it returns [`TrajectoryError::DecreasingTimestamp`];
-/// equal timestamps are accepted.
+/// equal timestamps are accepted, so a file with two rows at the same timestamp
+/// loads. [`crate::interpolate_ground_truth`] requires strictly increasing
+/// timestamps in its reference and refuses such poses.
 pub fn read_poses(input: impl BufRead) -> Result<Vec<TimedPose>, TrajectoryError> {
     let mut lines = input.lines();
     let header = lines.next().ok_or(TrajectoryError::InvalidHeader)?;
