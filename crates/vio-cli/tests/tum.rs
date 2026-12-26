@@ -711,3 +711,19 @@ fn accepts_a_key_after_the_cam0_block_in_an_enclosing_column() {
     ];
     assert_loads("enclosing-key", &texts);
 }
+
+#[test]
+fn rejects_an_inertial_row_with_a_nan_value() {
+    let root = fixture("imu-nan", &[150]);
+    let path = root.join("mav0/imu0/data.csv");
+    let text = fs::read_to_string(&path).unwrap();
+    let row = "250000000,0.1,-0.2,0.3,-0.35,0.01,9.92";
+    assert!(text.contains(row));
+    write(&path, text.replace(row, &row.replace("9.92", "NaN")));
+    let result = load_tum_vi(&root);
+    assert!(
+        matches!(result, Err(TumViError::InvalidRecord { line: 4, .. })),
+        "{result:?}"
+    );
+    let _ = fs::remove_dir_all(root);
+}
