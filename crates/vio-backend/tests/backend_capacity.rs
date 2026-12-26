@@ -1,6 +1,7 @@
 use std::alloc::{GlobalAlloc, Layout, System};
+use std::cell::Cell;
 use std::hint::black_box;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Barrier, Mutex};
 use std::thread;
 
@@ -11,12 +12,18 @@ use vio_backend::{
 use vio_math::{Se3, Vec3};
 
 struct CountingAlloc;
-static ALLOCATIONS: AtomicUsize = AtomicUsize::new(0);
+thread_local! {
+    static ALLOCATIONS: Cell<usize> = const { Cell::new(0) };
+}
 static LOCK: Mutex<()> = Mutex::new(());
+
+fn count_allocation() {
+    let _ = ALLOCATIONS.try_with(|count| count.set(count.get() + 1));
+}
 
 unsafe impl GlobalAlloc for CountingAlloc {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        ALLOCATIONS.fetch_add(1, Ordering::SeqCst);
+        count_allocation();
         unsafe { System.alloc(layout) }
     }
 
@@ -25,7 +32,7 @@ unsafe impl GlobalAlloc for CountingAlloc {
     }
 
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
-        ALLOCATIONS.fetch_add(1, Ordering::SeqCst);
+        count_allocation();
         unsafe { System.realloc(ptr, layout, new_size) }
     }
 }
@@ -57,10 +64,10 @@ fn full_slots_refuse_insertion_without_heap_growth() {
     let first_landmark = landmarks.insert(feature).unwrap();
     let second_landmark = landmarks.insert(feature).unwrap();
 
-    let before = ALLOCATIONS.load(Ordering::SeqCst);
+    let before = ALLOCATIONS.with(Cell::get);
     assert_eq!(frames.insert(state), Err(WindowError::Full));
     assert_eq!(landmarks.insert(feature), Err(LandmarkError::Full));
-    assert_eq!(ALLOCATIONS.load(Ordering::SeqCst), before);
+    assert_eq!(ALLOCATIONS.with(Cell::get), before);
     assert_eq!(frames.get(first_frame), Ok(&state));
     assert_eq!(frames.get(second_frame), Ok(&state));
     assert_eq!(landmarks.get(first_landmark), Ok(&feature));
@@ -106,11 +113,11 @@ fn another_threads_allocation_is_not_counted() {
             done.store(true, Ordering::SeqCst);
         });
         gate.wait();
-        let before = ALLOCATIONS.load(Ordering::SeqCst);
+        let before = ALLOCATIONS.with(Cell::get);
         gate.wait();
         while !done.load(Ordering::SeqCst) {
             thread::yield_now();
         }
-        assert_eq!(ALLOCATIONS.load(Ordering::SeqCst), before);
+        assert_eq!(ALLOCATIONS.with(Cell::get), before);
     });
 }
