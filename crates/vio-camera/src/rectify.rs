@@ -5,11 +5,12 @@ use vio_math::{Matrix, Scalar, Se3, So3, Vec3, VioError};
 /// Rotations that align two camera views with their common baseline.
 ///
 /// The rectified x axis points from the left camera center to the right one,
-/// the z axis is the left optical axis made orthogonal to x, and y completes
-/// the right-handed frame.
+/// the z axis is the mean optical axis made orthogonal to x, and y completes
+/// the right-handed frame. Both rectified views use these axes.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct StereoRectification<T: Scalar> {
     rect_from_left: So3<T>,
+    rect_from_right: So3<T>,
     baseline: T,
 }
 
@@ -24,12 +25,14 @@ where
     /// `trans` is the right camera center in left camera coordinates.
     ///
     /// Returns [`VioError::NonFiniteInput`] for a non-finite translation and
-    /// [`VioError::InvalidParameter`] for a zero baseline or an optical axis
-    /// parallel to the baseline.
+    /// [`VioError::InvalidParameter`] for a zero baseline or a mean optical
+    /// axis that is zero or parallel to the baseline.
     pub fn new(left_from_right: &Se3<T>) -> Result<Self, VioError> {
         let baseline = left_from_right.trans.checked_norm()?;
         let x = unit(left_from_right.trans.into_rows().map(|[v]| v), T::ZERO)?;
-        let forward = [T::ZERO, T::ZERO, T::ONE];
+        let right = left_from_right.rot.matrix().into_rows();
+        let mean = [right[0][2], right[1][2], T::ONE + right[2][2]];
+        let forward = unit(mean, T::SMALL_ANGLE)?;
         let y = unit(cross(forward, x), T::SMALL_ANGLE)?;
         // A second pass removes the rounding left along x by a shallow cross product.
         let along = y[0] * x[0] + y[1] * x[1] + y[2] * x[2];
@@ -37,6 +40,7 @@ where
         let rect_from_left = So3::from_matrix(Matrix::from_rows([x, y, cross(x, y)]))?;
         Ok(Self {
             rect_from_left,
+            rect_from_right: rect_from_left.compose(&left_from_right.rot)?,
             baseline,
         })
     }
@@ -44,6 +48,11 @@ where
     /// Returns the rotation from left camera coordinates to rectified coordinates.
     pub fn rect_from_left(&self) -> So3<T> {
         self.rect_from_left
+    }
+
+    /// Returns the rotation from right camera coordinates to rectified coordinates.
+    pub fn rect_from_right(&self) -> So3<T> {
+        self.rect_from_right
     }
 
     /// Returns the distance between the camera centers in translation units.

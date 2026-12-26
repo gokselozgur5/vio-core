@@ -32,3 +32,19 @@ fn baseline_length_and_axis_are_preserved() {
     assert_eq!(rectification.baseline(), 1e-9);
     assert_eq!(rectification.rect_from_left(), So3::identity());
 }
+
+#[test]
+fn right_view_is_rotated_into_the_same_frame() {
+    let turn = pose([0.0, 5.0_f64.to_radians(), 0.0], [0.1, 0.0, 0.0]);
+    let rectification = StereoRectification::new(&turn).unwrap();
+    let left = rectification.rect_from_left().matrix().into_rows();
+    let right = rectification.rect_from_right().matrix().into_rows();
+    let expected = turn.rot.matrix().into_rows();
+    for i in 0..3 {
+        for j in 0..3 {
+            let identity = if i == j { 1.0 } else { 0.0 };
+            assert!((left[i][j] - identity).abs() < 1e-15);
+            assert!((right[i][j] - expected[i][j]).abs() < 1e-15);
+        }
+    }
+}
