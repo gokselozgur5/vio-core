@@ -37,3 +37,25 @@ fn rotates_the_second_increment_by_the_first_rotation() {
         turn.delta().rotation.matrix().into_rows(),
     );
 }
+
+#[test]
+fn matches_integration_of_the_concatenated_noncommuting_trace() {
+    let mut samples = [
+        sample(0, 0.7, [1.0, 2.0, 0.0]),
+        sample(1, -0.2, [0.0, 1.0, 3.0]),
+        sample(3, 0.4, [2.0, 0.0, 1.0]),
+    ];
+    samples[1].angular_velocity = vector([0.9, 0.1, -0.2]);
+    let merged = interval(&samples[..2])
+        .merge(&interval(&samples[1..]))
+        .unwrap();
+    let whole = interval(&samples);
+    let (merged, whole) = (merged.delta(), whole.delta());
+
+    assert_close(merged.velocity.into_rows(), whole.velocity.into_rows());
+    assert_close(merged.position.into_rows(), whole.position.into_rows());
+    assert_close(
+        merged.rotation.matrix().into_rows(),
+        whole.rotation.matrix().into_rows(),
+    );
+}
