@@ -61,3 +61,25 @@ fn lists_a_different_rpe_interval_as_not_comparable() {
     assert!(report.only_in_baseline.is_empty());
     assert!(report.only_in_candidate.is_empty());
 }
+
+#[test]
+fn rejects_non_finite_values_even_in_unmatched_runs() {
+    for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        for field in 0..3 {
+            let mut bad = run("Z", 1.0);
+            *[
+                &mut bad.ate_rmse_m,
+                &mut bad.rpe_translation_rmse_m,
+                &mut bad.rpe_rotation_rmse_rad,
+            ][field] = value;
+            let expected = |side| CompareError::NonFinite {
+                side,
+                sequence: "Z".to_string(),
+            };
+            let error = compare_reports(std::slice::from_ref(&bad), &[]).unwrap_err();
+            assert_eq!(error, expected(ReportSide::Baseline));
+            let error = compare_reports(&[], &[bad]).unwrap_err();
+            assert_eq!(error, expected(ReportSide::Candidate));
+        }
+    }
+}
