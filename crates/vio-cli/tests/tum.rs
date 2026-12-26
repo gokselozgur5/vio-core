@@ -1054,3 +1054,18 @@ fn accepts_a_cam0_block_in_the_column_of_entries_below_an_open_key() {
         &heads.map(|head| format!("{head}\n- b\n{block}")),
     );
 }
+
+#[test]
+fn rejects_a_cam0_block_beside_entries_below_a_key_after_a_document_marker() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let heads = ["--- r:", "---\tr:", "... r:"];
+    let texts = heads.map(|head| format!("{head}\n- b\n{block}"));
+    let edits = texts.each_ref().map(|text| (CAMCHAIN, text.as_str()));
+    assert_rejected("document-key", &edits);
+}
+
+#[test]
+fn accepts_a_cam0_block_beside_entries_below_a_key_that_starts_with_dashes() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    assert_loads("dashes-key", &[format!("---r:\n- b\n{block}")]);
+}
