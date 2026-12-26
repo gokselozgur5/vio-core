@@ -228,3 +228,18 @@ fn keeps_the_cam0_block_across_comments_and_blank_lines() {
     assert_eq!(camera.intrinsics, [190.0, 191.0, 254.0, 256.0]);
     let _ = fs::remove_dir_all(root);
 }
+
+#[test]
+fn rejects_a_duplicate_calibration_key() {
+    let intrinsics = "  intrinsics: [1.0, 1.0, 1.0, 1.0]\n  intrinsics:";
+    let model = "  camera_model: omni\n  camera_model:";
+    let distortion = "  distortion_model: radtan\n  distortion_model:";
+    assert_rejected(
+        "duplicate",
+        &[
+            ("  intrinsics:", intrinsics),
+            ("  camera_model:", model),
+            ("  distortion_model:", distortion),
+        ],
+    );
+}
