@@ -610,3 +610,21 @@ fn rejects_a_quoted_key_whose_colon_has_no_blank_after_it() {
     let to = format!("{from}\n  \"a\" :b: 1");
     assert_rejected("quoted-colon-tail", &[(from, to.as_str())]);
 }
+
+#[test]
+fn rejects_a_sequence_entry_beside_the_cam0_block() {
+    let from = "resolution: [512, 512]";
+    let flat = CAMCHAIN.replace(from, &format!("{from}\n- a: b"));
+    let nested = format!("cameras:\n{}", indented(&flat));
+    assert_rejected("beside", &[(CAMCHAIN, &flat), (CAMCHAIN, &nested)]);
+}
+
+#[test]
+fn accepts_a_sequence_entry_shallower_than_the_cam0_block() {
+    let rig = format!("rigs:\n- name: a\n{}", indented(CAMCHAIN));
+    let rig = rig.split("  cam1:").next().unwrap();
+    assert_loads(
+        "shallower",
+        &["- b", "- name: b"].map(|end| format!("{rig}{end}\n")),
+    );
+}
