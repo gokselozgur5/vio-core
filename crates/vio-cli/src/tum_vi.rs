@@ -247,10 +247,7 @@ fn mapping(text: &str) -> Result<&str, VioError> {
                 let rest = above.trim_start_matches(BLANK);
                 !rest.is_empty() && !rest.starts_with('#') && indent_of(above) <= indent_of(line)
             });
-            return !above.is_some_and(|above| {
-                indent_of(above) == indent_of(line)
-                    && is_entry(above.trim_start_matches([' ', '\t']))
-            });
+            return !above.is_some_and(|above| opens_entry_at(above, indent_of(line)));
         }
         !(marker || opens_key(text))
     });
@@ -267,6 +264,19 @@ fn indent_of(line: &str) -> usize {
 // Whether `text`, a line without its indentation, opens a sequence entry.
 fn is_entry(text: &str) -> bool {
     text.split([' ', '\t']).next() == Some("-")
+}
+
+// Whether `line` opens a sequence entry whose `-` stands at `column`, as the
+// second `-` of `- - a` does at column 2.
+fn opens_entry_at(line: &str, column: usize) -> bool {
+    let mut rest = line.trim_start_matches([' ', '\t']);
+    while is_entry(rest) {
+        if line.len() - rest.len() == column {
+            return true;
+        }
+        rest = rest[1..].trim_start_matches([' ', '\t']);
+    }
+    false
 }
 
 // The indentation of the first line of the block that is not blank or a comment.
