@@ -39,3 +39,16 @@ fn chained_composition_stays_orthonormal() {
         assert!(det < 1e-12, "{} steps: det {det:e}", steps.len());
     }
 }
+
+fn assert_close(actual: [[f64; 3]; 3], expected: [[f64; 3]; 3]) {
+    let pairs = actual.iter().flatten().zip(expected.iter().flatten());
+    for (a, e) in pairs {
+        assert!((a - e).abs() < 1e-9, "{a} differs from {e}");
+    }
+}
+
+#[test]
+fn repeated_increment_matches_the_scaled_exponential() {
+    let expected = rotation(STEPS[0].map(|x| x * CHAIN as f64));
+    assert_close(chain(&STEPS[..1]), expected.matrix().into_rows());
+}
