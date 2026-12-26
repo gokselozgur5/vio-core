@@ -379,3 +379,15 @@ fn rejects_a_hash_that_touches_the_model_name() {
     let lens = ("model: equidistant", "model: equidistant#c");
     assert_rejected("model-hash", &[camera, lens]);
 }
+
+#[test]
+fn accepts_comments_between_extrinsic_matrix_rows() {
+    let row = "  - [1.0, 0.0, 0.0, 0.2]\n";
+    let texts = [
+        format!("  # c\n{row}"),
+        format!("# c\n{row}"),
+        format!("\n  # c\n\n  # d\n{row}"),
+        row.replace('\n', " # c\n"),
+    ];
+    assert_loads("row-comment", &texts.map(|to| CAMCHAIN.replace(row, &to)));
+}
