@@ -102,3 +102,15 @@ fn keeps_a_large_displacement_with_a_good_prediction() {
     // Without a prediction the displacement is out of reach in one level.
     assert_eq!(run(origin), Err(KltError::Diverged));
 }
+
+#[test]
+fn keeps_a_border_track_when_the_predicted_backward_start_lacks_support() {
+    // The overshooting prediction puts the backward start at x = 3, off support.
+    let (before, after) = (blob(4.5), blob(6.5));
+    let reference = [GrayImage::new(&before, SIZE, SIDE).unwrap()];
+    let target = [GrayImage::new(&after, SIZE, SIDE).unwrap()];
+    let (position, distance) =
+        track_forward_backward(&reference, &target, (4.5, 32.0), (8.0, 32.0), 0.2).unwrap();
+    assert!((position.0 - 6.5).hypot(position.1 - 32.0) < 0.01);
+    assert!(distance < 0.01);
+}
