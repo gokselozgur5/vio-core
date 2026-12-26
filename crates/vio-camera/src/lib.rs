@@ -16,6 +16,9 @@ pub use kb::KannalaBrandt;
 mod double_sphere;
 pub use double_sphere::DoubleSphere;
 
+mod omni;
+pub use omni::OmniCamera;
+
 mod camjac;
 pub use camjac::{BearingJacobian, ProjectionJacobian};
 
