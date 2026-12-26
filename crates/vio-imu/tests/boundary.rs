@@ -83,6 +83,51 @@ fn integrates_each_span_up_to_the_image() {
 }
 
 #[test]
+fn a_split_stays_close_to_the_unsplit_trace_under_changing_axes() {
+    // Rate and force turn from x to y to z, so the rotations do not commute.
+    let turning = |timestamp_ns, rate, force| MotionSample::<f64> {
+        timestamp_ns,
+        angular_velocity: Vec3::from_rows(rate),
+        acceleration: Vec3::from_rows(force),
+    };
+    let samples = [
+        turning(0, [[1.0], [0.0], [0.0]], [[2.0], [0.0], [0.0]]),
+        turning(10_000_000, [[0.0], [2.0], [0.0]], [[0.0], [4.0], [0.0]]),
+        turning(25_000_000, [[0.0], [0.0], [4.0]], [[0.0], [0.0], [8.0]]),
+    ];
+    let zero = Vec3::from_rows([[0.0]; 3]);
+    let start = MotionIntegrator::new(zero, zero).unwrap();
+    let span = ImageSpan::new(&samples).unwrap();
+    let (before, after) = span.split_at(15_000_000).unwrap();
+    let (mut whole, mut joined) = (start.clone(), start);
+    span.integrate(&mut whole).unwrap();
+    before.integrate(&mut joined).unwrap();
+    after.integrate(&mut joined).unwrap();
+    let (whole, joined) = (whole.delta(), joined.delta());
+    let rotation = (whole.rotation.matrix().into_rows().into_iter().flatten())
+        .zip(joined.rotation.matrix().into_rows().into_iter().flatten());
+    let velocity = (whole.velocity.into_rows().into_iter().flatten())
+        .zip(joined.velocity.into_rows().into_iter().flatten());
+    let position = (whole.position.into_rows().into_iter().flatten())
+        .zip(joined.position.into_rows().into_iter().flatten());
+    fn largest(pairs: impl Iterator<Item = (f64, f64)>) -> f64 {
+        pairs.map(|(a, b)| (a - b).abs()).fold(0.0, f64::max)
+    }
+    let measured = [largest(rotation), largest(velocity), largest(position)];
+    // Largest entry differences of rotation, velocity (m/s) and position (m).
+    // Measured 1.0e-4, 2.0e-4 and 1.0e-4. The image splits the 15 ms interval
+    // that turns from y to z: two rotations in turn differ from their mean by
+    // half their cross product, the rotated force at the image is off the line
+    // between the ends (velocity), and holding one mean force over the whole
+    // interval moves the position by about change * duration^2 / 12.
+    const BOUNDS: [f64; 3] = [3e-4, 6e-4, 3e-4];
+    for (difference, bound) in measured.into_iter().zip(BOUNDS) {
+        // The lower limit keeps the comparison from passing on equal results.
+        assert!((bound / 10.0..bound).contains(&difference), "{measured:?}");
+    }
+}
+
+#[test]
 fn a_rejected_span_leaves_the_integrator_unchanged() {
     let mut samples = trace();
     samples[2] = sample(25_000_000, 40.0);
