@@ -33,3 +33,55 @@ pub enum TrackTableError {
     NonFinitePosition,
     IdentifiersExhausted,
 }
+
+fn finite(position: (f64, f64)) -> Result<(f64, f64), TrackTableError> {
+    if position.0.is_finite() && position.1.is_finite() {
+        Ok(position)
+    } else {
+        Err(TrackTableError::NonFinitePosition)
+    }
+}
+
+/// Up to `N` live tracks. A freed slot is reused, its identity is not.
+#[derive(Debug, Clone)]
+pub struct TrackTable<const N: usize> {
+    slots: [Option<Track>; N],
+    next_id: u64,
+}
+
+impl<const N: usize> Default for TrackTable<N> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<const N: usize> TrackTable<N> {
+    pub fn new() -> Self {
+        Self {
+            slots: [None; N],
+            next_id: 0,
+        }
+    }
+
+    /// Starts a track of age zero in the first free slot.
+    pub fn insert(&mut self, position: (f64, f64)) -> Result<TrackId, TrackTableError> {
+        let position = finite(position)?;
+        let slot = self.slots.iter_mut().find(|slot| slot.is_none());
+        let slot = slot.ok_or(TrackTableError::Full)?;
+        let next_id = self.next_id.checked_add(1);
+        let next_id = next_id.ok_or(TrackTableError::IdentifiersExhausted)?;
+        let id = TrackId(self.next_id);
+        *slot = Some(Track {
+            id,
+            age: 0,
+            position,
+        });
+        self.next_id = next_id;
+        Ok(id)
+    }
+
+    /// Live tracks in slot order, which is not identity order after reuse.
+    pub fn tracks(&self) -> impl Iterator<Item = &Track> {
+        self.slots.iter().flatten()
+    }
+}
