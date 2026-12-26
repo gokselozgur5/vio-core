@@ -105,6 +105,9 @@ fn relative_motion(from: &Se3<f64>, to: &Se3<f64>) -> Result<Se3<f64>, DriftErro
 ///
 /// Poses are paired by equal timestamp. A segment starts at each pair and ends
 /// at the first pair where the reference path length reaches `distance_m`.
+/// A pair whose reference step to the next pair is zero starts no segment, so
+/// only the last pose of a standstill is a start. Position noise during a
+/// standstill is not removed: any nonzero reference step counts as motion.
 pub fn distance_drift(
     estimated: &[TimedPose],
     reference: &[TimedPose],
@@ -119,6 +122,9 @@ pub fn distance_drift(
     let mut segment_drift_m = Vec::new();
     let mut traveled_m = 0.0;
     for (start, (est_from, ref_from, _)) in pairs.iter().enumerate() {
+        if pairs.get(start + 1).is_some_and(|next| next.2 == 0.0) {
+            continue;
+        }
         let Some((end, length)) = segment_end(&pairs[start..], distance_m) else {
             continue;
         };

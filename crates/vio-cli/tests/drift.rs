@@ -58,7 +58,7 @@ fn divides_by_the_traveled_length_when_a_segment_overshoots() {
     let estimated = track(&[[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [4.0, 0.2, 0.0]]);
     let report = distance_drift(&estimated, &reference, 2.0).unwrap();
     assert_eq!(report.distance_m, 2.0);
-    assert_eq!(report.segment_drift_m.len(), 2);
+    assert_eq!(report.segment_drift_m.len(), 1);
     assert!((report.drift_ratio - 0.05).abs() < 1e-12);
 }
 
