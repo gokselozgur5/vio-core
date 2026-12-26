@@ -167,3 +167,17 @@ fn single_precision_verged_pair_keeps_rows_and_disparity() {
     assert!((left[0] - 380.0).abs() < 0.01);
     assert!((left[0] - right[0] - 20.0).abs() < 0.01);
 }
+
+#[test]
+fn single_precision_tilted_baseline_keeps_rows_and_depth() {
+    let [left, right] = views_f32([0.02, 0.09, -0.05], [0.1, 0.01, 0.02]);
+    assert!((left[1] - right[1]).abs() < 0.01);
+    // The reference depth is computed in double precision.
+    let relative = pose([0.02, 0.09, -0.05], [0.1, 0.01, 0.02]);
+    let rectification = StereoRectification::new(&relative).unwrap();
+    let z = rectification.rect_from_left().matrix().into_rows()[2];
+    let expected = z[0] * 0.3 + z[1] * -0.2 + z[2] * 2.0;
+    let baseline = (0.1_f64 * 0.1 + 0.01 * 0.01 + 0.02 * 0.02).sqrt();
+    let measured = 400.0 * baseline / f64::from(left[0] - right[0]);
+    assert!((measured - expected).abs() < 0.002, "{measured} {expected}");
+}
