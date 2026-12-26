@@ -75,11 +75,21 @@ where
     /// The result is exactly symmetric and linearised at this pixel, so it has
     /// no variance along the unit bearing to first order. Calibration parameter
     /// uncertainty is not included.
+    ///
+    /// Returns `NonFiniteInput` for a non-finite covariance, `pixel` derivative,
+    /// or arithmetic, and `InvalidParameter` for an asymmetric covariance.
+    /// Positive semidefiniteness is not checked.
     pub fn bearing_covariance(
         &self,
         pixel_covariance: &Matrix<T, 2, 2>,
     ) -> Result<Matrix<T, 3, 3>, vio_math::VioError> {
         let [[a, b], [c, d]] = pixel_covariance.into_rows();
+        if ![a, b, c, d].into_iter().all(Scalar::is_finite) {
+            return Err(vio_math::VioError::NonFiniteInput);
+        }
+        if b != c {
+            return Err(vio_math::VioError::InvalidParameter);
+        }
         let jacobian = self.pixel.into_rows();
         let left = jacobian.map(|[du, dv]| [du * a + dv * c, du * b + dv * d]);
         let covariance = core::array::from_fn(|i| {
@@ -89,6 +99,9 @@ where
                 left[row][0] * jacobian[column][0] + left[row][1] * jacobian[column][1]
             })
         });
+        if !covariance.iter().flatten().copied().all(Scalar::is_finite) {
+            return Err(vio_math::VioError::NonFiniteInput);
+        }
         Ok(Matrix::from_rows(covariance))
     }
 
