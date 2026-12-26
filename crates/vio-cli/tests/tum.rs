@@ -851,3 +851,15 @@ fn rejects_a_cam0_block_under_an_anchored_key_that_has_a_value() {
     let edits = texts.each_ref().map(|text| (CAMCHAIN, text.as_str()));
     assert_rejected("anchored-value", &edits);
 }
+
+#[test]
+fn rejects_a_cam0_block_under_an_explicit_key_that_has_a_value() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let nested = indented(block);
+    let texts = [
+        format!("? k\n: 1\n{nested}"),
+        format!("? x: 1\n{}", indented(&nested)),
+    ];
+    let edits = texts.each_ref().map(|text| (CAMCHAIN, text.as_str()));
+    assert_rejected("explicit-value", &edits);
+}
