@@ -188,13 +188,13 @@ fn proper_rotation(cov: [[f64; 3]; 3]) -> Result<[[f64; 3]; 3], AlignError> {
         .ok_or(AlignError::NonFiniteInput)
 }
 
-/// Fits a rigid transform from estimated pose translations onto the reference.
-///
-/// Correspondences follow input order. Scale is held at one.
-pub fn align_rigid(
+type Points = Vec<[f64; 3]>;
+
+/// Translations of two tracks, checked for length, count and finiteness.
+fn correspondences(
     estimated: &[TimedPose],
     reference: &[TimedPose],
-) -> Result<Se3<f64>, AlignError> {
+) -> Result<(Points, Points), AlignError> {
     if estimated.len() != reference.len() {
         return Err(AlignError::LengthMismatch);
     }
@@ -209,6 +209,17 @@ pub fn align_rigid(
         .iter()
         .map(translation)
         .collect::<Result<Vec<_>, _>>()?;
+    Ok((source, target))
+}
+
+/// Fits a rigid transform from estimated pose translations onto the reference.
+///
+/// Correspondences follow input order. Scale is held at one.
+pub fn align_rigid(
+    estimated: &[TimedPose],
+    reference: &[TimedPose],
+) -> Result<Se3<f64>, AlignError> {
+    let (source, target) = correspondences(estimated, reference)?;
     let source_center = centroid(&source)?;
     let target_center = centroid(&target)?;
     if spread(&source, source_center) <= 0.0 || spread(&target, target_center) <= 0.0 {
