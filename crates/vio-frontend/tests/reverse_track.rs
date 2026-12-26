@@ -187,3 +187,24 @@ fn keeps_the_tight_alternation_bound_at_level_zero() {
     let at = (32.0, 32.0);
     assert_eq!(track(&reference, &target, at, at), Err(KltError::Diverged));
 }
+
+#[test]
+fn rejects_alternation_above_the_step_or_intensity_limit() {
+    // (slope, offset): the first row exceeds the step bound, the second the RMS limit.
+    for (k, offset) in [(1.0, 10.0), (16.0, 25.0)] {
+        let scene = |cx: f64, offset: f64| {
+            rasterize(|x, y| {
+                (35.0 + k * ((x - cx).powi(2) + (y - 32.0).powi(2))).min(230.0) + offset
+            })
+        };
+        let (before, after) = (scene(32.0, 0.0), scene(32.25, offset));
+        let reference = [GrayImage::new(&before, SIZE, SIDE).unwrap()];
+        let target = [GrayImage::new(&after, SIZE, SIDE).unwrap()];
+        let at = (32.0, 32.0);
+        assert_eq!(
+            track(&reference, &target, at, at),
+            Err(KltError::Diverged),
+            "k = {k}"
+        );
+    }
+}
