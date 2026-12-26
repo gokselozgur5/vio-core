@@ -49,3 +49,66 @@ fn rows_with_the_wrong_field_count_are_rejected() {
         ));
     }
 }
+
+#[test]
+fn decimal_seconds_match_integer_nanoseconds_exactly() {
+    let nanos = load("timestamp_ns", "1403636579763555584", POSE).unwrap();
+    let seconds = load("timestamp_s", "1403636579.763555584", POSE).unwrap();
+    assert_eq!(seconds[0].timestamp_ns, 1403636579763555584);
+    assert_eq!(seconds, nanos);
+}
+
+#[test]
+fn timestamp_without_a_unit_is_ambiguous() {
+    for stamp in ["1403636579763555584", "1403636579.763555584"] {
+        let result = load("timestamp", stamp, POSE);
+        assert!(matches!(
+            result,
+            Err(TrajectoryError::AmbiguousTimestampUnit)
+        ));
+    }
+}
+
+#[test]
+fn timestamps_cover_exactly_the_i64_range() {
+    for (stamp, expected) in [
+        ("9223372036.854775807", i64::MAX),
+        ("-9223372036.854775808", i64::MIN),
+        ("-0.5", -500_000_000),
+        ("2", 2_000_000_000),
+        ("2.0000000010", 2_000_000_001),
+    ] {
+        let poses = load("timestamp_s", stamp, POSE).unwrap();
+        assert_eq!(poses[0].timestamp_ns, expected, "{stamp}");
+    }
+    for (unit, stamp) in [
+        ("timestamp_s", "9223372036.854775808"),
+        ("timestamp_s", "-9223372036.854775809"),
+        ("timestamp_s", "999999999999999999999999999999999999999"),
+        ("timestamp_ns", "9223372036854775808"),
+    ] {
+        let result = load(unit, stamp, POSE);
+        assert!(
+            matches!(result, Err(TrajectoryError::TimestampOverflow { line: 2 })),
+            "{stamp}: {result:?}"
+        );
+    }
+}
+
+#[test]
+fn inexact_or_malformed_timestamps_are_rejected() {
+    for (unit, stamp) in [
+        ("timestamp_s", "1.0000000001"),
+        ("timestamp_s", "1."),
+        ("timestamp_s", ".5"),
+        ("timestamp_s", "1e9"),
+        ("timestamp_s", "-"),
+        ("timestamp_ns", "1.5"),
+    ] {
+        let result = load(unit, stamp, POSE);
+        assert!(
+            matches!(result, Err(TrajectoryError::InvalidRecord { line: 2 })),
+            "{stamp}: {result:?}"
+        );
+    }
+}
