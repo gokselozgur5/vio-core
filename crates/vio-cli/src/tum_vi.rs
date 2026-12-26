@@ -260,7 +260,9 @@ fn mapping(text: &str) -> Result<&str, VioError> {
         // After `-` and a tab, only a comment, an anchor or a tag may stand above a block.
         let tabbed = text.strip_prefix("-\t").is_some_and(holds_text);
         let value = has_value(text) || tabbed || (scalar && holds_text(inner));
-        column < indent && value && !beside(line)
+        // Between a dash and the text after it no key can stand.
+        let left = indent < column && holds_text(text);
+        left || (column < indent && value && !beside(line))
     }) {
         return Err(VioError::InvalidParameter);
     }
