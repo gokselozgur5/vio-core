@@ -570,3 +570,18 @@ fn accepts_a_blank_between_a_quoted_key_and_its_colon() {
     let to = format!("{from}\n  \"a\" : 1");
     assert_loads("quoted-blank", &[CAMCHAIN.replace(from, &to)]);
 }
+
+#[test]
+fn rejects_a_stray_line_that_ends_the_cam0_block() {
+    let from = "resolution: [512, 512]";
+    let flat = CAMCHAIN.replace(from, &format!("{from}\n999"));
+    let nested = format!("cameras:\n{}", indented(&flat));
+    assert_rejected("stray-line", &[(CAMCHAIN, &flat), (CAMCHAIN, &nested)]);
+}
+
+#[test]
+fn accepts_the_end_of_a_document_after_the_cam0_block() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let ends = ["", "...\n", "---\n", "... # end\n"];
+    assert_loads("document-end", &ends.map(|end| format!("{block}{end}")));
+}
