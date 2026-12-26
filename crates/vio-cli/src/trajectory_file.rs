@@ -9,8 +9,16 @@ const POSE_COLUMNS: &str = "x_m,y_m,z_m,r00,r01,r02,r10,r11,r12,r20,r21,r22";
 pub enum TrajectoryError {
     Io(std::io::Error),
     InvalidHeader,
-    InvalidRecord { line: usize },
-    InvalidPose { line: usize, error: VioError },
+    TimestampOverflow {
+        line: usize,
+    },
+    InvalidRecord {
+        line: usize,
+    },
+    InvalidPose {
+        line: usize,
+        error: VioError,
+    },
 }
 
 impl std::fmt::Display for TrajectoryError {
@@ -18,6 +26,7 @@ impl std::fmt::Display for TrajectoryError {
         match self {
             Self::Io(source) => write!(f, "{source}"),
             Self::InvalidHeader => write!(f, "line 1: invalid header"),
+            Self::TimestampOverflow { line } => write!(f, "line {line}: timestamp overflow"),
             Self::InvalidRecord { line } => write!(f, "line {line}: invalid record"),
             Self::InvalidPose { line, error } => write!(f, "line {line}: {error:?}"),
         }
@@ -26,11 +35,39 @@ impl std::fmt::Display for TrajectoryError {
 
 impl std::error::Error for TrajectoryError {}
 
-fn parse_row(line: usize, row: &str) -> Result<TimedPose, TrajectoryError> {
+/// Scales a decimal number by `10^places` using integer arithmetic only.
+/// Digits finer than one nanosecond must be zero, so nothing is rounded.
+fn parse_timestamp(line: usize, field: &str, places: usize) -> Result<i64, TrajectoryError> {
+    let invalid = || TrajectoryError::InvalidRecord { line };
+    let overflow = || TrajectoryError::TimestampOverflow { line };
+    let unsigned = field.strip_prefix('-').unwrap_or(field);
+    let (whole, fraction) = match unsigned.split_once('.') {
+        Some((whole, fraction)) if places > 0 && !fraction.is_empty() => (whole, fraction),
+        Some(_) => return Err(invalid()),
+        None => (unsigned, ""),
+    };
+    let mut digits = whole.bytes().chain(fraction.bytes());
+    let finer = fraction.bytes().skip(places).any(|digit| digit != b'0');
+    if whole.is_empty() || finer || !digits.all(|digit| digit.is_ascii_digit()) {
+        return Err(invalid());
+    }
+    let padded = fraction.bytes().chain(std::iter::repeat(b'0')).take(places);
+    let mut value = 0_i128;
+    for digit in whole.bytes().chain(padded) {
+        let next = value.checked_mul(10).ok_or_else(overflow)?;
+        value = next
+            .checked_add(i128::from(digit - b'0'))
+            .ok_or_else(overflow)?;
+    }
+    let sign = if field.starts_with('-') { -1 } else { 1 };
+    i64::try_from(sign * value).map_err(|_| overflow())
+}
+
+fn parse_row(line: usize, row: &str, places: usize) -> Result<TimedPose, TrajectoryError> {
     let invalid = || TrajectoryError::InvalidRecord { line };
     let rejected = |error| TrajectoryError::InvalidPose { line, error };
     let (stamp, rest) = row.split_once(',').ok_or_else(invalid)?;
-    let timestamp_ns = stamp.parse().map_err(|_| invalid())?;
+    let timestamp_ns = parse_timestamp(line, stamp, places)?;
     let mut fields = rest.split(',');
     let mut v = [0.0_f64; 12];
     for value in &mut v {
@@ -51,15 +88,20 @@ fn parse_row(line: usize, row: &str) -> Result<TimedPose, TrajectoryError> {
 }
 
 /// Reads poses in the column layout of [`crate::write_poses`].
+///
+/// The first column declares the time unit: `timestamp_ns` holds integer
+/// nanoseconds and `timestamp_s` holds decimal seconds.
 pub fn read_poses(input: impl BufRead) -> Result<Vec<TimedPose>, TrajectoryError> {
     let mut lines = input.lines();
     let header = lines.next().ok_or(TrajectoryError::InvalidHeader)?;
     let header = header.map_err(TrajectoryError::Io)?;
-    if header.split_once(',') != Some(("timestamp_ns", POSE_COLUMNS)) {
-        return Err(TrajectoryError::InvalidHeader);
-    }
+    let places = match header.split_once(',') {
+        Some(("timestamp_ns", POSE_COLUMNS)) => 0,
+        Some(("timestamp_s", POSE_COLUMNS)) => 9,
+        _ => return Err(TrajectoryError::InvalidHeader),
+    };
     lines
         .zip(2..)
-        .map(|(row, line)| parse_row(line, &row.map_err(TrajectoryError::Io)?))
+        .map(|(row, line)| parse_row(line, &row.map_err(TrajectoryError::Io)?, places))
         .collect()
 }
