@@ -1004,3 +1004,14 @@ fn accepts_a_cam0_block_in_the_column_of_entries_of_a_key() {
     ];
     assert_loads("owner", &texts);
 }
+
+#[test]
+fn accepts_a_cam0_block_beside_a_quoted_key_after_an_anchor_or_a_tag() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let below = indented(block);
+    let heads = ["- &x 'a # b': 1", "- !t \"a # b\": 1", "- &x !t 'a # b':"];
+    assert_loads(
+        "beside-anchored-key",
+        &heads.map(|head| format!("{head}\n{below}")),
+    );
+}
