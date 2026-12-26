@@ -170,3 +170,17 @@ fn ignores_a_key_named_in_a_comment() {
     assert_eq!(camera.intrinsics, [190.0, 191.0, 254.0, 256.0]);
     let _ = fs::remove_dir_all(root);
 }
+
+#[test]
+fn rejects_an_extrinsic_matrix_that_is_not_a_homogeneous_transform() {
+    let scaled = "  - [0.0, 0.0, 0.0, 2.0]\n";
+    let projective = "  - [0.0, 0.0, 0.1, 1.0]\n";
+    assert_rejected("last-row", &[(LAST_ROW, scaled), (LAST_ROW, projective)]);
+}
+
+#[test]
+fn rejects_an_extrinsic_matrix_with_a_fifth_row() {
+    let fifth = "  - [0.0, 0.0, 0.0, 1.0]\n  - [9.0, 9.0, 9.0, 9.0]\n";
+    let commented = "  - [0.0, 0.0, 0.0, 1.0]\n  # extra\n  - [9.0, 9.0, 9.0, 9.0]\n";
+    assert_rejected("fifth-row", &[(LAST_ROW, fifth), (LAST_ROW, commented)]);
+}
