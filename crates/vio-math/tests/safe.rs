@@ -43,8 +43,10 @@ fn skip_trivia(mut text: &str) -> &str {
 /// A raw string is skipped whole; an unclosed one yields `None`.
 fn split_attribute(text: &str) -> Option<(&str, &str)> {
     let (mut depth, mut quoted, mut escaped) = (0, false, false);
-    let identifier =
-        |c: char| c.is_alphanumeric() || c == '_' || !c.is_ascii() && !c.is_whitespace();
+    let identifier = |c: char| {
+        let space = c.is_whitespace() || matches!(c, '\u{200e}' | '\u{200f}');
+        c.is_alphanumeric() || c == '_' || !c.is_ascii() && !space
+    };
     let mut resume = 0;
     for (i, c) in text.char_indices() {
         match c {
