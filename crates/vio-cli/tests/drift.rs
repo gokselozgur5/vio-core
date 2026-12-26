@@ -94,3 +94,20 @@ fn measures_the_reference_path_across_estimate_gaps() {
         assert!((report.drift_ratio - 0.1).abs() < 1e-12);
     }
 }
+
+#[test]
+fn counts_one_segment_start_per_standstill() {
+    for standing in [0_u32, 1000] {
+        let drive = (0..=10).map(|step| [f64::from(step), 0.0, 0.0]);
+        let mut points: Vec<_> = (0..standing).map(|_| [0.0; 3]).chain(drive).collect();
+        let reference = track(&points);
+        for point in &mut points {
+            if point[0] > 2.0 {
+                point[0] = 2.0 + (point[0] - 2.0) * 1.1;
+            }
+        }
+        let report = distance_drift(&track(&points), &reference, 2.0).unwrap();
+        assert_eq!(report.segment_drift_m.len(), 9);
+        assert!((report.drift_ratio - 1.5 / 18.0).abs() < 1e-12);
+    }
+}
