@@ -1,0 +1,38 @@
+use vio_math::{estimate_similarity, Sim3, Vec3, VioError};
+
+const SOURCE: [[f64; 3]; 4] = [[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.]];
+/// `2 * Rz(90 deg) * p + (1, 2, 3)` for each source point.
+const TARGET: [[f64; 3]; 4] = [[1., 2., 3.], [1., 4., 3.], [-1., 2., 3.], [1., 2., 5.]];
+const RZ: [[f64; 3]; 3] = [[0., -1., 0.], [1., 0., 0.], [0., 0., 1.]];
+
+fn points(values: &[[f64; 3]]) -> Vec<Vec3<f64>> {
+    values
+        .iter()
+        .map(|p| Vec3::from_rows(p.map(|v| [v])))
+        .collect()
+}
+
+fn fit(source: &[[f64; 3]], target: &[[f64; 3]], w: &[f64]) -> Result<Sim3<f64>, VioError> {
+    estimate_similarity(&points(source), &points(target), w)
+}
+
+fn assert_near(sim: Sim3<f64>, tolerance: f64) {
+    assert!((sim.scale - 2.0).abs() < tolerance, "scale {}", sim.scale);
+    let rot = sim.rot.matrix().into_rows();
+    for (a, b) in rot.iter().flatten().zip(RZ.iter().flatten()) {
+        assert!((a - b).abs() < tolerance, "rotation {rot:?}");
+    }
+    for ([a], b) in sim.trans.into_rows().into_iter().zip([1., 2., 3.]) {
+        assert!((a - b).abs() < tolerance, "translation {a} != {b}");
+    }
+}
+
+#[test]
+fn negligible_weight_does_not_drag_the_fit() {
+    let mut source = SOURCE.to_vec();
+    let mut target = TARGET.to_vec();
+    source.push([2., 2., 2.]);
+    target.push([50., -50., 50.]);
+    let sim = fit(&source, &target, &[1., 1., 1., 1., 1e-12]).unwrap();
+    assert_near(sim, 1e-9);
+}
