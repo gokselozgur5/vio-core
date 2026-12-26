@@ -64,3 +64,27 @@ fn nonfinite_poses_are_rejected() {
     assert_eq!(reanchor(&old_landmark(), &bad, &[]), error);
     assert_eq!(reanchor(&old_landmark(), &good, &[good, bad]), error);
 }
+
+#[test]
+fn best_view_wins_over_first_positive_depth() {
+    let grazing = pose(0.0, [0.0, 0.0, 4.0 - 4e-16]);
+    let facing = pose(0.0, [0.0, 0.0, 1.0]);
+    for (hosts, chosen) in [([grazing, facing], 1), ([facing, grazing], 0)] {
+        let outcome = reanchor(&old_landmark(), &Se3::identity(), &hosts).unwrap();
+        let Reanchor::Moved { host, landmark } = outcome else {
+            panic!("expected a move, got {outcome:?}");
+        };
+        assert_eq!(host, chosen);
+        let ([x, y], rho) = landmark.bearing_and_inverse_depth();
+        assert!((x - 1.0 / 6.0).abs() < 1e-12);
+        assert!((y - 1.0 / 15.0).abs() < 1e-12);
+        assert!((rho - 1.0 / 3.0).abs() < 1e-12);
+    }
+}
+
+#[test]
+fn equal_views_keep_the_lower_index() {
+    let host = pose(0.3, [1.0, 0.0, 0.0]);
+    let outcome = reanchor(&old_landmark(), &Se3::identity(), &[host, host]);
+    assert!(matches!(outcome, Ok(Reanchor::Moved { host: 0, .. })));
+}
