@@ -66,15 +66,40 @@ fn aligns_images_to_imu_coverage_and_keeps_truth_gaps() {
     let sequence = load_tum_vi(&root).unwrap();
     let stamps: Vec<_> = sequence.images.iter().map(|i| i.timestamp_ns).collect();
     assert_eq!(stamps, [150, 200, 250, 300].map(ms));
+    let truth: Vec<_> = sequence
+        .images
+        .iter()
+        .map(|i| i.truth.map(|t| t.pose.trans.into_rows()[0][0]))
+        .collect();
+    assert_eq!(truth, [Some(150.0), Some(200.0), None, Some(300.0)]);
     assert_eq!(sequence.images[0].bytes, b"150000000");
     assert_eq!(sequence.imu.len(), 5);
     let sample = sequence.imu[0];
     assert_eq!(sample.angular_velocity.into_rows(), [[0.1], [-0.2], [0.3]]);
     assert_eq!(sample.acceleration.into_rows(), [[-0.35], [0.01], [9.92]]);
+    // Quaternion (w, x, y, z) = (0.5, 0.5, 0.5, 0.5) cycles the axes.
+    let rows = sequence.images[0]
+        .truth
+        .unwrap()
+        .pose
+        .rot
+        .matrix()
+        .into_rows();
+    assert!((rows[0][2] - 1.0).abs() < 1e-12 && (rows[1][0] - 1.0).abs() < 1e-12);
     assert_eq!(sequence.camera.intrinsics, [190.0, 191.0, 254.0, 256.0]);
     assert_eq!(sequence.camera.coefficients, [0.01, 0.002, -0.003, 0.0004]);
     assert_eq!(sequence.camera.resolution, [512, 512]);
     assert_eq!(sequence.camera.t_cam_imu[1], [1.0, 0.0, 0.0, 0.2]);
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn interpolates_truth_only_between_closely_spaced_measurements() {
+    let root = fixture("dense", &[145, 155, 300]);
+    let sequence = load_tum_vi(&root).unwrap();
+    let first = sequence.images[0].truth.unwrap();
+    assert!((first.pose.trans.into_rows()[0][0] - 150.0).abs() < 1e-9);
+    assert!(sequence.images[1].truth.is_none());
     let _ = fs::remove_dir_all(root);
 }
 
