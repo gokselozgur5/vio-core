@@ -132,3 +132,38 @@ fn vertical_pair_is_accepted_in_either_order() {
         assert_eq!(rows, expected);
     }
 }
+
+// Single precision counterpart of `views` for the point [0.3, -0.2, 2.0].
+fn views_f32(rotation: [f32; 3], trans: [f32; 3]) -> [[f32; 2]; 2] {
+    let [x, y, z] = rotation;
+    let left_from_right = Se3 {
+        rot: So3::exp(&Vec3::from_rows([[x], [y], [z]])).unwrap(),
+        trans: Vec3::from_rows(trans.map(|v| [v])),
+    };
+    let camera = Pinhole::<f32>::new(400.0, 400.0, 320.0, 240.0).unwrap();
+    let stereo = RectifiedStereo {
+        left: camera,
+        right: camera,
+        rectified: camera,
+        rotations: StereoRectification::new(&left_from_right).unwrap(),
+    };
+    let point = Vec3::from_rows([[0.3_f32], [-0.2], [2.0]]);
+    let in_right = left_from_right.inverse().unwrap().act(&point).unwrap();
+    [
+        stereo
+            .rectify_left(&camera.project(&point).unwrap())
+            .unwrap(),
+        stereo
+            .rectify_right(&camera.project(&in_right).unwrap())
+            .unwrap(),
+    ]
+}
+
+#[test]
+fn single_precision_verged_pair_keeps_rows_and_disparity() {
+    let turn = [0.0, 5.0_f32.to_radians(), 0.0];
+    let [left, right] = views_f32(turn, [0.1, 0.0, 0.0]);
+    assert!((left[1] - 200.0).abs() < 0.01 && (right[1] - 200.0).abs() < 0.01);
+    assert!((left[0] - 380.0).abs() < 0.01);
+    assert!((left[0] - right[0] - 20.0).abs() < 0.01);
+}
