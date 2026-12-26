@@ -2,7 +2,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use vio_cli::{load_tum_vi, TumViError};
+use vio_cli::{load_tum_vi, TumViError, TumViSequence};
 use vio_math::VioError;
 
 // Layout and columns follow the published TUM VI "Euroc/DSO" export
@@ -120,5 +120,53 @@ fn rejects_invalid_fisheye_calibration_with_typed_errors() {
             "{from} -> {to}"
         );
     }
+    let _ = fs::remove_dir_all(root);
+}
+
+const COEFFICIENTS: &str = "[0.01, 0.002, -0.003,\n    0.0004]";
+const LAST_ROW: &str = "  - [0.0, 0.0, 0.0, 1.0]\n";
+
+fn load_edited(root: &Path, from: &str, to: &str) -> Result<TumViSequence, TumViError> {
+    assert!(CAMCHAIN.contains(from), "{from}");
+    write(&root.join("dso/camchain.yaml"), CAMCHAIN.replace(from, to));
+    load_tum_vi(root)
+}
+
+// A value that is not where its key says must not be taken from another key.
+fn assert_rejected(tag: &str, edits: &[(&str, &str)]) {
+    let root = fixture(tag, &[150]);
+    for &(from, to) in edits {
+        let result = load_edited(&root, from, to);
+        assert!(
+            matches!(
+                result,
+                Err(TumViError::InvalidCalibration { error, .. })
+                    if error == VioError::InvalidParameter
+            ),
+            "{from} -> {to}: {result:?}"
+        );
+    }
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn rejects_distortion_coefficients_that_are_not_an_inline_list() {
+    let block = "\n  - 0.01\n  - .nan\n  - -0.003\n  - 0.0004";
+    assert_rejected("inline", &[(COEFFICIENTS, ""), (COEFFICIENTS, block)]);
+}
+
+#[test]
+fn rejects_an_extrinsic_matrix_with_three_rows() {
+    assert_rejected("three-rows", &[(LAST_ROW, "")]);
+}
+
+#[test]
+fn ignores_a_key_named_in_a_comment() {
+    let root = fixture("comment", &[150]);
+    let commented = "  # intrinsics: [1.0, 1.0, 1.0, 1.0]\n  intrinsics:";
+    let camera = load_edited(&root, "  intrinsics:", commented)
+        .unwrap()
+        .camera;
+    assert_eq!(camera.intrinsics, [190.0, 191.0, 254.0, 256.0]);
     let _ = fs::remove_dir_all(root);
 }
