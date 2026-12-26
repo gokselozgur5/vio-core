@@ -1146,3 +1146,13 @@ fn rejects_a_second_calibration_key_on_the_line_below_an_explicit_key_marker() {
         &[format!("{block}  ?\n    k\n  : v\n")],
     );
 }
+
+#[test]
+fn matches_a_cam0_key_after_an_anchor_or_a_tag() {
+    let twice = ["&x cam0:\n", "!!str cam0:\n", "&x !!str 'cam0':\n"]
+        .map(|key| format!("{CAMCHAIN}{key}  resolution: [640, 480]\n"));
+    let edits = twice.each_ref().map(|text| (CAMCHAIN, text.as_str()));
+    assert_rejected("anchored-cam0-twice", &edits);
+    let single = ["&x cam0:", "!!str cam0:"].map(|key| CAMCHAIN.replace("cam0:", key));
+    assert_loads("anchored-cam0", &single);
+}
