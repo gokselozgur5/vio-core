@@ -130,3 +130,17 @@ fn skips_starts_whose_path_to_the_last_matched_pair_is_short() {
     assert_eq!(report.segment_drift_m.len(), 2);
     assert_eq!((report.skipped, report.discarded), (2, 7));
 }
+
+#[test]
+fn finds_every_full_segment_of_tenth_meter_steps() {
+    // (origin, poses, segments, skipped)
+    for (origin, poses, segments, skipped) in [(0.0, 15, 5, 10), (1000.0, 21, 11, 10)] {
+        let points: Vec<_> = (0..poses)
+            .map(|step| [origin + f64::from(step) / 10.0, 0.0, 0.0])
+            .collect();
+        let reference = track(&points);
+        let report = distance_drift(&reference, &reference, 1.0).unwrap();
+        assert_eq!(report.segment_drift_m.len(), segments);
+        assert_eq!(report.skipped, skipped);
+    }
+}
