@@ -820,3 +820,25 @@ fn accepts_a_cam0_block_under_a_key_with_a_tab_before_its_comment() {
         &heads.map(|head| format!("{head}\n{nested}")),
     );
 }
+
+#[test]
+fn accepts_a_cam0_block_under_a_quoted_key_after_an_anchor_or_a_tag() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let nested = indented(block);
+    let heads = ["&x \"a: b\":", "!t 'a: b':", "!t &x 'a: b':"];
+    let mut texts = heads.map(|head| format!("{head}\n{nested}")).to_vec();
+    texts.push(format!("- &x \"a: b\":\n{}", indented(&nested)));
+    assert_loads("anchored-key", &texts);
+}
+
+#[test]
+fn accepts_a_cam0_key_beside_a_key_after_an_explicit_key_marker() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let nested = indented(block);
+    let texts = [
+        format!("? k\n: x: 1\n{nested}"),
+        format!("? x: 1\n{nested}"),
+        format!("- ? x: 1\n{}", indented(&nested)),
+    ];
+    assert_loads("explicit-key", &texts);
+}
