@@ -13,7 +13,7 @@ The core mathematical, camera, inertial, front-end, and optimization crates are 
 ## Specification Documents
 
 - [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md) — Functional (`REQ-001`..`REQ-012`), numerical, determinism, latency/memory (`REQ-013`..`REQ-022`), and failure-mode requirements.
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — Workspace crate DAG, contention-free module layout, and locked Rust public traits (`Scalar`, `So3`, `Se3`, `CameraModel`, `PreintegratedImu`, `VioError`).
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — Workspace crate DAG, contention-free module layout, and locked Rust public traits (`Scalar`, `So3`, `Se3`, `CameraModel`, `MotionIntegrator`, `VioError`).
 - [`docs/VERIFICATION.md`](docs/VERIFICATION.md) — Analytical vs. finite-difference Jacobian gates (`< 1e-6`), FEJ 4-DoF nullspace invariants, repro-first defect workflow, and CI gates.
 - [`docs/ROADMAP.md`](docs/ROADMAP.md) — Eight-milestone delivery schedule (`v0.1.0`..`v1.0.0`) and measurable Definition of Done criteria.
 

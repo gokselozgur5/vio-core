@@ -86,11 +86,22 @@ pub trait CameraModel<T: Scalar>: Copy + Send + Sync {
     fn unproject(&self, pixel: &[T; 2]) -> Result<Vec3<T>, VioError>;
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct PreintegratedImu<T: Scalar> {
-    pub dt_sum: T, pub delta_r: So3<T>, pub delta_v: Vec3<T>, pub delta_p: Vec3<T>,
-    pub lin_bias_gyro: Vec3<T>, pub lin_bias_accel: Vec3<T>,
-    pub d_r_d_bg: Matrix<T, 3, 3>, pub d_v_d_bg: Matrix<T, 3, 3>, pub d_v_d_ba: Matrix<T, 3, 3>,
-    pub d_p_d_bg: Matrix<T, 3, 3>, pub d_p_d_ba: Matrix<T, 3, 3>, pub cov: Matrix<T, 9, 9>,
+// `vio-imu`
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MotionDelta<T: Scalar = EstimatorScalar> {
+    pub rotation: So3<T>,
+    pub velocity: Vec3<T>,
+    pub position: Vec3<T>,
+}
+
+impl<T: Scalar + From<u8>> MotionIntegrator<T> {
+    pub fn delta(&self) -> MotionDelta<T>;
+    pub fn biases(&self) -> (Vec3<T>, Vec3<T>);
+    pub fn covariance(&self) -> MotionCovariance<T>;
+    pub fn rotation_gyro_bias_jacobian(&self) -> Matrix<T, 3, 3>;
+    pub fn velocity_gyro_bias_jacobian(&self) -> Matrix<T, 3, 3>;
+    pub fn velocity_accel_bias_jacobian(&self) -> Matrix<T, 3, 3>;
+    pub fn position_gyro_bias_jacobian(&self) -> Matrix<T, 3, 3>;
+    pub fn position_accel_bias_jacobian(&self) -> Matrix<T, 3, 3>;
 }
 ```
