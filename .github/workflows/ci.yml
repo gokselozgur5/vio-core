@@ -29,3 +29,40 @@ jobs:
           tree=$(cargo tree --locked -p vio-math --edges normal)
           printf '%s\n' "$tree"
           [[ "$tree" == 'vio-math v'* && "$tree" != *$'\n'* ]]
+
+  commits:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Test each commit of the pull request
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          commits=$(git rev-list --reverse --topo-order "$BASE..$HEAD")
+          for commit in $commits; do
+            short=$(git rev-parse --short "$commit")
+            reason=$(git log -1 --format='%(trailers:key=Expected-Failure,valueonly)' "$commit")
+            echo "Testing $short"
+            git checkout --quiet --force --detach "$commit"
+            if ! cargo test --locked --workspace --no-run; then
+              echo "::error::commit $short does not build"
+              exit 1
+            fi
+            if cargo test --locked --workspace; then
+              if [[ -n "$reason" ]]; then
+                echo "::error::commit $short is marked Expected-Failure but its tests pass"
+                exit 1
+              fi
+            elif [[ -n "$reason" ]]; then
+              echo "::notice::commit $short failed as expected: ${reason//$'\n'/ }"
+            else
+              echo "::error::commit $short fails its tests"
+              exit 1
+            fi
+          done
