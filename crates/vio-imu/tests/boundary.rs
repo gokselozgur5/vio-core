@@ -161,3 +161,35 @@ fn integrates_both_parts_of_a_quarter_split_in_single_precision() {
     after.integrate(&mut joined).unwrap();
     assert!((angle(&joined) - 0.04).abs() < TOLERANCE);
 }
+
+// Holds one reading along z for 5 ms and splits it at the image.
+macro_rules! assert_split_keeps {
+    ($scalar:ty, $rate:expr, $force:expr, $image_ns:expr) => {{
+        let held = |timestamp_ns| MotionSample::<$scalar> {
+            timestamp_ns,
+            angular_velocity: Vec3::from_rows([[0.0], [0.0], [$rate]]),
+            acceleration: Vec3::from_rows([[0.0], [0.0], [$force]]),
+        };
+        let samples = [held(0), held(5_000_000)];
+        let span = ImageSpan::new(&samples).unwrap();
+        let (before, after) = span.split_at($image_ns).unwrap();
+        let boundary = before.samples().last().unwrap();
+        assert_eq!(boundary.timestamp_ns, $image_ns);
+        let rate = boundary.angular_velocity.into_rows();
+        assert_eq!(rate, [[0.0], [0.0], [$rate]]);
+        let force = boundary.acceleration.into_rows();
+        assert_eq!(force, [[0.0], [0.0], [$force]]);
+        let zero = Vec3::from_rows([[0.0]; 3]);
+        let mut integrator = MotionIntegrator::<$scalar>::new(zero, zero).unwrap();
+        assert_eq!(before.integrate(&mut integrator), Ok(()));
+        assert_eq!(after.integrate(&mut integrator), Ok(()));
+    }};
+}
+
+#[test]
+fn a_reading_held_at_the_limit_survives_the_split() {
+    assert_split_keeps!(f64, 35.0, 0.0, 2_000);
+    assert_split_keeps!(f64, 0.0, 160.0, 1_000);
+    assert_split_keeps!(f32, 35.0, 0.0, 64_000);
+    assert_split_keeps!(f32, 0.0, 160.0, 10_000);
+}
