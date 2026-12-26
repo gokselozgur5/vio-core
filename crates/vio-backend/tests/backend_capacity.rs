@@ -121,3 +121,11 @@ fn another_threads_allocation_is_not_counted() {
         assert_eq!(ALLOCATIONS.with(Cell::get), before);
     });
 }
+
+#[test]
+fn own_thread_allocation_is_counted() {
+    let _guard = LOCK.lock().unwrap();
+    let before = ALLOCATIONS.with(Cell::get);
+    black_box(Vec::<u8>::with_capacity(64));
+    assert!(ALLOCATIONS.with(Cell::get) > before);
+}
