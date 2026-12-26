@@ -69,3 +69,33 @@ fn duplicates_and_stale_frames_are_rejected() {
     assert!(index.observations(reused).unwrap().eq([l0]));
     assert_eq!(index.len(), 2);
 }
+
+#[test]
+fn removing_a_landmark_frees_its_entries() {
+    let mut window = KeyframeWindow::<3>::new();
+    let [a, b] = [(); 2].map(|()| window.insert(STATE()).unwrap());
+    let point = InverseDepthLandmark::new([0.0, 0.0], 1.0).unwrap();
+    let mut points = LandmarkWindow::<2>::new();
+    let [l0, l1] = [(); 2].map(|()| points.insert(point).unwrap());
+    let mut index = Index::new();
+    for (frame, landmark) in [(a, l0), (a, l1), (b, l0)] {
+        index.insert(frame, landmark).unwrap();
+    }
+    let mut tight = TrackIndex::<1, 1>::new();
+    tight.insert(a, l0).unwrap();
+
+    points.remove(l0).unwrap();
+    assert_eq!(index.remove_landmark(l0), 2);
+    assert!(index.observations(a).unwrap().eq([l1]));
+    assert_eq!(index.observations(b).unwrap().count(), 0);
+    assert_eq!(index.len(), 1);
+
+    let reused = points.insert(point).unwrap();
+    index.insert(a, reused).unwrap();
+    assert!(index.observations(a).unwrap().eq([l1, reused]));
+    assert_eq!(index.remove_landmark(l0), 0);
+    assert!(index.observations(a).unwrap().eq([l1, reused]));
+
+    assert_eq!(tight.remove_landmark(l0), 1);
+    assert_eq!(tight.insert(a, reused), Ok(()));
+}
