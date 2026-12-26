@@ -23,4 +23,4 @@ mod undistort_map;
 pub use undistort_map::{fill_undistort_map, PixelCoord, RemapSample, UndistortMap};
 
 mod rectify;
-pub use rectify::StereoRectification;
+pub use rectify::{RectifiedStereo, StereoRectification};
