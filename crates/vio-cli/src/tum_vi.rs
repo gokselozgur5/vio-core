@@ -249,7 +249,10 @@ fn mapping(text: &str) -> Result<&str, VioError> {
             })
     };
     if parent.is_some_and(|line| {
-        key_column(line) < indent && has_value(&line[key_column(line)..]) && !beside(line)
+        let (column, text) = (key_column(line), &line[key_column(line)..]);
+        // The text of a sequence entry that opens no key is a value as well.
+        let scalar = column > indent_of(line) && !is_entry(text) && !opens_key(text);
+        column < indent && (has_value(text) || (scalar && holds_text(text))) && !beside(line)
     }) {
         return Err(VioError::InvalidParameter);
     }
@@ -400,13 +403,15 @@ fn has_value(text: &str) -> bool {
     let tail = &text[quoted_length(text)..];
     // The first colon counts, whether a space or a tab follows it.
     let colon = tail.find(": ").into_iter().chain(tail.find(":\t")).min();
-    opens_key(text)
-        && colon.is_some_and(|colon| {
-            let mut words = tail[colon + 1..]
-                .split_whitespace()
-                .take_while(|word| !word.starts_with('#'));
-            words.any(|word| !word.starts_with(['&', '!']))
-        })
+    opens_key(text) && colon.is_some_and(|colon| holds_text(&tail[colon + 1..]))
+}
+
+// Whether `text` holds more than a comment, an anchor or a tag.
+fn holds_text(text: &str) -> bool {
+    let mut words = text
+        .split_whitespace()
+        .take_while(|word| !word.starts_with('#'));
+    words.any(|word| !word.starts_with(['&', '!']))
 }
 
 // An indented line under a closed list or a model name may only open the next key,
