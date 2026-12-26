@@ -35,3 +35,18 @@ fn a_gap_beyond_the_limit_restarts_the_count() {
     ]);
     assert_eq!(out, [None, None, None, None, Some(104)]);
 }
+
+#[test]
+fn zero_required_and_a_decreasing_query_are_invalid() {
+    let invalid = VioError::InvalidParameter;
+    assert_eq!(TemporalGate::new(0, 2, 1).err(), Some(invalid));
+    let candidate = Some(Candidate {
+        frame: 100,
+        score: 0.5,
+    });
+    let mut gate = TemporalGate::new(2, 2, 1).unwrap();
+    assert_eq!(gate.observe(10, candidate), Ok(None));
+    assert_eq!(gate.observe(9, candidate), Err(invalid));
+    assert_eq!(gate.observe(11, None), Ok(None));
+    assert_eq!(gate.observe(12, candidate), Ok(Some(100)));
+}
