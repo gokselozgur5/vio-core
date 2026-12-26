@@ -193,6 +193,18 @@ fn load_images(cam0: &Path, imu: &[MotionSample<f64>]) -> Result<Vec<TumViImage>
 
 const BLANK: [char; 4] = [' ', '\t', '\r', '\n'];
 
+// The block ends at the next line that is neither indented, blank nor a comment.
+fn mapping(text: &str) -> &str {
+    let mut end = 0;
+    for line in text.split_inclusive('\n') {
+        if end > 0 && !line.starts_with(['#', ' ', '\t', '\r', '\n']) {
+            break;
+        }
+        end += line.len();
+    }
+    &text[..end]
+}
+
 // Returns the text after `key` where it first opens a line of the block.
 fn entry<'a>(block: &'a str, key: &str) -> Result<&'a str, VioError> {
     let mut end = 0;
@@ -248,7 +260,7 @@ fn transform(mut text: &str) -> Result<[[f64; 4]; 4], VioError> {
 
 fn parse_camchain(text: &str) -> Result<FisheyeCalibration, VioError> {
     let (_, rest) = text.split_once("cam0:").ok_or(VioError::InvalidParameter)?;
-    let block = rest.split("\ncam1:").next().unwrap_or(rest);
+    let block = mapping(rest);
     let has = |entry: &str| block.lines().any(|line| line.trim() == entry);
     let resolution = list::<2>(entry(block, "resolution:")?)?.0;
     let intrinsics = list::<4>(entry(block, "intrinsics:")?)?.0;
