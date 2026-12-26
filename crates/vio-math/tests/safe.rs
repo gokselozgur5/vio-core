@@ -40,10 +40,22 @@ fn skip_trivia(mut text: &str) -> &str {
 }
 
 /// Splits an attribute body at its closing bracket, ignoring brackets in strings.
+/// A raw string is skipped whole; an unclosed one yields `None`.
 fn split_attribute(text: &str) -> Option<(&str, &str)> {
     let (mut depth, mut quoted, mut escaped) = (0, false, false);
+    let identifier = |c: char| c.is_alphanumeric() || c == '_';
+    let mut resume = 0;
     for (i, c) in text.char_indices() {
         match c {
+            _ if i < resume => {}
+            'r' if !quoted && !text[..i].ends_with(identifier) => {
+                let rest = &text[i + 1..];
+                let hashes = rest.len() - rest.trim_start_matches('#').len();
+                if let Some(raw) = rest[hashes..].strip_prefix('"') {
+                    let close = format!("\"{}", &rest[..hashes]);
+                    resume = text.len() - raw.len() + raw.find(&close)? + close.len();
+                }
+            }
             _ if escaped => escaped = false,
             '\\' if quoted => escaped = true,
             '"' => quoted = !quoted,
