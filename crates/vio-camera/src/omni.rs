@@ -1,6 +1,6 @@
 use core::ops::{Add, Div, Mul, Sub};
 
-use vio_math::{checked_sqrt, Scalar, Vec3, VioError};
+use vio_math::{checked_sqrt, Matrix, Scalar, Vec3, VioError};
 
 use crate::Pinhole;
 
@@ -69,5 +69,32 @@ where
             return Err(VioError::NonFiniteInput);
         }
         Ok(Vec3::from_rows(ray.map(|value| [value])))
+    }
+
+    /// Returns pixels and their camera-frame derivative.
+    pub fn project_with_jacobian(
+        &self,
+        point: &Vec3<T>,
+    ) -> Result<([T; 2], Matrix<T, 2, 3>), VioError> {
+        let pixel = self.project(point)?;
+        let (x, y, d, denom) = self.geometry(point)?;
+        let z = point.into_rows()[2][0];
+        let dk = [
+            self.xi * (x / d),
+            self.xi * (y / d),
+            self.xi * (z / d) + T::ONE,
+        ];
+        let [fx, fy, _, _] = self.intrinsics.intrinsics();
+        let denom2 = denom * denom;
+        let rows = [
+            [denom - x * dk[0], T::ZERO - x * dk[1], T::ZERO - x * dk[2]]
+                .map(|value| fx * value / denom2),
+            [T::ZERO - y * dk[0], denom - y * dk[1], T::ZERO - y * dk[2]]
+                .map(|value| fy * value / denom2),
+        ];
+        if !rows.into_iter().flatten().all(Scalar::is_finite) {
+            return Err(VioError::NonFiniteInput);
+        }
+        Ok((pixel, Matrix::from_rows(rows)))
     }
 }
