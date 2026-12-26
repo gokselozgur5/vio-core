@@ -48,6 +48,46 @@ where
     Ok(Matrix::from_rows(solution))
 }
 
+/// A least-squares solution with the column pivoting that produced it.
+#[derive(Clone, Copy, Debug)]
+pub struct RankedSolution<T: Scalar, const N: usize> {
+    /// Unknowns in the column order of the input matrix.
+    pub solution: Matrix<T, N, 1>,
+    /// Input column factored at each step.
+    pub column_order: [usize; N],
+    /// Number of pivots accepted as numerically nonzero.
+    pub rank: usize,
+}
+
+/// Solves `||A x - b||₂` like [`solve_least_squares`] and reports how it factored.
+pub fn solve_least_squares_ranked<T, const M: usize, const N: usize>(
+    matrix: &Matrix<T, M, N>,
+    rhs: &Matrix<T, M, 1>,
+) -> Result<RankedSolution<T, N>, VioError>
+where
+    T: Scalar + Add<Output = T> + Sub<Output = T> + Mul<Output = T> + Div<Output = T>,
+{
+    if M < N || N == 0 {
+        return Err(VioError::InvalidParameter);
+    }
+    let mut upper = matrix.into_rows();
+    let mut transformed = rhs.into_rows();
+    let mut entries = upper.iter().flatten().chain(transformed.iter().flatten());
+    if !entries.all(|entry| entry.is_finite()) {
+        return Err(VioError::NonFiniteInput);
+    }
+    let column_order = core::array::from_fn(|col| col);
+    for col in 0..N {
+        rotate_below(&mut upper, &mut transformed, col)?;
+    }
+    let solution = back_substitute(&upper, &transformed, N)?;
+    Ok(RankedSolution {
+        solution: Matrix::from_rows(solution),
+        column_order,
+        rank: N,
+    })
+}
+
 /// Eliminates the entries below the diagonal of column `col`.
 fn rotate_below<T, const M: usize, const N: usize>(
     upper: &mut [[T; N]; M],

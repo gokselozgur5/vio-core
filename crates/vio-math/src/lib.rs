@@ -15,7 +15,7 @@ pub use matrix::{Matrix, Vec3};
 mod scalar;
 pub use scalar::{checked_atan2, checked_sin_cos, checked_sqrt, EstimatorScalar, Scalar};
 mod qr;
-pub use qr::solve_least_squares;
+pub use qr::{solve_least_squares, solve_least_squares_ranked, RankedSolution};
 mod adjpose;
 mod adjrot;
 mod frame_cov;
