@@ -69,3 +69,16 @@ fn empty_stream_and_nonpositive_period_are_errors() {
         );
     }
 }
+
+#[test]
+fn an_image_inside_the_inertial_span_is_covered_without_overlap() {
+    for inertial in [&[0, 50, 100][..], &[50, 60][..]] {
+        assert!(require_clean_streams(&[50], inertial, 100).is_ok());
+    }
+}
+
+#[test]
+fn images_before_the_inertial_span_are_not_clean_despite_overlap() {
+    let result = require_clean_streams(&[0, 100, 200], &[150, 160, 200], 100);
+    assert!(matches!(result, Err(DatasetAuditError::Anomalies(_))));
+}
