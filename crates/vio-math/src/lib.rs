@@ -25,5 +25,5 @@ mod se3;
 pub use se3::Se3;
 mod sim3;
 pub use sim3::Sim3;
-#[allow(dead_code)]
 mod sim_align;
+pub use sim_align::estimate_similarity;
