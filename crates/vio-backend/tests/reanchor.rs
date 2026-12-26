@@ -106,3 +106,15 @@ fn overflowing_host_does_not_hide_a_usable_one() {
     }
     assert_eq!(run(&[near]), Err(VioError::NonFiniteInput));
 }
+
+#[test]
+fn off_axis_angle_ranks_hosts_not_depth() {
+    let hosts = [pose(0.0, [0.0, 0.0, 0.0]), pose(0.0, [0.5, 0.2, 1.0])];
+    let outcome = reanchor(&old_landmark(), &Se3::identity(), &hosts).unwrap();
+    let Reanchor::Moved { host: 1, landmark } = outcome else {
+        panic!("expected a move to the facing host, got {outcome:?}");
+    };
+    let ([x, y], rho) = landmark.bearing_and_inverse_depth();
+    assert!(x.abs() < 1e-12 && y.abs() < 1e-12);
+    assert!((rho - 1.0 / 3.0).abs() < 1e-12);
+}
