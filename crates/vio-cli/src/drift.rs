@@ -1,4 +1,5 @@
 use crate::TimedPose;
+use vio_math::{Se3, VioError};
 
 /// Why drift over a traveled distance could not be computed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,4 +60,28 @@ fn match_tracks<'a>(
         }
     }
     pairs
+}
+
+fn norm(x: f64, y: f64, z: f64) -> f64 {
+    x.hypot(y).hypot(z)
+}
+
+/// First end index whose path length from the first pose reaches `distance_m`.
+fn segment_end(pairs: &[(&TimedPose, &TimedPose)], distance_m: f64) -> Option<(usize, f64)> {
+    let mut length = 0.0;
+    for (index, step) in pairs.windows(2).enumerate() {
+        let [[ax], [ay], [az]] = step[0].1.pose.trans.into_rows();
+        let [[bx], [by], [bz]] = step[1].1.pose.trans.into_rows();
+        length += norm(bx - ax, by - ay, bz - az);
+        if length >= distance_m {
+            return Some((index + 1, length));
+        }
+    }
+    None
+}
+
+fn relative_motion(from: &Se3<f64>, to: &Se3<f64>) -> Result<Se3<f64>, DriftError> {
+    from.inverse()
+        .and_then(|inverse| inverse.compose(to))
+        .map_err(|_: VioError| DriftError::NonFiniteInput)
 }
