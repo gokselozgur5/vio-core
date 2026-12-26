@@ -2,7 +2,16 @@ use crate::TimedPose;
 use std::io::{self, Write};
 
 /// Writes nanoseconds, translation in meters, and the row-major rotation matrix.
+///
+/// Timestamps must not decrease; equal timestamps are accepted. A pose earlier than
+/// the one before it returns [`io::ErrorKind::InvalidInput`] and nothing is written.
 pub fn write_poses(mut output: impl Write, poses: &[TimedPose]) -> io::Result<()> {
+    if !poses.is_sorted_by_key(|sample| sample.timestamp_ns) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "timestamp earlier than the previous pose",
+        ));
+    }
     writeln!(
         output,
         "timestamp_ns,x_m,y_m,z_m,r00,r01,r02,r10,r11,r12,r20,r21,r22"
