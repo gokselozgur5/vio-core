@@ -48,3 +48,16 @@ fn rejects_a_sequence_repeated_inside_one_report() {
     let error = compare_reports(&once, &twice).unwrap_err();
     assert_eq!(error, duplicate(ReportSide::Candidate));
 }
+
+#[test]
+fn lists_a_different_rpe_interval_as_not_comparable() {
+    let baseline = [run("D", 1.0), run("E", 1.0)];
+    let mut candidate = [run("D", 3.0), run("E", 2.0)];
+    candidate[0].rpe_interval_ns = 200_000_000;
+    let report = compare_reports(&baseline, &candidate).unwrap();
+    assert_eq!(report.not_comparable, ["D"]);
+    assert_eq!(report.changes.len(), 1);
+    assert_eq!(report.changes[0].sequence, "E");
+    assert!(report.only_in_baseline.is_empty());
+    assert!(report.only_in_candidate.is_empty());
+}
