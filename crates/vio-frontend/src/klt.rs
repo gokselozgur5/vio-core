@@ -134,9 +134,16 @@ pub fn track(
 
 /// Tracks a feature in both directions and checks its return distance.
 ///
-/// Uses the forward endpoint as the starting estimate for the backward
-/// pass. Returns the forward position and the Euclidean distance between
-/// the original and returned positions, both in level-zero pixels.
+/// The backward pass starts at `forward - (estimate - origin)`, so it uses
+/// the caller's motion prediction in reverse; with `estimate == origin` it
+/// starts at the forward endpoint. Returns the forward position and the
+/// Euclidean distance between the original and returned positions, both in
+/// level-zero pixels.
+///
+/// A prediction starts the backward pass nearer the origin, which can lower
+/// the return distance of an occluded patch. Choose the limit with that in
+/// mind.
+///
 /// Propagates tracking errors from either pass. A return distance above
 /// the limit, or a negative or non-finite limit, yields [`KltError::Diverged`].
 pub fn track_forward_backward(
@@ -151,7 +158,11 @@ pub fn track_forward_backward(
     }
 
     let forward = track(reference, target, origin, estimate)?;
-    let returned = track(target, reference, forward, forward)?;
+    let backward_start = (
+        forward.0 - (estimate.0 - origin.0),
+        forward.1 - (estimate.1 - origin.1),
+    );
+    let returned = track(target, reference, forward, backward_start)?;
     let dx = returned.0 - origin.0;
     let dy = returned.1 - origin.1;
     let distance = vio_math::Scalar::sqrt(dx * dx + dy * dy);
