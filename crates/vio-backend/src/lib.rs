@@ -74,3 +74,6 @@ mod prior;
 pub use prior::DensePrior;
 mod conditioning;
 mod marginalize;
+
+mod depth_cov;
+pub use depth_cov::{stereo_depth_uncertainty, DepthUncertainty};
