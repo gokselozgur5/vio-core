@@ -85,3 +85,46 @@ fn relative_motion(from: &Se3<f64>, to: &Se3<f64>) -> Result<Se3<f64>, DriftErro
         .and_then(|inverse| inverse.compose(to))
         .map_err(|_: VioError| DriftError::NonFiniteInput)
 }
+
+/// Computes translation drift over every segment of `distance_m` meters.
+///
+/// Poses are paired by equal timestamp. A segment starts at each pair and ends
+/// at the first pair where the reference path length reaches `distance_m`.
+pub fn distance_drift(
+    estimated: &[TimedPose],
+    reference: &[TimedPose],
+    distance_m: f64,
+) -> Result<DriftReport, DriftError> {
+    if !(distance_m.is_finite() && distance_m > 0.0) {
+        return Err(DriftError::InvalidDistance);
+    }
+    validate_track(estimated)?;
+    validate_track(reference)?;
+    let pairs = match_tracks(estimated, reference);
+    let mut segment_drift_m = Vec::new();
+    let mut traveled_m = 0.0;
+    for (start, (est_from, ref_from)) in pairs.iter().enumerate() {
+        let Some((end, length)) = segment_end(&pairs[start..], distance_m) else {
+            continue;
+        };
+        let (est_to, ref_to) = pairs[start + end];
+        let estimated = relative_motion(&est_from.pose, &est_to.pose)?;
+        let reference = relative_motion(&ref_from.pose, &ref_to.pose)?;
+        let [[x], [y], [z]] = relative_motion(&reference, &estimated)?.trans.into_rows();
+        segment_drift_m.push(norm(x, y, z));
+        traveled_m += length;
+    }
+    if segment_drift_m.is_empty() {
+        return Err(DriftError::NoSegments);
+    }
+    // Both sums cover the same segments, so this is mean drift over mean length.
+    let drift_ratio = segment_drift_m.iter().sum::<f64>() / traveled_m;
+    if !(traveled_m.is_finite() && drift_ratio.is_finite()) {
+        return Err(DriftError::NonFiniteInput);
+    }
+    Ok(DriftReport {
+        distance_m,
+        segment_drift_m,
+        drift_ratio,
+    })
+}
