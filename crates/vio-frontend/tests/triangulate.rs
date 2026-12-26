@@ -83,3 +83,14 @@ fn rejects_points_behind_either_camera_and_invalid_gap_limits() {
         assert_eq!(solve(&turned(), [2.0, 0.0, 2.0], z, max_gap), Err(error));
     }
 }
+
+#[test]
+fn applies_the_documented_near_parallel_threshold() {
+    let identity = So3::identity();
+    let centre = [1.0, 0.0, 0.0];
+    let below = solve(&identity, centre, [-1e-8, 0.0, 1.0], 1.0);
+    assert_eq!(below, Err(VioError::SingularMatrix));
+    let above = solve(&identity, centre, [-2e-8, 0.0, 1.0], 1.0).unwrap();
+    let error = (above.first_depth - 5e7).abs() / 5e7;
+    assert!(error < 1e-9, "{}", above.first_depth);
+}
