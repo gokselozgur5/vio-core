@@ -20,7 +20,7 @@ mod trajectory_file;
 mod truth_mask;
 mod tum_vi;
 
-pub use align::{align_rigid, AlignError};
+pub use align::{align_rigid, align_similarity, AlignError};
 pub use ate::{absolute_trajectory_error, AteError, AtePercentiles, AteReport};
 pub use dataset_audit::{
     audit_streams, require_clean_streams, DatasetAuditError, DatasetAuditReport,

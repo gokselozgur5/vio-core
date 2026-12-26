@@ -1,5 +1,5 @@
 use crate::TimedPose;
-use vio_math::{Matrix, Se3, So3, Vec3, VioError};
+use vio_math::{estimate_similarity, Matrix, Se3, Sim3, So3, Vec3, VioError};
 
 /// Why two pose tracks could not be aligned.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -261,4 +261,26 @@ pub fn align_rigid(
     } else {
         Err(AlignError::NonFiniteInput)
     }
+}
+
+/// Fits a similarity transform from estimated pose translations onto the reference.
+///
+/// Correspondences follow input order. Unlike [`align_rigid`], scale is fitted.
+/// Point sets without a unique rotation are reported as `Unobservable`.
+pub fn align_similarity(
+    estimated: &[TimedPose],
+    reference: &[TimedPose],
+) -> Result<Sim3<f64>, AlignError> {
+    let (source, target) = correspondences(estimated, reference)?;
+    let vectors = |points: Vec<[f64; 3]>| -> Vec<Vec3<f64>> {
+        points
+            .into_iter()
+            .map(|point| Vec3::from_rows(point.map(|value| [value])))
+            .collect()
+    };
+    let weights = vec![1.0; source.len()];
+    estimate_similarity(&vectors(source), &vectors(target), &weights).map_err(|error| match error {
+        VioError::SingularMatrix => AlignError::Unobservable,
+        other => other.into(),
+    })
 }
