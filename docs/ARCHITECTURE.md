@@ -84,6 +84,7 @@ pub trait CameraModel<T: Scalar>: Copy + Send + Sync {
     fn project(&self, p_cam: &Vec3<T>) -> Result<[T; 2], VioError>;
     fn project_with_jacobian(&self, p_cam: &Vec3<T>) -> Result<([T; 2], Matrix<T, 2, 3>), VioError>;
     fn unproject(&self, pixel: &[T; 2]) -> Result<Vec3<T>, VioError>;
+    fn unproject_batch(&self, pixels: &[[T; 2]], rays: &mut [Result<Vec3<T>, VioError>]) -> Result<(), VioError> { /* default: calls unproject per pixel */ }
 }
 
 // `vio-imu`
