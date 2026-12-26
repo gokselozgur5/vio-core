@@ -1,5 +1,5 @@
 use vio_camera::{BearingJacobian, Pinhole, RadTan};
-use vio_math::{Matrix, Vec3};
+use vio_math::{Matrix, Vec3, VioError};
 
 #[test]
 fn correlated_pixel_covariance_is_projected_onto_the_bearing_plane() {
@@ -54,4 +54,31 @@ fn off_axis_covariance_matches_symmetric_sample_perturbations() {
         .map(|n| b[n / 3][0] * covariance[n / 3][n % 3] * b[n % 3][0])
         .sum();
     assert!(radial.abs() < 1e-9 * trace, "radial variance {radial}");
+}
+
+#[test]
+fn invalid_pixel_covariance_is_rejected() {
+    let mut ray = BearingJacobian {
+        bearing: Vec3::from_rows([[0.0], [0.0], [1.0]]),
+        pixel: Matrix::from_rows([[1.0, 0.0], [0.0, 1.0], [0.0, 0.0]]),
+        intrinsics: Matrix::from_rows([[0.0; 8]; 3]),
+    };
+    let project =
+        |ray: &BearingJacobian<f64>, rows| ray.bearing_covariance(&Matrix::from_rows(rows));
+    assert_eq!(
+        project(&ray, [[4.0, 1.0], [2.0, 9.0]]),
+        Err(VioError::InvalidParameter)
+    );
+    for bad in [f64::NAN, f64::INFINITY] {
+        assert_eq!(
+            project(&ray, [[bad, 0.0], [0.0, 1.0]]),
+            Err(VioError::NonFiniteInput)
+        );
+    }
+    // Finite inputs whose product overflows.
+    ray.pixel = Matrix::from_rows([[1e200, 0.0], [0.0, 1.0], [0.0, 0.0]]);
+    assert_eq!(
+        project(&ray, [[1.0, 0.0], [0.0, 1.0]]),
+        Err(VioError::NonFiniteInput)
+    );
 }
