@@ -713,6 +713,31 @@ fn accepts_a_key_after_the_cam0_block_in_an_enclosing_column() {
 }
 
 #[test]
+fn rejects_a_key_after_the_cam0_block_beside_a_bare_dash_or_a_document_start() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let nested = indented(block);
+    let texts = [
+        format!("-\n{nested}cam2: 1\n"),
+        format!("---\n{nested}cam2: 1\n"),
+        format!("rigs:\n  -\n{}  cam2: 1\n", indented(&nested)),
+    ];
+    let edits = texts.each_ref().map(|text| (CAMCHAIN, text.as_str()));
+    assert_rejected("bare-dash-key", &edits);
+}
+
+#[test]
+fn accepts_a_key_after_the_cam0_block_of_a_bare_dash_in_an_enclosing_mapping() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let nested = indented(block);
+    let texts = [
+        format!("rigs:\n-\n{nested}cam2: 1\n"),
+        format!("---\nrigs:\n-\n{nested}cam2: 1\n"),
+        format!("---\n{block}cam2: 1\n"),
+    ];
+    assert_loads("bare-dash-enclosed", &texts);
+}
+
+#[test]
 fn rejects_an_inertial_row_with_a_nan_value() {
     let root = fixture("imu-nan", &[150]);
     let path = root.join("mav0/imu0/data.csv");
