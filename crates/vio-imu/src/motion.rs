@@ -268,7 +268,9 @@ macro_rules! impl_integrate {
             /// Returns `InvalidImuSample` for fewer than two samples or a corrected
             /// angular rate norm above 35 rad/s or acceleration norm above 160 m/s²,
             /// `NonMonotonicTimestamp` for unordered pairs, and `InvalidParameter`
-            /// for a mismatched boundary or interval overflow. Non-finite
+            /// for a mismatched boundary or interval overflow. On a continued
+            /// call, a non-finite first sample fails the shared-boundary
+            /// comparison and returns `InvalidParameter`. Otherwise, non-finite
             /// measurements or arithmetic return `NonFiniteInput`. Covariance
             /// conditioning can return `ConvergenceFailure`. Errors leave the
             /// accumulator unchanged.

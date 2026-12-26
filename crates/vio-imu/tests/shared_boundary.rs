@@ -93,6 +93,16 @@ fn rejection_leaves_a_propagated_covariance_unchanged() {
 }
 
 #[test]
+fn a_non_finite_sample_is_a_mismatch_only_on_a_continued_call() {
+    let [_, b, c, _] = samples();
+    let mut boundary = b;
+    boundary.angular_velocity = vector([f64::NAN, 0.0, 0.1]);
+    assert_rejected(start(), boundary);
+    let fresh = start().integrate(&[boundary, c]);
+    assert_eq!(fresh, Err(VioError::NonFiniteInput));
+}
+
+#[test]
 fn a_failed_call_does_not_move_the_boundary() {
     let [a, b, c, b2] = samples();
     let nan = sample(15_000_000, [0.0, 0.0, 0.1], f64::NAN);
