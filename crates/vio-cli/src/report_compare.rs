@@ -1,6 +1,7 @@
 use crate::metrics::validate_metrics;
 use crate::SequenceMetrics;
 use std::collections::BTreeMap;
+use std::fmt;
 
 /// Which of the two compared reports a record came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,6 +27,25 @@ pub enum CompareError {
         sequence: String,
     },
 }
+
+impl fmt::Display for CompareError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let (side, problem, sequence) = match self {
+            Self::DuplicateSequence { side, sequence } => (side, "repeats", sequence),
+            Self::NonFinite { side, sequence } => {
+                (side, "has a non-finite error value in", sequence)
+            }
+            Self::InvalidRecord { side, sequence } => (side, "has an invalid record in", sequence),
+        };
+        let side = match side {
+            ReportSide::Baseline => "baseline",
+            ReportSide::Candidate => "candidate",
+        };
+        write!(f, "{side} report {problem} sequence {sequence:?}")
+    }
+}
+
+impl std::error::Error for CompareError {}
 
 /// Signed changes, candidate minus baseline, for one sequence.
 #[derive(Debug, Clone, PartialEq)]

@@ -107,3 +107,34 @@ fn rejects_records_the_writer_would_refuse() {
         assert_eq!(error, expected(ReportSide::Candidate));
     }
 }
+
+#[test]
+fn compare_errors_print_the_side_and_sequence() {
+    let cases = [
+        (
+            CompareError::DuplicateSequence {
+                side: ReportSide::Baseline,
+                sequence: "A".to_string(),
+            },
+            "baseline report repeats sequence \"A\"",
+        ),
+        (
+            CompareError::NonFinite {
+                side: ReportSide::Candidate,
+                sequence: "Z".to_string(),
+            },
+            "candidate report has a non-finite error value in sequence \"Z\"",
+        ),
+        (
+            CompareError::InvalidRecord {
+                side: ReportSide::Baseline,
+                sequence: "A".to_string(),
+            },
+            "baseline report has an invalid record in sequence \"A\"",
+        ),
+    ];
+    for (value, message) in cases {
+        let error: Box<dyn std::error::Error> = Box::new(value);
+        assert_eq!(error.to_string(), message);
+    }
+}
