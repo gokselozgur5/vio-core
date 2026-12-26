@@ -914,3 +914,24 @@ fn accepts_a_cam0_block_under_a_sequence_entry_without_text_after_a_tab() {
     let heads = ["-\t", "-\t# n", "-\t&x", "-\t!t"];
     assert_loads("tab-open", &heads.map(|head| format!("{head}\n{deep}")));
 }
+
+#[test]
+fn rejects_a_cam0_block_left_of_the_text_of_a_sequence_entry() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let left: String = block.lines().map(|line| format!(" {line}\n")).collect();
+    let heads = ["- a", "- a:", "- a: 1", "- {}", "- &x a", "- ? a", "- - a"];
+    let texts = heads.map(|head| format!("{head}\n{left}"));
+    let edits = texts.each_ref().map(|text| (CAMCHAIN, text.as_str()));
+    assert_rejected("entry-left", &edits);
+}
+
+#[test]
+fn accepts_a_cam0_block_one_blank_below_an_entry_without_text() {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    let left: String = block.lines().map(|line| format!(" {line}\n")).collect();
+    let heads = ["-", "- # n", "- &x", "- !t # n"];
+    assert_loads(
+        "entry-left-open",
+        &heads.map(|head| format!("{head}\n{left}")),
+    );
+}
