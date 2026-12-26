@@ -16,6 +16,7 @@ pub mod pyramid;
 pub mod ransac;
 pub mod sampling;
 mod scoring;
+pub mod stereo_pairs;
 pub mod track;
 pub mod track_table;
 pub mod triangulate;
