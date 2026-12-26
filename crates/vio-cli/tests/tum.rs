@@ -416,3 +416,36 @@ fn rejects_a_cam0_block_that_follows_a_nested_one() {
     let text = format!("rig:\n{}{CAMCHAIN}", indented(&first));
     assert_rejected("shallower-cam0", &[(CAMCHAIN, &text)]);
 }
+
+// The `cam0` block of CAMCHAIN with its key line and `fx` replaced.
+fn cam0_block(key: &str, fx: &str) -> String {
+    let (block, _) = CAMCHAIN.split_once("cam1:").unwrap();
+    block.replace("cam0:", key).replace("190.0", fx)
+}
+
+const OTHER_SPELLINGS: [&str; 3] = ["\"cam0\":", "'cam0':", "cam0 :"];
+
+#[test]
+fn rejects_a_second_cam0_block_under_a_quoted_or_spaced_key() {
+    let texts: Vec<_> = OTHER_SPELLINGS
+        .iter()
+        .flat_map(|&other| [[other, "cam0:"], ["cam0:", other]])
+        .map(|[first, second]| cam0_block(first, "190.0") + &cam0_block(second, "7.0"))
+        .collect();
+    let edits: Vec<_> = texts.iter().map(|to| (CAMCHAIN, to.as_str())).collect();
+    assert_rejected("spelled-cam0", &edits);
+}
+
+#[test]
+fn loads_a_quoted_or_spaced_cam0_key() {
+    let texts = OTHER_SPELLINGS.map(|key| CAMCHAIN.replace("cam0:", key));
+    assert_loads("spelled-key", &texts);
+}
+
+#[test]
+fn does_not_take_a_mismatched_quoted_key_for_cam0() {
+    let mismatched = cam0_block("\"cam0':", "7.0");
+    assert_loads("mismatched-extra", &[format!("{CAMCHAIN}{mismatched}")]);
+    let renamed = CAMCHAIN.replace("cam0:", "\"cam0':");
+    assert_rejected("mismatched-only", &[(CAMCHAIN, &renamed)]);
+}
