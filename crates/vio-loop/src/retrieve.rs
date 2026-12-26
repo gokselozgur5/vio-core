@@ -3,6 +3,7 @@
 //! A histogram holds one non-negative weight per word; a word number is the
 //! leaf returned by `Vocabulary::query`. The score is the L1 similarity of the
 //! sum-normalized histograms, `1 - 0.5 * sum|a - b|`, clamped to `[0, 1]`.
+//! An empty (all-zero) histogram on either side scores 0.
 
 use vio_math::VioError;
 
@@ -24,6 +25,10 @@ pub struct Candidate {
 /// how many were written. Equal scores put the earlier frame id first.
 ///
 /// Keyframes within `exclusion` frame ids of `query_frame` are skipped.
+///
+/// A non-finite weight is `NonFiniteInput`. A negative weight, an overflowing
+/// sum or a length other than the query's is `InvalidParameter`. The contents
+/// of `out` are unspecified after an error.
 pub fn rank(
     query_frame: u64,
     query: &[f32],
@@ -31,21 +36,17 @@ pub fn rank(
     exclusion: u64,
     out: &mut [Candidate],
 ) -> Result<usize, VioError> {
-    let query_sum: f32 = query.iter().sum();
+    let query_sum = total(query)?;
     let mut len = 0;
     for &Keyframe { frame, histogram } in keyframes {
+        if histogram.len() != query.len() {
+            return Err(VioError::InvalidParameter);
+        }
+        let sum = total(histogram)?;
         if frame.abs_diff(query_frame) <= exclusion {
             continue;
         }
-        let sum: f32 = histogram.iter().sum();
-        let pairs = query.iter().zip(histogram);
-        let apart: f32 = pairs
-            .map(|(a, b)| {
-                let (a, b) = (a / query_sum, b / sum);
-                (a - b).max(b - a)
-            })
-            .sum();
-        let score = (1.0 - 0.5 * apart).clamp(0.0, 1.0);
+        let score = similarity(query, query_sum, histogram, sum);
         let at = out[..len]
             .partition_point(|c| c.score > score || (c.score == score && c.frame < frame));
         if at < out.len() {
@@ -55,4 +56,30 @@ pub fn rank(
         }
     }
     Ok(len)
+}
+
+/// Sum of the weights of a valid histogram.
+fn total(histogram: &[f32]) -> Result<f32, VioError> {
+    if !histogram.iter().all(|weight| weight.is_finite()) {
+        return Err(VioError::NonFiniteInput);
+    }
+    let sum: f32 = histogram.iter().sum();
+    if histogram.iter().any(|&weight| weight < 0.0) || !sum.is_finite() {
+        return Err(VioError::InvalidParameter);
+    }
+    Ok(sum)
+}
+
+fn similarity(a: &[f32], a_sum: f32, b: &[f32], b_sum: f32) -> f32 {
+    if a_sum == 0.0 || b_sum == 0.0 {
+        return 0.0;
+    }
+    let pairs = a.iter().zip(b);
+    let apart: f32 = pairs
+        .map(|(a, b)| {
+            let (a, b) = (a / a_sum, b / b_sum);
+            (a - b).max(b - a)
+        })
+        .sum();
+    (1.0 - 0.5 * apart).clamp(0.0, 1.0)
 }
