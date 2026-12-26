@@ -12,6 +12,7 @@ pub enum ReportSide {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CompareError {
     DuplicateSequence { side: ReportSide, sequence: String },
+    NonFinite { side: ReportSide, sequence: String },
 }
 
 /// Signed changes, candidate minus baseline, for one sequence.
@@ -39,6 +40,15 @@ fn by_sequence(
 ) -> Result<BTreeMap<&str, &SequenceMetrics>, CompareError> {
     let mut map = BTreeMap::new();
     for record in records {
+        let errors = [
+            record.ate_rmse_m,
+            record.rpe_translation_rmse_m,
+            record.rpe_rotation_rmse_rad,
+        ];
+        if !errors.into_iter().all(f64::is_finite) {
+            let sequence = record.sequence.clone();
+            return Err(CompareError::NonFinite { side, sequence });
+        }
         if map.insert(record.sequence.as_str(), record).is_some() {
             let sequence = record.sequence.clone();
             return Err(CompareError::DuplicateSequence { side, sequence });
