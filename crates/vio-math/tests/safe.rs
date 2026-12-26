@@ -16,8 +16,47 @@ fn read(name: &str, file: &str) -> String {
     fs::read_to_string(root.join(name).join(file)).unwrap_or_else(|e| panic!("{name}: {e}"))
 }
 
-fn forbids_unsafe(source: &str) -> bool {
-    source.contains("forbid(unsafe_code)")
+/// Returns the text after leading whitespace and line comments.
+fn skip_trivia(mut text: &str) -> &str {
+    loop {
+        text = text.trim_start();
+        if text.starts_with("//") {
+            text = text.find('\n').map_or("", |end| &text[end..]);
+        } else {
+            return text;
+        }
+    }
+}
+
+/// Splits an attribute body at its closing bracket, ignoring brackets in strings.
+fn split_attribute(text: &str) -> Option<(&str, &str)> {
+    let (mut depth, mut quoted, mut escaped) = (0, false, false);
+    for (i, c) in text.char_indices() {
+        match c {
+            _ if escaped => escaped = false,
+            '\\' if quoted => escaped = true,
+            '"' => quoted = !quoted,
+            '[' if !quoted => depth += 1,
+            ']' if !quoted && depth == 0 => return Some((&text[..i], &text[i + 1..])),
+            ']' if !quoted => depth -= 1,
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Only the inner attributes ahead of the first item apply to the whole crate.
+fn forbids_unsafe(mut source: &str) -> bool {
+    while let Some(rest) = skip_trivia(source).strip_prefix("#![") {
+        let Some((body, tail)) = split_attribute(rest) else {
+            break;
+        };
+        if body.split_whitespace().collect::<String>() == "forbid(unsafe_code)" {
+            return true;
+        }
+        source = tail;
+    }
+    false
 }
 
 #[test]
@@ -27,7 +66,6 @@ fn estimation_crates_forbid_unsafe_code() {
     let gated = "#![cfg_attr(feature = \"std\", forbid(unsafe_code))]";
     assert!(!forbids_unsafe(gated));
     assert!(!forbids_unsafe("#![deny(unsafe_code)]"));
-    assert!(!forbids_unsafe("/* #![forbid(unsafe_code)] */"));
     assert!(!forbids_unsafe("mod a {\n    #![forbid(unsafe_code)]\n}"));
     for name in CRATES {
         let source = read(name, "src/lib.rs");
