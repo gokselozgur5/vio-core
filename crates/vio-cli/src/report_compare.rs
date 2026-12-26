@@ -1,3 +1,4 @@
+use crate::metrics::validate_metrics;
 use crate::SequenceMetrics;
 use std::collections::BTreeMap;
 
@@ -11,8 +12,19 @@ pub enum ReportSide {
 /// Why two reports could not be compared.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CompareError {
-    DuplicateSequence { side: ReportSide, sequence: String },
-    NonFinite { side: ReportSide, sequence: String },
+    DuplicateSequence {
+        side: ReportSide,
+        sequence: String,
+    },
+    NonFinite {
+        side: ReportSide,
+        sequence: String,
+    },
+    /// A record that the metrics writers would refuse.
+    InvalidRecord {
+        side: ReportSide,
+        sequence: String,
+    },
 }
 
 /// Signed changes, candidate minus baseline, for one sequence.
@@ -48,6 +60,10 @@ fn by_sequence(
         if !errors.into_iter().all(f64::is_finite) {
             let sequence = record.sequence.clone();
             return Err(CompareError::NonFinite { side, sequence });
+        }
+        if validate_metrics(record).is_err() {
+            let sequence = record.sequence.clone();
+            return Err(CompareError::InvalidRecord { side, sequence });
         }
         if map.insert(record.sequence.as_str(), record).is_some() {
             let sequence = record.sequence.clone();
