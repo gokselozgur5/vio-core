@@ -47,8 +47,52 @@ fn assert_close(actual: [[f64; 3]; 3], expected: [[f64; 3]; 3]) {
     }
 }
 
+/// Hamilton product of `[w, x, y, z]` quaternions, rescaled to unit length.
+fn product([a, b, c, d]: [f64; 4], [e, f, g, h]: [f64; 4]) -> [f64; 4] {
+    let q = [
+        a * e - b * f - c * g - d * h,
+        a * f + b * e + c * h - d * g,
+        a * g - b * h + c * e + d * f,
+        a * h + b * g - c * f + d * e,
+    ];
+    let norm = q.iter().map(|x| x * x).sum::<f64>().sqrt();
+    q.map(|x| x / norm)
+}
+
 #[test]
 fn repeated_increment_matches_the_scaled_exponential() {
     let expected = rotation(STEPS[0].map(|x| x * CHAIN as f64));
     assert_close(chain(&STEPS[..1]), expected.matrix().into_rows());
+}
+
+#[test]
+fn alternating_increments_match_a_quaternion_chain() {
+    let steps = STEPS.map(|[x, y, z]| {
+        let angle = (x * x + y * y + z * z).sqrt();
+        let s = (angle / 2.0).sin() / angle;
+        [(angle / 2.0).cos(), s * x, s * y, s * z]
+    });
+    let [w, x, y, z] = steps
+        .iter()
+        .cycle()
+        .take(CHAIN)
+        .fold([1.0, 0.0, 0.0, 0.0], |q, &step| product(q, step));
+    let expected = [
+        [
+            1.0 - 2.0 * (y * y + z * z),
+            2.0 * (x * y - w * z),
+            2.0 * (x * z + w * y),
+        ],
+        [
+            2.0 * (x * y + w * z),
+            1.0 - 2.0 * (x * x + z * z),
+            2.0 * (y * z - w * x),
+        ],
+        [
+            2.0 * (x * z - w * y),
+            2.0 * (y * z + w * x),
+            1.0 - 2.0 * (x * x + y * y),
+        ],
+    ];
+    assert_close(chain(&STEPS), expected);
 }
