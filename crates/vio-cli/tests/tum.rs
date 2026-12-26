@@ -487,6 +487,21 @@ fn accepts_a_key_with_a_hash_after_a_calibration_list() {
 }
 
 #[test]
+fn accepts_a_quoted_key_with_a_hash_after_a_calibration_list() {
+    let from = "resolution: [512, 512]";
+    let keys = [r#""a #b""#, "'a #b'", r#""a \" #b""#, "'a'' #b'"];
+    let changed = keys.map(|key| CAMCHAIN.replace(from, &format!("{from}\n  {key}: 1")));
+    assert_loads("quoted-hash-key", &changed);
+}
+
+#[test]
+fn rejects_a_quoted_value_with_a_colon_in_its_comment() {
+    let from = "resolution: [512, 512]";
+    let to = "resolution: [512, 512]\n    \"999\" # a: b";
+    assert_rejected("quoted-comment", &[(from, to)]);
+}
+
+#[test]
 fn accepts_a_key_or_nested_mapping_after_a_calibration_list() {
     let from = "resolution: [512, 512]";
     let key = "resolution: [512, 512]\n  rostopic: /cam0";
