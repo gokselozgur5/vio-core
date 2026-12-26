@@ -66,3 +66,16 @@ fn estimation_manifests_have_no_forbidden_runtime_edge() {
         );
     }
 }
+
+#[test]
+fn other_toml_spellings_of_an_edge_are_seen() {
+    for manifest in [
+        "[dependencies.nalgebra]\nversion = \"0.33\"\n",
+        "[target.'cfg(unix)'.dependencies.nalgebra] # linear algebra\n",
+        "[dependencies]\nnalgebra.workspace = true\n",
+        "[dependencies]\nvio-la = { package = \"nalgebra\", version = \"0.33\" }\n",
+        "[dependencies.vio-la]\npackage = \"nalgebra\"\n",
+    ] {
+        assert_eq!(violations("vio-imu", manifest), ["nalgebra"], "{manifest}");
+    }
+}
