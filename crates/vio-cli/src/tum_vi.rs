@@ -282,7 +282,10 @@ fn mapping(text: &str) -> Result<&str, VioError> {
     let owned = owner.is_some_and(|line| {
         let column = key_column(line);
         let marker = line[column..].starts_with(['?', ':']);
-        marker || (column == indent && !line.starts_with("---"))
+        let text = &line[column..];
+        // Only a key without a value of its own can own the entries.
+        let key = opens_key(text) || text.starts_with(['{', '[']);
+        marker || (column == indent && key && !has_value(text))
     });
     if entries && !owned {
         return Err(VioError::InvalidParameter);
