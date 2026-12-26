@@ -1,6 +1,6 @@
 use vio_frontend::klt::{self, KltError};
 use vio_frontend::patch::{sample_bilinear, sample_patch, PatchSample};
-use vio_frontend::pyramid::GrayImage;
+use vio_frontend::pyramid::{build_pyramid, pyramid_len, GrayImage};
 use vio_frontend::track::{accumulate, track, PatchNormal, TrackError};
 
 const SIDE: usize = 67;
@@ -230,4 +230,48 @@ fn weak_texture_rejection_matches_scalar_klt() {
         map_klt(klt::track(&[weak], &[textured], center, center)),
         Err(TrackError::IllConditioned)
     );
+}
+
+#[test]
+fn vector_track_converges_when_steps_alternate() {
+    let scene = |cx: f64| -> [u8; SIDE * SIDE] {
+        core::array::from_fn(|i| {
+            let (x, y) = ((i % SIDE) as f64, (i / SIDE) as f64);
+            (35.0 + (x - cx).powi(2) + (y - 32.0).powi(2))
+                .min(230.0)
+                .round() as u8
+        })
+    };
+    for (from, to) in [(32.0, 32.25), (24.0, 22.25)] {
+        let (pixels, shifted) = (scene(from), scene(to));
+        let reference = GrayImage::new(&pixels, (SIDE, SIDE), SIDE).unwrap();
+        let target = GrayImage::new(&shifted, (SIDE, SIDE), SIDE).unwrap();
+        let center = (from, 32.0);
+        let vector = track(&[reference], &[target], center, center).unwrap();
+        let scalar = klt::track(&[reference], &[target], center, center).unwrap();
+        assert!((vector.0 - scalar.0).abs() < 1e-6, "x={}", vector.0);
+        assert!((vector.1 - scalar.1).abs() < 1e-6, "y={}", vector.1);
+        assert!((vector.0 - to).abs() < 0.02, "x={}", vector.0);
+        assert!((vector.1 - 32.0).abs() < 0.02, "y={}", vector.1);
+    }
+
+    // The coarse levels of this spot need the wider alternation bound.
+    let spot = |cx: f64| -> [u8; SIDE * SIDE] {
+        core::array::from_fn(|i| {
+            let (x, y) = ((i % SIDE) as f64, (i / SIDE) as f64);
+            let radius = (x - cx).powi(2) + (y - 32.0).powi(2);
+            (30.0 + 180.0 * (-radius / 6.0).exp()).round() as u8
+        })
+    };
+    let (pixels, shifted) = (spot(24.0), spot(25.5));
+    let len = pyramid_len((SIDE, SIDE), 3).unwrap();
+    let (mut first, mut second) = (vec![0; len], vec![0; len]);
+    let image = GrayImage::new(&pixels, (SIDE, SIDE), SIDE).unwrap();
+    let reference: Vec<_> = build_pyramid(image, 3, &mut first).unwrap().collect();
+    let image = GrayImage::new(&shifted, (SIDE, SIDE), SIDE).unwrap();
+    let target: Vec<_> = build_pyramid(image, 3, &mut second).unwrap().collect();
+    let center = (24.0, 32.0);
+    let (x, y) = track(&reference, &target, center, center).unwrap();
+    assert!((x - 25.5).abs() < 0.02, "x={x}");
+    assert!((y - 32.0).abs() < 0.02, "y={y}");
 }
