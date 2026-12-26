@@ -6,6 +6,7 @@ use vio_math::VioError;
 
 const WIDTH: usize = 9;
 const HEIGHT: usize = 7;
+const SOURCE_SIZE: [usize; 2] = [9, 7];
 
 fn dest() -> Pinhole<f64> {
     Pinhole::new(8.0, 8.0, 4.0, 3.0).unwrap()
@@ -23,8 +24,8 @@ fn independent<S: CameraModel<f64>>(source: &S, column: usize, row: usize) -> Re
     match source.project(&ray) {
         Ok(source)
             if source.into_iter().all(f64::is_finite)
-                && (0.0..=8.0).contains(&source[0])
-                && (0.0..=6.0).contains(&source[1]) =>
+                && (0.0..=(SOURCE_SIZE[0] - 1) as f64).contains(&source[0])
+                && (0.0..=(SOURCE_SIZE[1] - 1) as f64).contains(&source[1]) =>
         {
             RemapSample {
                 source,
@@ -36,7 +37,7 @@ fn independent<S: CameraModel<f64>>(source: &S, column: usize, row: usize) -> Re
 }
 fn filled<S: CameraModel<f64>>(source: &S) -> [RemapSample<f64>; WIDTH * HEIGHT] {
     let mut table = [RemapSample::invalid(); WIDTH * HEIGHT];
-    fill_undistort_map(source, &dest(), WIDTH, HEIGHT, &mut table).unwrap();
+    fill_undistort_map(source, &dest(), SOURCE_SIZE, WIDTH, HEIGHT, &mut table).unwrap();
     table
 }
 #[test]
@@ -75,7 +76,7 @@ fn invalid_sources_stay_outside_interpolation_support() {
     assert!(interior.into_iter().all(f64::is_finite));
     let wide = Pinhole::new(3.0, 3.0, 4.0, 3.0).unwrap();
     let mut kb_table = [RemapSample::invalid(); WIDTH * HEIGHT];
-    fill_undistort_map(&kb(), &wide, WIDTH, HEIGHT, &mut kb_table).unwrap();
+    fill_undistort_map(&kb(), &wide, SOURCE_SIZE, WIDTH, HEIGHT, &mut kb_table).unwrap();
     assert!(kb_table.iter().any(|sample| !sample.valid));
     assert!(kb_table
         .iter()
@@ -94,13 +95,15 @@ fn shifted(cx: f64, cy: f64) -> Pinhole<f64> {
 #[test]
 fn smaller_destination_keeps_sources_inside_the_source_image() {
     let mut table = [RemapSample::invalid(); 5 * 4];
-    fill_undistort_map(&shifted(6.5, 5.0), &shifted(2.0, 1.5), 5, 4, &mut table).unwrap();
+    let (source, dest) = (shifted(6.5, 5.0), shifted(2.0, 1.5));
+    fill_undistort_map(&source, &dest, [16, 12], 5, 4, &mut table).unwrap();
     assert!(table.iter().all(|sample| sample.valid));
 }
 #[test]
 fn larger_destination_rejects_sources_outside_the_source_image() {
     let mut table = [RemapSample::invalid(); WIDTH * HEIGHT];
-    fill_undistort_map(&shifted(3.5, 2.5), &dest(), WIDTH, HEIGHT, &mut table).unwrap();
+    let source = shifted(3.5, 2.5);
+    fill_undistort_map(&source, &dest(), [5, 4], WIDTH, HEIGHT, &mut table).unwrap();
     for (index, sample) in table.iter().enumerate() {
         let (column, row) = (index % WIDTH, index / WIDTH);
         let inside = (1..=4).contains(&column) && (1..=3).contains(&row);

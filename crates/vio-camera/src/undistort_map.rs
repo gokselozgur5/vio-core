@@ -69,8 +69,7 @@ pub(crate) fn remap_pixel<T, S, D>(
     dest: &D,
     column: usize,
     row: usize,
-    width: usize,
-    height: usize,
+    [source_width, source_height]: [usize; 2],
 ) -> RemapSample<T>
 where
     T: PixelCoord,
@@ -83,7 +82,8 @@ where
     };
     match source.project(&ray) {
         Ok(source)
-            if source.into_iter().all(Scalar::is_finite) && inside_image(source, width, height) =>
+            if source.into_iter().all(Scalar::is_finite)
+                && inside_image(source, source_width, source_height) =>
         {
             RemapSample {
                 source,
@@ -95,9 +95,13 @@ where
 }
 
 /// Fills a row-major table from destination unprojection and source projection.
+///
+/// `source_size` is the `[width, height]` of the image that will be sampled;
+/// `width` and `height` describe the destination table.
 pub fn fill_undistort_map<T, S, D>(
     source: &S,
     dest: &D,
+    source_size: [usize; 2],
     width: usize,
     height: usize,
     output: &mut [RemapSample<T>],
@@ -108,9 +112,12 @@ where
     D: CameraModel<T>,
 {
     table_len(width, height, output.len())?;
+    if source_size.contains(&0) {
+        return Err(VioError::InvalidParameter);
+    }
     for row in 0..height {
         for column in 0..width {
-            output[row * width + column] = remap_pixel(source, dest, column, row, width, height);
+            output[row * width + column] = remap_pixel(source, dest, column, row, source_size);
         }
     }
     Ok(())
