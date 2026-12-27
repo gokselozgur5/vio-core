@@ -31,6 +31,13 @@ fn default_options_give_up_early_at_the_exact_solution() {
 /// cost at the optimum is not zero. The other state columns are held by a unit
 /// diagonal.
 fn reprojection(target: &NavigationState) -> Result<NormalEquations<15>, LmError> {
+    noisy_reprojection(target, 1.0)
+}
+
+fn noisy_reprojection(
+    target: &NavigationState,
+    noise_factor: f64,
+) -> Result<NormalEquations<15>, LmError> {
     let camera = vio_camera::Pinhole::<f64>::new(200.0, 220.0, 160.0, 120.0).unwrap();
     let loss = vio_backend::RobustLoss::Huber { scale: 100.0 };
     let mut equations = NormalEquations::<15>::default();
@@ -41,6 +48,7 @@ fn reprojection(target: &NavigationState) -> Result<NormalEquations<15>, LmError
         (-0.2, -0.1, 5.0, -0.6),
     ] {
         let landmark = vio_backend::InverseDepthLandmark::new([x, y], 1.0 / depth).unwrap();
+        let noise = noise_factor * noise;
         let observed = [200.0 * x + 160.0 + noise, 220.0 * y + 120.0 - noise];
         let block = landmark
             .linearize(&camera, &Se3::identity(), &target.pose, observed)
@@ -68,6 +76,10 @@ fn solve(options: LmOptions) -> (LmStop, usize, f64) {
 }
 
 fn solve_from(options: LmOptions, offset: [f64; 15]) -> (LmStop, usize, f64) {
+    solve_noisy(options, offset, 1.0)
+}
+
+fn solve_noisy(options: LmOptions, offset: [f64; 15], noise: f64) -> (LmStop, usize, f64) {
     let mut initial = state();
     initial.apply_increment(&offset).unwrap();
     let mut window = KeyframeWindow::<1>::new();
@@ -77,7 +89,7 @@ fn solve_from(options: LmOptions, offset: [f64; 15]) -> (LmStop, usize, f64) {
         .optimize_lm_report(
             &[frame],
             options,
-            |window| reprojection(window.get(frame).unwrap()),
+            |window| noisy_reprojection(window.get(frame).unwrap(), noise),
             |_| trials += 1,
         )
         .unwrap();
@@ -166,4 +178,14 @@ fn large_initial_damping_does_not_look_like_a_small_decrease() {
         .optimize_lm_report(&[frame], options, evaluate, |_| {})
         .unwrap();
     assert!(cost < 1e-4, "{stop:?} at cost {cost}");
+}
+
+#[test]
+fn default_options_stall_at_round_off_cost() {
+    let mut offset = [0.0; 15];
+    offset[2] = 0.3;
+    let (stop, trials, cost) = solve_noisy(LmOptions::default(), offset, 0.0);
+    let (_, _, full_cost) = solve_noisy(disabled(), offset, 0.0);
+    assert_eq!(stop, LmStop::Stalled, "{trials} trials at cost {cost}");
+    assert_eq!(cost, full_cost);
 }
