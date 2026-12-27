@@ -2,6 +2,11 @@
 use std::{error::Error, io, num::NonZeroU64, process::ExitCode};
 use vio_cli::{parse_frame, parse_imu, replay, require_clean_streams, write_poses};
 use vio_cli::{DatasetAuditError, DatasetAuditReport, Frame, RecordError};
+const USAGE: &str = concat!(
+    "usage: vio-cli replay [--image-period-ns N] < INPUT\n",
+    "imu T WX WY WZ AX AY AZ (ns, rad/s, m/s²)\n",
+    "frame T WIDTH HEIGHT PIXEL... (ns, decimal grayscale bytes in row order)"
+);
 fn run() -> Result<(), Box<dyn Error>> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     let period_ns = match args.as_slice() {
@@ -13,12 +18,7 @@ fn run() -> Result<(), Box<dyn Error>> {
         _ => None,
     };
     let Some(period_ns) = period_ns else {
-        return Err(concat!(
-            "usage: vio-cli replay [--image-period-ns N] < INPUT\n",
-            "imu T WX WY WZ AX AY AZ (ns, rad/s, m/s²)\n",
-            "frame T WIDTH HEIGHT PIXEL... (ns, decimal grayscale bytes in row order)"
-        )
-        .into());
+        return Err(USAGE.into());
     };
     let input = io::read_to_string(io::stdin().lock())?;
     let mut imu = Vec::new();
