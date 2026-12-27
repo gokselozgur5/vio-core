@@ -1,7 +1,8 @@
 //! A fixed-capacity posting list of visual words, updated one keyframe at a
-//! time.
+//! time. [`Index::rank`] gives the result of `retrieve::rank` over the live
+//! keyframes.
 
-use crate::retrieve;
+use crate::retrieve::{self, Candidate, Keyframe};
 use vio_math::VioError;
 
 /// Keyframes of `WORDS`-word histograms in at most `SLOTS` slots.
@@ -52,6 +53,36 @@ impl<const WORDS: usize, const SLOTS: usize> Index<WORDS, SLOTS> {
             posting[slot] = 0.0;
         }
         Ok(())
+    }
+
+    /// `retrieve::rank` over the live keyframes, with the same arguments,
+    /// errors, ordering and tie rule. Keyframes that share no word with the
+    /// query are ranked too. The live histograms are gathered on the stack.
+    pub fn rank(
+        &self,
+        query_frame: u64,
+        query: &[f32],
+        exclusion: u64,
+        out: &mut [Candidate],
+    ) -> Result<usize, VioError> {
+        let mut histograms = [[0.0; WORDS]; SLOTS];
+        for (word, posting) in self.postings.iter().enumerate() {
+            for (histogram, &weight) in histograms.iter_mut().zip(posting) {
+                histogram[word] = weight;
+            }
+        }
+        let mut live = [Keyframe {
+            frame: 0,
+            histogram: &[],
+        }; SLOTS];
+        let mut len = 0;
+        for (&frame, histogram) in self.frames.iter().zip(&histograms) {
+            if let Some(frame) = frame {
+                live[len] = Keyframe { frame, histogram };
+                len += 1;
+            }
+        }
+        retrieve::rank(query_frame, query, &live[..len], exclusion, out)
     }
 
     fn slot(&self, frame: Option<u64>) -> Option<usize> {
