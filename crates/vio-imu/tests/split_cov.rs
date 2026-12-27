@@ -113,3 +113,16 @@ fn assert_ratios(image_ns: i64, expected: [[f64; 3]; 2]) {
 fn a_split_on_a_sample_matches_the_propagated_variance() {
     assert_ratios(10_000_000, [[1.0; 3]; 2]);
 }
+
+// The boundary is (s1 + s2) / 2, but the integrator takes it as independent of
+// s1 with the variance of one sample. With the weights (in ms) that the
+// trapezoid rule puts on s0, s1 and s2, the rotation before the image has
+// (5, 8.75, 1.25) where propagation assumes (5, 7.5, 2.5) on s0, s1 and the
+// boundary: 103.125 / 87.5 = 33/28. Velocity uses the same weights. Position
+// weights samples by the time left to the image: 6035.2 / 5703.1. After the
+// image the weights are (1.25, 3.75) against (2.5, 2.5): 15.625 / 12.5.
+#[test]
+fn a_split_between_samples_understates_the_variance_of_both_parts() {
+    let before = [33.0 / 28.0, 33.0 / 28.0, 1.0582];
+    assert_ratios(15_000_000, [before, [1.25; 3]]);
+}
