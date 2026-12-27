@@ -1,0 +1,37 @@
+use vio_frontend::pyramid::{build_pyramid, pyramid_len, GrayImage};
+use vio_frontend::stereo::{match_stereo, StereoMatchConfig};
+
+const SIDE: usize = 67;
+const SIZE: (usize, usize) = (SIDE, SIDE);
+const CONFIG: StereoMatchConfig = StereoMatchConfig {
+    min_disparity: 0.0,
+    max_disparity: 8.0,
+    max_row_error: 0.5,
+    max_return_distance: 0.2,
+};
+
+fn texture(x: f64, y: f64) -> f64 {
+    115.0 + 28.0 * (0.24 * x).sin() + 31.0 * (0.19 * y).cos() + 19.0 * (0.14 * (x + y)).sin()
+}
+
+fn rasterize(mut intensity: impl FnMut(f64, f64) -> f64) -> [u8; SIDE * SIDE] {
+    core::array::from_fn(|i| intensity((i % SIDE) as f64, (i / SIDE) as f64).round() as u8)
+}
+
+fn pyramid<'a>(pixels: &'a [u8], storage: &'a mut Vec<u8>) -> Vec<GrayImage<'a>> {
+    storage.resize(pyramid_len(SIZE, 3).unwrap(), 0);
+    let base = GrayImage::new(pixels, SIZE, SIDE).unwrap();
+    build_pyramid(base, 3, storage).unwrap().collect()
+}
+
+#[test]
+fn recovers_a_subpixel_disparity() {
+    let at = (33.2, 31.4);
+    let (left, right) = (rasterize(texture), rasterize(|x, y| texture(x + 4.35, y)));
+    let (mut a, mut b) = (Vec::new(), Vec::new());
+    let (left, right) = (pyramid(&left, &mut a), pyramid(&right, &mut b));
+    let found = match_stereo(&left, &right, at, 4.0, CONFIG).unwrap();
+    assert!((found.disparity - 4.35).abs() < 0.1);
+    assert_eq!(found.disparity, at.0 - found.right.0);
+    assert!((found.right.1 - at.1).abs() < 0.1);
+}
