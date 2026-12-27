@@ -37,6 +37,7 @@ Every numerical, algorithmic, or memory-boundary defect follows a strict two-com
 | --- | --- | --- |
 | Formatting | `cargo fmt --all -- --check` | Zero formatting diffs across all workspace crates |
 | Static lints | `cargo clippy --workspace --all-targets -- -D warnings` | Zero warnings; `#![forbid(unsafe_code)]` enforced outside `vio-ffi` |
+| Documentation | `RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps` | Zero rustdoc warnings, including broken intra-doc links |
 | Dependency audit | `cargo tree --edges normal` | Zero external runtime crates in `vio-math`..`vio-ffi`; zero C++/BLAS/LAPACK links |
 | Unit & Jacobian suite | `cargo test --workspace` | 100% pass across analytical vs. finite-difference Jacobian, nullspace, and PSD suites |
 | `no_std` compilation | `cargo check -p vio-math -p vio-camera -p vio-imu --no-default-features` | Core math, camera, and IMU crates compile cleanly without `std` |
