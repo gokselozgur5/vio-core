@@ -197,3 +197,24 @@ fn upside_down_right_camera_is_accepted_and_stays_upside_down() {
     let rectified = rectification.rect_from_right().act(&ray).unwrap();
     assert_eq!(rectified.into_rows(), [[-0.1], [-0.2], [1.0]]);
 }
+
+#[test]
+fn nearly_parallel_baseline_is_refused_up_to_the_floor() {
+    let refused = Err(VioError::InvalidParameter);
+    // The floor in double precision is 2^-26.
+    let double = |x: f64| StereoRectification::new(&pose([0.0; 3], [x, 0.0, 1.0]));
+    assert_eq!(double(0.999 * 2.0_f64.powi(-26)), refused);
+    assert!(double(1.001 * 2.0_f64.powi(-26)).is_ok());
+    // The floor in single precision is 2^-11.5.
+    let single = |x: f32| {
+        StereoRectification::new(&Se3 {
+            rot: So3::<f32>::identity(),
+            trans: Vec3::from_rows([[x], [0.0], [1.0]]),
+        })
+    };
+    assert_eq!(
+        single(0.999 * 3.452_669_8e-4),
+        Err(VioError::InvalidParameter)
+    );
+    assert!(single(1.001 * 3.452_669_8e-4).is_ok());
+}
