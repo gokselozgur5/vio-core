@@ -94,3 +94,18 @@ The bound is derived, not measured; only `w = 0.5` was replayed.
 
 The two parts also share the noise of `s1` and `s2`.
 The covariance between the parts is neither modelled nor covered by this bound, so combining them as independent can be further off.
+
+## 8. Cost of the Software Elementary Functions
+
+`vio-math` computes `sqrt`, `sin_cos` and `atan2` in software, so every caller pays this cost, including the hot loops that section 5 measures for #302.
+The `f64` functions against `std`, release profile, one run on a shared Apple M2 (`rustc 1.100.0`), independent calls with the results summed, best of 7 rounds of 1,000,000 calls.
+`sqrt` includes the final rounding correction.
+The ratio is the main figure; the times move with machine load, and calls chained on each other's results cost differently.
+
+| Function | `vio-math` (ns per call) | `std` (ns per call) | Ratio |
+| --- | --- | --- | --- |
+| `sqrt` | 13.39 | 0.96 | 14.00 |
+| `sin_cos` | 53.79 | 4.52 | 11.90 |
+| `atan2` | 18.27 | 7.68 | 2.38 |
+
+Command: `cargo test --release -p vio-math --test elementary_cost -- --ignored --nocapture`
