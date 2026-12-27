@@ -33,6 +33,16 @@ fn refuses_what_is_not_a_rotation() {
     assert_eq!(So3::from_measured(skewed, TOLERANCE), refused);
     let reflection = diagonal(1.0, 1.0, -1.0);
     assert_eq!(So3::from_measured(reflection, TOLERANCE), refused);
+    let unit_rows = Matrix::from_rows([[1.0, 0.0, 0.0], [0.6, 0.8, 0.0], [0.0, 0.0, 1.0]]);
+    assert_eq!(So3::from_measured(unit_rows, TOLERANCE), refused);
+}
+
+#[test]
+fn reports_a_singular_matrix_inside_the_tolerance() {
+    assert_eq!(
+        So3::from_measured(diagonal(1.0, 1.0, 0.0), 1.0),
+        Err(VioError::SingularMatrix)
+    );
 }
 
 #[test]
