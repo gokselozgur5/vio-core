@@ -106,6 +106,8 @@ fn parse_row(line: usize, row: &str, places: usize) -> Result<TimedPose, Traject
 /// The first column declares the time unit: `timestamp_ns` holds integer
 /// nanoseconds and `timestamp_s` holds decimal seconds.
 ///
+/// One byte order mark (U+FEFF) at the start of the file is ignored.
+///
 /// A rotation is accepted when every dot product of its rows is within `1e-6`
 /// of the identity and its determinant is positive. It is then projected onto
 /// the nearest rotation. Other matrices return [`TrajectoryError::InvalidPose`].
@@ -118,6 +120,7 @@ pub fn read_poses(input: impl BufRead) -> Result<Vec<TimedPose>, TrajectoryError
     let mut lines = input.lines();
     let header = lines.next().ok_or(TrajectoryError::InvalidHeader)?;
     let header = header.map_err(TrajectoryError::Io)?;
+    let header = header.strip_prefix('\u{feff}').unwrap_or(&header);
     let places = match header.split_once(',') {
         Some(("timestamp_ns", POSE_COLUMNS)) => 0,
         Some(("timestamp_s", POSE_COLUMNS)) => 9,
