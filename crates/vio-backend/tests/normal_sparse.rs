@@ -1,4 +1,5 @@
 use vio_backend::{NormalEquations, RobustLoss};
+use vio_math::VioError;
 
 fn noise(seed: &mut u32) -> f64 {
     *seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
@@ -50,5 +51,24 @@ fn matches_add_block_on_random_blocks() {
             .unwrap();
         dense.add_block(loss, &residual, &rows).unwrap();
         assert_eq!(sparse, dense, "block {block}");
+    }
+}
+
+#[test]
+fn rejects_bad_columns_and_overflow_without_a_change() {
+    let loss = RobustLoss::Huber { scale: 10.0 };
+    let mut system = NormalEquations::<3>::default();
+    system
+        .add_block_at(loss, &[2.0], &[2, 0], &[[3.0, 5.0]])
+        .unwrap();
+    let before = system.clone();
+    for (columns, jacobian, expected) in [
+        ([1, 1], [[1.0, 1.0]], VioError::InvalidParameter),
+        ([0, 3], [[1.0, 1.0]], VioError::InvalidParameter),
+        ([0, 1], [[1e200, 1e200]], VioError::NonFiniteInput),
+    ] {
+        let result = system.add_block_at(loss, &[1.0], &columns, &jacobian);
+        assert_eq!(result, Err(expected), "columns {columns:?}");
+        assert_eq!(system, before, "columns {columns:?}");
     }
 }
