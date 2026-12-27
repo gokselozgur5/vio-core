@@ -1,4 +1,4 @@
-use vio_frontend::klt::{track, track_with_skips};
+use vio_frontend::klt::{track, track_forward_backward, track_with_skips};
 use vio_frontend::pyramid::{build_pyramid, pyramid_len, GrayImage};
 
 const SIZE: (usize, usize) = (752, 480);
@@ -13,7 +13,13 @@ fn noise(x: i64, y: i64, seed: u64) -> f64 {
 
 /// Fixed-seed value noise with more amplitude at longer wavelengths.
 fn texture(x: f64, y: f64) -> f64 {
-    let octaves = [(4.0, 30.0), (8.0, 40.0), (16.0, 50.0), (32.0, 60.0), (64.0, 70.0)];
+    let octaves = [
+        (4.0, 30.0),
+        (8.0, 40.0),
+        (16.0, 50.0),
+        (32.0, 60.0),
+        (64.0, 70.0),
+    ];
     let mut value = 128.0;
     for (seed, (cell, amplitude)) in octaves.into_iter().enumerate() {
         let (gx, gy) = (x / cell, y / cell);
@@ -56,4 +62,24 @@ fn tracks_a_feature_close_to_the_border() {
         assert!((x - at.0 - 0.25).abs() < 0.1, "{at:?}: x={x}");
         assert!((y - at.1).abs() < 0.1, "{at:?}: y={y}");
     }
+}
+
+#[test]
+fn returns_from_a_coarsest_level_narrower_than_a_window() {
+    // Level three of a 64 pixel image is 8 pixels wide.
+    let size = (64, 64);
+    let render = |dx: f64| -> Vec<u8> {
+        (0..64 * 64)
+            .map(|i| texture((i % 64) as f64 - dx, (i / 64) as f64).round() as u8)
+            .collect()
+    };
+    let (still, moved) = (render(0.0), render(10.0));
+    let len = pyramid_len(size, 4).unwrap();
+    let (mut a, mut b) = (vec![0; len], vec![0; len]);
+    let build = |pixels, out| build_pyramid(GrayImage::new(pixels, size, 64).unwrap(), 4, out);
+    let reference: Vec<_> = build(&still, &mut a).unwrap().collect();
+    let target: Vec<_> = build(&moved, &mut b).unwrap().collect();
+    // The estimate overshoots, so both earlier backward starts fail and reach the clamp.
+    let result = track_forward_backward(&reference, &target, (8.5, 32.0), (36.0, 32.0), 0.5);
+    assert!(result.is_err(), "{result:?}");
 }
