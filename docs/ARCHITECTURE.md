@@ -50,7 +50,7 @@ Solid arrows are dependencies in the manifests today and dashed arrows are plann
 | `crates/vio-cli/src/` & `crates/vio-viz/src/` | `euroc.rs`, `tum_vi.rs`, `metrics.rs`, `main.rs` / planned (#79-#83): `scene.rs`, `frustum.rs` | Offline dataset evaluation (`std`) and `v0.7.0` WebGPU visualization surfaces (`vio-viz` is planned, #79-#83). |
 
 - **Thin `lib.rs` rule:** Every crate's `lib.rs` contains only crate-level lint attributes, `mod` declarations, and `pub use` re-exports so parallel feature branches never contend over implementation code in root files.
-- **Right-perturbation convention:** All manifold Jacobians use right-tangent updates ($R \oplus \delta\theta = R \operatorname{Exp}(\delta\theta)$ and $T \oplus \delta\xi = T \operatorname{Exp}(\delta\xi)$ with $\delta\xi = [\delta\rho^\top, \delta\theta^\top]^\top \in \mathbb{R}^6$).
+- **Right-perturbation convention:** All manifold Jacobians use right-tangent updates ($`R \oplus \delta\theta = R \mathrm{Exp}(\delta\theta)`$ and $`T \oplus \delta\xi = T \mathrm{Exp}(\delta\xi)`$ with $`\delta\xi = [\delta\rho^\top, \delta\theta^\top]^\top \in \mathbb{R}^6`$).
 
 ## 3. Locked Core Rust Public Contracts
 
