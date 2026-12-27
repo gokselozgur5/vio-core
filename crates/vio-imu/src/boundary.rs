@@ -51,6 +51,14 @@ macro_rules! impl_span {
             /// interpolation of the two that bracket it. An image on an end
             /// leaves that part empty.
             ///
+            /// An interpolated boundary is a weighted sum of its two neighbours,
+            /// but covariance propagation takes it as an independent sample.
+            /// To first order and for independent samples, the true covariance
+            /// of either part is therefore up to twice the reported one. The
+            /// parts also share noise. That correlation is not reported, so
+            /// their covariances must not be combined as independent. See
+            /// `docs/VERIFICATION.md`, section 7.
+            ///
             /// Returns `InvalidParameter` for a timestamp outside the span.
             pub fn split_at(&self, image_ns: i64) -> Result<(Self, Self), VioError> {
                 if image_ns < self.first.timestamp_ns || image_ns > self.last.timestamp_ns {
