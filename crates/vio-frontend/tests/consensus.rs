@@ -55,3 +55,36 @@ fn parallel_normals_keep_the_original_model_and_mask() {
     assert_eq!(bits(kept.model), bits(original.model));
     assert_eq!(mask, [true, true, false]);
 }
+
+#[test]
+fn a_refit_that_loses_inliers_is_rejected() {
+    let mut matches = [[0.0, 0.0, 2.0], [0.0, 1.0, 3.0], [1.0, -1.0, 4.0], [1.0; 3]].map(moved);
+    matches[3].destination = ray([1.0, 2.0, 1.0]);
+    let original = estimate(ray([1.0, 0.0, 0.0]), 3);
+    let mut mask = [true; 4];
+    let rotation = So3::identity();
+    let kept = refine_two_point(&matches, &rotation, 1e-8, original, &mut mask).unwrap();
+    assert_eq!((kept, mask), (original, [true; 4]));
+}
+
+#[test]
+fn seeded_noise_refit_lowers_the_summed_squared_residual() {
+    use vio_frontend::ransac::{XorShift64, DEFAULT_SEED};
+
+    let mut rng = XorShift64::new(DEFAULT_SEED);
+    let mut noise = || ((rng.next_u64() >> 11) as f64 / (1_u64 << 53) as f64 - 0.5) * 2e-2;
+    let matches = core::array::from_fn::<_, 12, _>(|i| {
+        let point = [i as f64 - 5.0, (i % 5) as f64 - 2.0, 3.0 + (i % 3) as f64];
+        let mut pair = moved(point);
+        let destination = pair.destination.into_rows();
+        pair.destination = ray(destination.map(|[v]| v + noise()));
+        pair
+    });
+    let rotation = So3::identity();
+    let model = matches[0].translation_direction(&matches[1], &rotation);
+    let original = estimate(model.unwrap(), 12);
+    let mut mask = [true; 12];
+    let refined = refine_two_point(&matches, &rotation, 2.0, original, &mut mask).unwrap();
+    assert_eq!((refined.inlier_count, mask), (12, [true; 12]));
+    assert!(cost(&matches, &refined.model) < cost(&matches, &original.model));
+}
