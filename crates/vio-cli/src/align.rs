@@ -122,6 +122,39 @@ pub fn align_rigid(
     transform_from_centroids(rot, source_center, target_center)
 }
 
+/// Fits a heading and a translation from estimated pose translations onto the reference.
+///
+/// z is the gravity axis of both tracks. Only the angle about z is fitted, so a
+/// tilt of the estimate against gravity stays in the error. This is the choice
+/// for a visual-inertial estimate. Correspondences follow input order, at least
+/// three poses are needed, and scale is held at one.
+pub fn align_heading(
+    estimated: &[TimedPose],
+    reference: &[TimedPose],
+) -> Result<Se3<f64>, AlignError> {
+    let (source, target) = correspondences(estimated, reference)?;
+    let source_center = centroid(&source)?;
+    let target_center = centroid(&target)?;
+    let (mut a, mut b, mut p, mut q) = (0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64);
+    for (from, to) in source.iter().zip(&target) {
+        let e = [from[0] - source_center[0], from[1] - source_center[1]];
+        let r = [to[0] - target_center[0], to[1] - target_center[1]];
+        a += e[0] * r[0] + e[1] * r[1];
+        b += e[0] * r[1] - e[1] * r[0];
+        p += e[0] * e[0] + e[1] * e[1];
+        q += r[0] * r[0] + r[1] * r[1];
+    }
+    if ![a, b, p, q].into_iter().all(f64::is_finite) {
+        return Err(AlignError::NonFiniteInput);
+    }
+    // Below the rounding level of the two sums the angle is noise.
+    if a.hypot(b) <= f64::EPSILON * source.len() as f64 * (p + q) {
+        return Err(AlignError::Unobservable);
+    }
+    let rot = So3::exp(&Vec3::from_rows([[0.0], [0.0], [b.atan2(a)]]))?;
+    transform_from_centroids(rot, source_center, target_center)
+}
+
 /// Fits a similarity transform from estimated pose translations onto the reference.
 ///
 /// Correspondences follow input order. Unlike [`align_rigid`], scale is fitted.
