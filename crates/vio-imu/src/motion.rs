@@ -42,6 +42,8 @@ pub struct MotionIntegrator<T: Scalar = EstimatorScalar> {
     // Cross covariance of the state with the noise of the last sample, which
     // the next interval reads again.
     shared: Matrix<T, 9, 6>,
+    // Whether a saturating call has already counted the reading in `last`.
+    boundary_counted: bool,
     rotation_gyro_bias_jacobian: Matrix<T, 3, 3>,
     velocity_gyro_bias_jacobian: Matrix<T, 3, 3>,
     velocity_accel_bias_jacobian: Matrix<T, 3, 3>,
@@ -75,6 +77,7 @@ impl<T: Scalar + From<u8>> MotionIntegrator<T> {
             noise: None,
             covariance: MotionCovariance::zero(),
             shared: Matrix::zeros(),
+            boundary_counted: false,
             rotation_gyro_bias_jacobian: Matrix::zeros(),
             velocity_gyro_bias_jacobian: Matrix::zeros(),
             velocity_accel_bias_jacobian: Matrix::zeros(),
@@ -146,6 +149,7 @@ impl<T: Scalar + From<u8>> MotionIntegrator<T> {
         self.last = None;
         self.covariance = MotionCovariance::zero();
         self.shared = Matrix::zeros();
+        self.boundary_counted = false;
         self.rotation_gyro_bias_jacobian = Matrix::zeros();
         self.velocity_gyro_bias_jacobian = Matrix::zeros();
         self.velocity_accel_bias_jacobian = Matrix::zeros();
@@ -305,8 +309,9 @@ macro_rules! impl_integrate {
             /// A raw gyroscope or accelerometer reading above its limit, judged
             /// before the bias is subtracted, is scaled back to the limit along
             /// its direction. The noise added by every interval with a clamped
-            /// reading at either end is multiplied by `inflation`. A boundary
-            /// sample shared with the previous call is not counted again.
+            /// reading at either end is multiplied by `inflation`. Only a
+            /// boundary sample that the previous saturating call already counted
+            /// is left out of the count.
             ///
             /// Returns `InvalidParameter` for an inflation that is below one or
             /// not finite. The other errors are those of `integrate`, except
@@ -382,7 +387,7 @@ macro_rules! impl_integrate {
                     let (start_rate, start_force, start_clamped) =
                         self.measure(&pair[0], inflation)?;
                     let (end_rate, end_force, end_clamped) = self.measure(&pair[1], inflation)?;
-                    if index == 0 && self.last.is_none() {
+                    if index == 0 && !self.boundary_counted {
                         count += start_clamped;
                     }
                     count += end_clamped;
@@ -466,6 +471,7 @@ macro_rules! impl_integrate {
                 self.velocity_accel_bias_jacobian = Matrix::from_rows(accel_velocity);
                 self.position_accel_bias_jacobian = Matrix::from_rows(accel_position);
                 self.last = samples.last().copied();
+                self.boundary_counted = inflation.is_some();
                 Ok(count)
             }
         }
