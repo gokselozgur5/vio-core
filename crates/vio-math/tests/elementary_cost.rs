@@ -2,7 +2,12 @@
 
 #![forbid(unsafe_code)]
 
+use std::hint::black_box;
+use std::time::Instant;
 use vio_math::{checked_atan2, checked_sin_cos, Scalar};
+
+const CALLS: usize = 1_000_000;
+const ROUNDS: usize = 7;
 
 /// Arguments `(a, b)` in one turn; `atan2` takes them shifted into all four quadrants.
 fn inputs() -> Vec<(f64, f64)> {
@@ -46,5 +51,39 @@ fn software_functions_agree_with_std() {
         ] {
             assert!((ours - theirs).abs() < 1e-12, "{ours} {theirs} at {a} {b}");
         }
+    }
+}
+
+/// Nanoseconds per call of `f` on independent inputs, summed, best of `ROUNDS`.
+fn time(inputs: &[(f64, f64)], f: impl Fn(f64, f64) -> f64) -> f64 {
+    (0..ROUNDS)
+        .map(|_| {
+            let inputs = black_box(inputs);
+            let mut sum = 0.0;
+            let clock = Instant::now();
+            for &(a, b) in inputs.iter().cycle().take(CALLS) {
+                sum += f(a, b);
+            }
+            black_box(sum);
+            clock.elapsed().as_secs_f64() * 1e9 / CALLS as f64
+        })
+        .fold(f64::INFINITY, f64::min)
+}
+
+#[test]
+#[ignore = "timing measurement; run in release with --ignored --nocapture"]
+fn elementary_cost_against_std() {
+    let inputs = inputs();
+    for (name, ours, theirs) in [
+        ("sqrt", time(&inputs, our_sqrt), time(&inputs, std_sqrt)),
+        (
+            "sin_cos",
+            time(&inputs, our_sin_cos),
+            time(&inputs, std_sin_cos),
+        ),
+        ("atan2", time(&inputs, our_atan2), time(&inputs, std_atan2)),
+    ] {
+        let ratio = ours / theirs;
+        println!("{name}: vio-math {ours:.2} ns, std {theirs:.2} ns, ratio {ratio:.2}");
     }
 }
