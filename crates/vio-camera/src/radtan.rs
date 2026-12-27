@@ -81,8 +81,9 @@ where
     ///
     /// Returns `InvalidProjection` at or past the radius where the radial
     /// distortion stops growing. The tangential terms are left out of that
-    /// limit, so it also refuses a point where the determinant of
-    /// [`Self::distortion_jacobian`] is not positive.
+    /// limit, so it also refuses a point unless the determinant of
+    /// [`Self::distortion_jacobian`] is positive on the whole segment from the
+    /// axis to it.
     pub fn project(&self, camera: &Pinhole<T>, point: &Vec3<T>) -> Result<[T; 2], VioError> {
         let [x, y] = Self::normalized_point(point)?;
         self.check_radial_limit([x, y])?;
@@ -190,8 +191,12 @@ where
         }
     }
 
-    /// Refuses a point where the tangential terms have folded the distortion,
-    /// so the determinant of its Jacobian is not positive.
+    /// Refuses a point at or past a fold of the tangential terms: the
+    /// determinant of the Jacobian must be positive at the point and on the
+    /// whole segment from the axis to it. A segment that cannot be decided
+    /// within the subdivision depth is refused.
+    ///
+    /// Gap: when the segment polynomial overflows, only the point is checked.
     fn check_fold(&self, point: [T; 2]) -> Result<(), VioError> {
         let [_, _, p1, p2] = self.coefficients;
         if p1 == T::ZERO && p2 == T::ZERO {
@@ -205,16 +210,18 @@ where
             .map(Scalar::abs)
             .fold(T::ONE, |m, v| if v > m { v } else { m });
         let [[a, b], [c, d]] = rows.map(|row| row.map(|value| value / scale));
-        if a * d - b * c > T::ZERO {
-            Ok(())
-        } else {
-            Err(VioError::InvalidProjection)
+        if a * d - b * c <= T::ZERO {
+            return Err(VioError::InvalidProjection);
         }
+        let segment = self.segment_determinant(point);
+        if segment.into_iter().all(Scalar::is_finite) && !positive(segment, MAX_DEPTH) {
+            return Err(VioError::InvalidProjection);
+        }
+        Ok(())
     }
 
     /// Bernstein coefficients on `t` in `[0, 1]`, times 280, of the determinant
     /// of the distortion Jacobian at `t * (x, y)`, of degree 8 in `t`.
-    #[allow(dead_code)]
     fn segment_determinant(&self, [x, y]: [T; 2]) -> [T; 9] {
         let [k1, k2, p1, p2] = self.coefficients;
         let two = T::ONE + T::ONE;
@@ -301,7 +308,7 @@ where
     /// radius for every nonzero target; `k1 > 0` and `k2 < 0`, from inside
     /// the inflection radius. The first result, error included, is returned
     /// when the retry finds no such root either.
-    /// A root that the tangential terms have folded is not refused here.
+    /// A root at or past a fold of the tangential terms is not refused here.
     /// Returns `SingularMatrix` for an ill-conditioned Jacobian and
     /// `ConvergenceFailure` when the forward residual remains too large.
     pub fn undistort(&self, target: [T; 2]) -> Result<[T; 2], VioError> {
@@ -404,6 +411,34 @@ where
         }
         estimate
     }
+}
+
+/// Halvings of the segment before an undecided determinant is refused.
+const MAX_DEPTH: u32 = 12;
+
+/// Whether the polynomial with Bernstein coefficients `d` is positive on its
+/// interval, splitting it at one half while the coefficients do not decide.
+fn positive<T>(mut d: [T; 9], depth: u32) -> bool
+where
+    T: Scalar + Add<Output = T> + Mul<Output = T> + Div<Output = T>,
+{
+    if d.iter().all(|&value| value > T::ZERO) {
+        return true;
+    }
+    // The end coefficients are the values of the polynomial at the ends.
+    if d[0] <= T::ZERO || d[8] <= T::ZERO || depth == 0 {
+        return false;
+    }
+    let half = T::ONE / (T::ONE + T::ONE);
+    let (mut left, mut right) = (d, d);
+    for k in 1..=8 {
+        for i in 0..=8 - k {
+            d[i] = half * d[i] + half * d[i + 1];
+        }
+        left[k] = d[0];
+        right[8 - k] = d[8 - k];
+    }
+    positive(left, depth - 1) && positive(right, depth - 1)
 }
 
 /// Pinhole camera with radial-tangential distortion.
