@@ -1,5 +1,7 @@
+use vio_frontend::klt::{track_forward_backward, KltError};
 use vio_frontend::pyramid::{build_pyramid, pyramid_len, GrayImage};
-use vio_frontend::stereo::{match_stereo, StereoMatchConfig};
+use vio_frontend::stereo::{match_stereo, StereoMatchConfig, StereoMatchError};
+use vio_math::VioError;
 
 const SIDE: usize = 67;
 const SIZE: (usize, usize) = (SIDE, SIDE);
@@ -34,4 +36,36 @@ fn recovers_a_subpixel_disparity() {
     assert!((found.disparity - 4.35).abs() < 0.1);
     assert_eq!(found.disparity, at.0 - found.right.0);
     assert!((found.right.1 - at.1).abs() < 0.1);
+}
+
+#[test]
+fn rejects_a_vertical_shift_the_tracker_accepts() {
+    let at = (33.2, 31.4);
+    let (left, right) = (
+        rasterize(texture),
+        rasterize(|x, y| texture(x + 4.35, y - 1.5)),
+    );
+    let (mut a, mut b) = (Vec::new(), Vec::new());
+    let (left, right) = (pyramid(&left, &mut a), pyramid(&right, &mut b));
+    assert!(track_forward_backward(&left, &right, at, (at.0 - 4.0, at.1), 0.2).is_ok());
+    assert_eq!(
+        match_stereo(&left, &right, at, 4.0, CONFIG),
+        Err(StereoMatchError::RowMismatch)
+    );
+}
+
+#[test]
+fn rejects_covered_and_unsupported_features() {
+    let left = rasterize(texture);
+    let covered = rasterize(|_, _| 60.0);
+    let (mut a, mut b) = (Vec::new(), Vec::new());
+    let (left, covered) = (pyramid(&left, &mut a), pyramid(&covered, &mut b));
+    assert_eq!(
+        match_stereo(&left, &covered, (33.2, 31.4), 4.0, CONFIG),
+        Err(StereoMatchError::Track(KltError::IllConditioned))
+    );
+    assert!(matches!(
+        match_stereo(&left, &left, (2.0, 31.4), 0.0, CONFIG),
+        Err(StereoMatchError::Track(KltError::Sampling(_)))
+    ));
 }
