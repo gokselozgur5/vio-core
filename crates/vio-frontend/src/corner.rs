@@ -96,33 +96,14 @@ fn retain_corner(
     Ok(())
 }
 
-/// Detects FAST-9 corners with vector scoring and a scalar tail.
+/// Detects FAST-9 corners by forwarding to the scalar detector of `fast.rs`.
 ///
-/// A score must strictly exceed the threshold. Neighbor suppression and
-/// output order match the scalar detector. Incomplete vector tails stay
-/// inside the visible row.
+/// The name is kept for callers. The score, suppression, output order and
+/// error rules are those of `fast::detect_corners`.
 pub fn detect_corners(
     image: GrayImage<'_>,
     threshold: u8,
     output: &mut [FastCorner],
 ) -> Result<usize, FastError> {
-    let (width, height) = image.size();
-    let mut count = 0;
-    for y in 3..height.saturating_sub(3) {
-        let x_end = width.saturating_sub(3);
-        let mut x = 3;
-        while x + LANES <= x_end {
-            let scores = score_lanes(image, x, y);
-            for (lane, score) in scores.into_iter().enumerate() {
-                retain_corner(image, x + lane, y, score, threshold, output, &mut count)?;
-            }
-            x += LANES;
-        }
-        while x < x_end {
-            let score = corner_score(image, x, y);
-            retain_corner(image, x, y, score, threshold, output, &mut count)?;
-            x += 1;
-        }
-    }
-    Ok(count)
+    fast::detect_corners(image, threshold, output)
 }
