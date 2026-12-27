@@ -222,7 +222,12 @@ where
 
     /// Bernstein coefficients on `t` in `[0, 1]`, times 280, of the determinant
     /// of the distortion Jacobian at `t * (x, y)`, of degree 8 in `t`.
-    fn segment_determinant(&self, [x, y]: [T; 2]) -> [T; 9] {
+    fn segment_determinant(&self, point: [T; 2]) -> [T; 9] {
+        bernstein(self.determinant_powers(point))
+    }
+
+    /// Power coefficients in `t`, lowest degree first, of the same determinant.
+    fn determinant_powers(&self, [x, y]: [T; 2]) -> [T; 9] {
         let [k1, k2, p1, p2] = self.coefficients;
         let two = T::ONE + T::ONE;
         let three = two + T::ONE;
@@ -232,7 +237,7 @@ where
         let (a, b) = (k1 * r2, k2 * r2 * r2);
         let m = p1 * y + p2 * x;
         let tangential = four * four * m * m - four * r2 * (p1 * p1 + p2 * p2);
-        bernstein([
+        [
             T::ONE,
             eight * m,
             four * a + tangential,
@@ -242,7 +247,7 @@ where
             eight * a * b,
             T::ZERO,
             (four + T::ONE) * b * b,
-        ])
+        ]
     }
 
     /// Recovers a unit camera-frame bearing on the local inverse branch.
