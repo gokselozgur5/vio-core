@@ -36,3 +36,14 @@ fn rotated_and_shifted_copy_has_no_error() {
     assert_eq!(report.alignment, AteAlignment::Rigid);
     assert_eq!(report.transform.scale, 1.0);
 }
+
+#[test]
+fn scaled_copy_reports_the_scale_applied_to_the_estimate() {
+    let doubled = REFERENCE.map(|point| point.map(|value| 2.0 * value));
+    let report =
+        absolute_trajectory_error(&track(doubled), &track(REFERENCE), AteAlignment::Similarity)
+            .unwrap();
+    assert!(report.rmse < 1e-9, "rmse {}", report.rmse);
+    assert_eq!(report.alignment, AteAlignment::Similarity);
+    assert!((report.transform.scale - 0.5).abs() < 1e-12);
+}
