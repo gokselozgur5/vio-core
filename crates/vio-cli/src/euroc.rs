@@ -118,6 +118,8 @@ fn io_error(path: &Path, source: std::io::Error) -> EurocError {
 
 fn csv_rows(path: &Path) -> Result<Vec<(usize, String)>, EurocError> {
     let text = std::fs::read_to_string(path).map_err(|source| io_error(path, source))?;
+    // A byte order mark would keep a `#` header from being read as a comment.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
     Ok(text
         .lines()
         .enumerate()
