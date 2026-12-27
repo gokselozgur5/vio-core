@@ -53,3 +53,31 @@ fn jacobian_agrees_with_central_differences() {
         }
     }
 }
+
+#[test]
+fn every_image_pixel_round_trips() {
+    let model = euroc();
+    for v in 0..480 {
+        for u in 0..752 {
+            let pixel = [f64::from(u), f64::from(v)];
+            let ray = model.unproject(&pixel).unwrap();
+            assert_near(&model.project(&ray).unwrap(), &pixel, 1e-9);
+        }
+    }
+}
+
+#[test]
+fn single_precision_implements_the_camera_model() {
+    fn round_trip(model: impl CameraModel<f32>) {
+        let pixel = [100.0, 80.0];
+        let ray = model.unproject(&pixel).unwrap();
+        let norm: f32 = ray.into_rows().iter().map(|[v]| v * v).sum();
+        assert!((norm - 1.0).abs() <= 1e-6);
+        let actual = model.project(&ray).unwrap();
+        assert!((0..2).all(|i| (actual[i] - pixel[i]).abs() <= 1e-3));
+    }
+    round_trip(PinholeRadTan::new(
+        Pinhole::new(458.654, 457.296, 367.215, 248.375).unwrap(),
+        RadTan::new([-0.283_408_1, 0.073_959_07, 0.000_193_59, 1.761_871_1e-5]).unwrap(),
+    ));
+}
