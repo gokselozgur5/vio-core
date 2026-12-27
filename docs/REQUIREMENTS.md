@@ -45,7 +45,7 @@ This document defines the normative functional, numerical, determinism, resource
 
 | Fault Condition | Detection Threshold | Mandatory Estimator Response |
 | --- | --- | --- |
-| Non-finite or saturated IMU sample | `NaN`/`Inf`, $\Delta t \le 0$, $\|\omega\| > 35\text{ rad/s}$, or $\|a\| > 160\text{ m/s}^2$ | Reject or clamp sample, inflate pre-integration noise covariance, and return `VioError::InvalidImuSample` if timestamps regress. |
+| Non-finite or saturated IMU sample | `NaN`/`Inf`, $\Delta t \le 0$, $\|\omega\| > 35\text{ rad/s}$, or $\|a\| > 160\text{ m/s}^2$ | Reject or clamp sample, inflate pre-integration noise covariance, and return `VioError::NonMonotonicTimestamp` if timestamps regress. |
 | Pure rotation / zero-parallax motion | Median tracked ray parallax `< 0.5 deg` across candidate keyframe | Suppress new landmark triangulation, retain non-keyframe visual tracks, and marginalize oldest non-anchor frame instead of corrupting scale. |
 | Visual tracking starvation | Tracked inlier count `< 12` for more than `0.5 s` | Transition to short-horizon IMU dead-reckoning, freeze marginalization prior updates, and trigger visual-inertial re-initialization once features recover. |
 | Singular or indefinite normal equations | Cholesky diagonal pivot $\le 10^{-12}$ during LM iteration | Escalate Levenberg-Marquardt damping $\lambda \leftarrow 10\lambda$ up to 5 retries; if still singular, discard step and preserve last valid manifold state. |
