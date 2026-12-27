@@ -405,3 +405,20 @@ where
         Err(VioError::NonFiniteInput)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{moment, ScaleOps};
+
+    // REQ-014: the series applies below 1e-3, so 1e-3 itself takes the recurrence.
+    #[test]
+    fn log_scale_of_exactly_1e_3_uses_the_closed_form_in_f64() {
+        let sigma = 1.0e-3_f64;
+        let raised = sigma.exp_finite().unwrap();
+        let mut expected = sigma.expm1_finite().unwrap() / sigma;
+        for n in [1.0, 2.0] {
+            expected = (raised - n * expected) / sigma;
+        }
+        assert_eq!(moment(sigma, 2).unwrap().to_bits(), expected.to_bits());
+    }
+}
