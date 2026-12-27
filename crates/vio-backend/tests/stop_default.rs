@@ -1,4 +1,4 @@
-use vio_backend::{KeyframeWindow, LmOptions, LmStop, NavigationState, NormalEquations};
+use vio_backend::{KeyframeWindow, LmError, LmOptions, LmStop, NavigationState, NormalEquations};
 use vio_math::{Se3, Vec3};
 
 fn state() -> NavigationState {
@@ -23,6 +23,79 @@ fn default_options_give_up_early_at_the_exact_solution() {
             |_| trials += 1,
         )
         .unwrap();
-    assert_ne!(stop, LmStop::TrialLimit);
-    assert!(trials <= 6, "{trials} trials");
+    assert_eq!(stop, LmStop::Stalled);
+    assert_eq!(trials, 5);
+}
+
+/// Target pose seen through four landmarks with inconsistent pixels, so the
+/// cost at the optimum is not zero. The other state columns are held by a unit
+/// diagonal.
+fn reprojection(target: &NavigationState) -> NormalEquations<15> {
+    let camera = vio_camera::Pinhole::<f64>::new(200.0, 220.0, 160.0, 120.0).unwrap();
+    let loss = vio_backend::RobustLoss::Huber { scale: 100.0 };
+    let mut equations = NormalEquations::<15>::default();
+    for (x, y, depth, noise) in [
+        (0.1, 0.2, 2.0, 0.5),
+        (-0.1, 0.3, 3.0, -0.4),
+        (0.2, -0.3, 4.0, 0.3),
+        (-0.2, -0.1, 5.0, -0.6),
+    ] {
+        let landmark = vio_backend::InverseDepthLandmark::new([x, y], 1.0 / depth).unwrap();
+        let observed = [200.0 * x + 160.0 + noise, 220.0 * y + 120.0 - noise];
+        let block = landmark
+            .linearize(&camera, &Se3::identity(), &target.pose, observed)
+            .unwrap();
+        let jacobian = block.target.into_rows().map(|pose| {
+            let mut row = [0.0; 15];
+            row[..6].copy_from_slice(&pose);
+            row
+        });
+        equations
+            .add_block(loss, &block.residual, &jacobian)
+            .unwrap();
+    }
+    for (column, row) in equations.hessian.iter_mut().enumerate().skip(6) {
+        row[column] = 1.0;
+    }
+    equations
+}
+
+fn solve(options: LmOptions) -> (LmStop, usize, f64) {
+    let mut initial = state();
+    let mut offset = [0.0; 15];
+    offset[0] = 0.1;
+    offset[4] = -0.05;
+    initial.apply_increment(&offset).unwrap();
+    let mut window = KeyframeWindow::<1>::new();
+    let frame = window.insert(initial).unwrap();
+    let mut trials = 0;
+    let (stop, cost) = window
+        .optimize_lm_report(
+            &[frame],
+            options,
+            |window| Ok(reprojection(window.get(frame).unwrap())),
+            |_| trials += 1,
+        )
+        .unwrap();
+    (stop, trials, cost)
+}
+
+fn disabled() -> LmOptions {
+    LmOptions {
+        cost_tolerance: None,
+        max_rejected: None,
+        ..LmOptions::default()
+    }
+}
+
+#[test]
+fn default_options_reach_the_same_cost_in_fewer_trials() {
+    let (stop, trials, cost) = solve(LmOptions::default());
+    let (full_stop, full_trials, full_cost) = solve(disabled());
+    assert_eq!(full_stop, LmStop::TrialLimit);
+    assert_eq!(full_trials, LmOptions::default().max_trials);
+    assert_eq!(stop, LmStop::SmallDecrease);
+    assert!(trials < full_trials, "{trials} trials");
+    assert!(full_cost > 0.0);
+    assert!((cost - full_cost).abs() <= 1e-6 * full_cost);
 }
