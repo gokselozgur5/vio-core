@@ -31,7 +31,15 @@ jobs:
       - run: cargo test --locked -p vio-ffi --features panic-injection --test isolation
       - name: Run the default tests next to a panic-injection build
         run: cargo test --locked -p vio-ffi
-      - run: cargo check --locked -p vio-math --no-default-features --target thumbv7em-none-eabihf
+      - name: Check the no_std crates on a bare-metal target
+        run: >-
+          cargo check --locked --no-default-features --target thumbv7em-none-eabihf
+          -p vio-math
+          -p vio-camera
+          -p vio-imu
+          -p vio-frontend
+          -p vio-backend
+          -p vio-loop
       - name: Check normal dependencies
         run: |
           tree=$(cargo tree --locked -p vio-math --edges normal)
