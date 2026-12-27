@@ -172,16 +172,17 @@ pub fn track_with_skips(
 
 /// Tracks a feature in both directions and checks its return distance.
 ///
-/// The backward pass starts at `forward - (estimate - origin)`, so it uses
-/// the caller's motion prediction in reverse; with `estimate == origin` it
-/// starts at the forward endpoint. If the pass from that predicted start lacks
+/// The backward pass starts at `forward - (estimate - origin)`, so it uses the
+/// caller's motion prediction in reverse; with `estimate == origin` it starts
+/// at the forward endpoint. If the pass from that predicted start lacks
 /// sampling support, as an overshoot near the border can cause, it is retried
 /// from the forward endpoint under the same return limit. If that retry fails
 /// too, a third pass starts at the predicted start clamped into the area with
 /// sampling support at the coarsest level, leaving an axis unchanged if that
 /// level has no such area; if it also fails, the retry's error is returned.
-/// Either pass may skip coarse levels as [`track`] does. Returns the forward position and the Euclidean distance between
-/// the original and returned positions, both in level-zero pixels.
+/// Every pass may skip coarse levels as [`track`] does. Returns the forward
+/// position and the Euclidean distance between the original and returned
+/// positions, both in level-zero pixels.
 ///
 /// A prediction starts the backward pass nearer the origin, which can lower
 /// the return distance of an occluded patch. It can also let the forward pass
