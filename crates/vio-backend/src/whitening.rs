@@ -2,6 +2,8 @@ use core::ops::{Div, Mul, Sub};
 
 use vio_math::{Cholesky, Scalar, VioError};
 
+use crate::state::KEYFRAME_STATE_DIM;
+
 /// Solves the forward system L x = residual for covariance L L^T.
 fn whiten<T, const N: usize>(
     factor: &Cholesky<T, N>,
@@ -31,7 +33,7 @@ pub(crate) fn whiten_inertial<T>(
     bias_factor: &Cholesky<T, 6>,
     motion: [vio_math::Vec3<T>; 3],
     bias: [vio_math::Vec3<T>; 2],
-) -> Result<[T; 15], VioError>
+) -> Result<[T; KEYFRAME_STATE_DIM], VioError>
 where
     T: Scalar + core::ops::Add<Output = T> + Div<Output = T> + Mul<Output = T> + Sub<Output = T>,
 {
@@ -42,7 +44,7 @@ where
         core::array::from_fn(|i| motion[i / 3][i % 3][0]),
     )?;
     let bias = whiten(bias_factor, core::array::from_fn(|i| bias[i / 3][i % 3][0]))?;
-    let mut residual = [T::ZERO; 15];
+    let mut residual = [T::ZERO; KEYFRAME_STATE_DIM];
     residual[..9].copy_from_slice(&motion);
     residual[9..].copy_from_slice(&bias);
     Ok(residual)

@@ -1,5 +1,6 @@
 use crate::{
     imu::{difference, relative_motion},
+    state::KEYFRAME_STATE_DIM,
     whitening::whiten_inertial,
     NavigationState,
 };
@@ -62,7 +63,7 @@ macro_rules! impl_factor {
                 end: &NavigationState<$scalar>,
                 span_ns: [i64; 2],
                 gravity: Vec3<$scalar>,
-            ) -> Result<[$scalar; 15], VioError> {
+            ) -> Result<[$scalar; KEYFRAME_STATE_DIM], VioError> {
                 if span_ns != self.span_ns {
                     return Err(VioError::InvalidParameter);
                 }
