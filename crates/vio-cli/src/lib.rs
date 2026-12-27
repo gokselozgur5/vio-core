@@ -31,7 +31,7 @@ pub use drift::{distance_drift, DriftError, DriftReport};
 pub use euroc::{
     load_euroc, CameraCalibration, EurocError, EurocSequence, ImageRecord, StereoView,
 };
-pub use evaluate::EvaluateError;
+pub use evaluate::{evaluate_tracks, EvaluateError};
 pub use events::{validate_timeline, Frame, ReplayError};
 pub use gap_interp::interpolate_ground_truth;
 pub use input::{parse_frame, parse_imu, FrameRecord, RecordError};
