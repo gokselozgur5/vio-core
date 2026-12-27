@@ -101,6 +101,10 @@ impl<T: Scalar + From<u8>> MotionIntegrator<T> {
 
     /// Returns preintegrated uncertainty. It starts at zero and is propagated
     /// when the integrator is constructed with measurement noise.
+    ///
+    /// It is clamped once at the end of each integration call. Negative
+    /// eigenvalues of at most 16 machine epsilons of the scalar type times the
+    /// largest entry magnitude may remain.
     pub fn covariance(&self) -> MotionCovariance<T> {
         self.covariance
     }
