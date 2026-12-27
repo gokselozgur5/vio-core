@@ -30,10 +30,49 @@ fn rotate<const N: usize>(a: &mut [[f64; N]; N], basis: &mut [[f64; N]; N], p: u
     a[q][p] = 0.0;
 }
 
+// True when an LDL factorization with diagonal pivoting shows no negative
+// eigenvalue beyond rounding and no gradient outside the range of the Hessian.
+fn needs_no_conditioning<const N: usize>(mut a: [[f64; N]; N], mut b: [f64; N]) -> bool {
+    if !a.iter().flatten().chain(&b).all(|x| x.is_finite()) {
+        return false;
+    }
+    let unit = N as f64 * f64::EPSILON;
+    // Rounding is judged per row, so one stiff mode cannot hide a weak one.
+    let mut h: [f64; N] = core::array::from_fn(|i| unit * a[i][i].abs());
+    let g = unit * b.iter().fold(0.0, |m: f64, x| m.max(x.abs()));
+    let mut k = 0;
+    while k < N {
+        let live = (k..N).filter(|&i| a[i][i] > h[i]);
+        let Some(p) = live.max_by(|&i, &j| a[i][i].total_cmp(&a[j][j])) else {
+            break;
+        };
+        a.swap(k, p);
+        a.iter_mut().for_each(|row| row.swap(k, p));
+        b.swap(k, p);
+        h.swap(k, p);
+        let (head, tail) = a.split_at_mut(k + 1);
+        let (pivot, value) = (&head[k], b[k]);
+        for (row, rest) in tail.iter_mut().zip(&mut b[k + 1..]) {
+            let factor = row[k] / pivot[k];
+            for (x, y) in row[k + 1..].iter_mut().zip(&pivot[k + 1..]) {
+                *x -= factor * y;
+            }
+            *rest -= factor * value;
+        }
+        k += 1;
+    }
+    // What is left must vanish; a NaN fails both comparisons.
+    let root = h.map(Scalar::sqrt);
+    (k..N).all(|i| (k..N).all(|j| a[i][j].abs() <= root[i] * root[j]) && b[i].abs() <= g)
+}
+
 // The Schur complement provides a finite, exactly symmetric input.
 pub(crate) fn clamp_spectrum<const N: usize>(
     quadratic: &mut NormalEquations<N>,
 ) -> Result<(), VioError> {
+    if needs_no_conditioning(quadratic.hessian, quadratic.gradient) {
+        return quadratic.validate_finite();
+    }
     let mut a = quadratic.hessian;
     let mut basis = Matrix::<f64, N, N>::identity().into_rows();
     // Cyclic Jacobi sweeps avoid searching the full matrix for each rotation.
