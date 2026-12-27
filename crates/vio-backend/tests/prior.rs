@@ -277,6 +277,27 @@ fn a_large_gradient_does_not_hide_a_weak_one_in_a_zero_mode() {
 }
 
 #[test]
+fn a_large_gradient_elsewhere_keeps_a_weak_one_in_a_coupled_zero_mode() {
+    let mut window = KeyframeWindow::<2>::new();
+    let evicted = window.insert(state()).unwrap();
+    let retained = window.insert(state()).unwrap();
+    let mut batch = NormalEquations::<30>::default();
+    for (i, row) in batch.hessian[..16].iter_mut().enumerate() {
+        row[i] = 1.0;
+    }
+    batch.hessian[16][16..18].copy_from_slice(&[1.0, 1.0]);
+    batch.hessian[17][16..18].copy_from_slice(&[1.0, 1.0]);
+    batch.gradient[15] = 1e12;
+    batch.gradient[16] = 1e-3;
+    let prior = window
+        .marginalize_frame::<30, 15, 1>(&[evicted, retained], evicted, &batch)
+        .unwrap();
+    let gradient = prior.quadratic().gradient;
+    assert_eq!(gradient[0], 1e12);
+    assert!(gradient[1..3].iter().all(|g| (g - 5e-4).abs() < 1e-17));
+}
+
+#[test]
 fn conditioning_removes_gradient_in_a_rotated_exact_zero_mode() {
     let mut window = KeyframeWindow::<2>::new();
     let evicted = window.insert(state()).unwrap();
