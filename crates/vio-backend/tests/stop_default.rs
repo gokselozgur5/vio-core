@@ -139,3 +139,31 @@ fn solve_result(options: LmOptions) -> Result<LmStop, LmError> {
     let frame = window.insert(state()).unwrap();
     window.optimize_lm(&[frame], options, |_| reprojection(&state()), |_| {})
 }
+
+#[test]
+fn large_initial_damping_does_not_look_like_a_small_decrease() {
+    let mut initial = state();
+    initial.velocity = Vec3::from_rows([[1.0], [0.0], [0.0]]);
+    let mut window = KeyframeWindow::<1>::new();
+    let frame = window.insert(initial).unwrap();
+    let options = LmOptions {
+        initial_damping: 1e8,
+        ..LmOptions::default()
+    };
+    let evaluate = |window: &KeyframeWindow<1>| {
+        let x = window.get(frame).unwrap().velocity.into_rows()[0][0];
+        let mut equations = NormalEquations::<15> {
+            cost: 0.5 * x * x,
+            ..NormalEquations::default()
+        };
+        equations.gradient[6] = x;
+        for (column, row) in equations.hessian.iter_mut().enumerate() {
+            row[column] = 1.0;
+        }
+        Ok(equations)
+    };
+    let (stop, cost) = window
+        .optimize_lm_report(&[frame], options, evaluate, |_| {})
+        .unwrap();
+    assert!(cost < 1e-4, "{stop:?} at cost {cost}");
+}
