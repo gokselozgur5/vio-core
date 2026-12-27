@@ -1,5 +1,6 @@
 use super::{FrameRecord, ReplayError, StreamError, StreamReplay, TimedPose};
 use crate::replay::{delta_at_time, pose_from_delta};
+use std::collections::VecDeque;
 use vio_imu::{MotionIntegrator, MotionSample};
 use vio_math::Vec3;
 
@@ -8,7 +9,7 @@ pub(super) struct StreamState {
     resident: usize,
     pub(super) peak_resident: usize,
     origin_ns: Option<i64>,
-    imu: Vec<MotionSample<f64>>,
+    imu: VecDeque<MotionSample<f64>>,
     start: Option<MotionSample<f64>>,
     end: Option<MotionSample<f64>>,
     motion: Option<MotionIntegrator<f64>>,
@@ -29,7 +30,7 @@ impl StreamState {
             resident: 0,
             peak_resident: 0,
             origin_ns: None,
-            imu: Vec::new(),
+            imu: VecDeque::new(),
             start: None,
             end: None,
             motion: None,
@@ -75,7 +76,7 @@ impl StreamState {
         }
         self.last_imu_ns = Some(sample.timestamp_ns);
         self.imu_seen += 1;
-        self.imu.push(sample);
+        self.imu.push_back(sample);
         if self.start.is_none() {
             self.start = Some(sample);
             self.emit_ready()?;
@@ -90,8 +91,8 @@ impl StreamState {
 
     fn advance_window(&mut self) -> Result<(), StreamError> {
         self.motion = self.at_end.clone();
-        self.imu.remove(0);
-        self.start = self.imu.first().copied();
+        self.imu.pop_front();
+        self.start = self.imu.front().copied();
         self.end = self.imu.get(1).copied();
         self.at_end = None;
         self.release();
