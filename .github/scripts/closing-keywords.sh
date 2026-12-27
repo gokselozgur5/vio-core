@@ -4,8 +4,9 @@
 # a keyword is allowed only on a line of its own.
 set -euo pipefail
 
-keyword='(close[sd]?|fix(e[sd])?|resolve[sd]?):?[[:space:]]+#[0-9]+'
-anywhere="(^|[^[:alnum:]_])$keyword"
+ref='(#|gh-|[[:alnum:]_.-]+/[[:alnum:]_.-]+#|https?://github\.com/[[:alnum:]_.-]+/[[:alnum:]_.-]+/issues/)[0-9]+'
+keyword="(close[sd]?|fix(e[sd])?|resolve[sd]?):?[[:space:]]+$ref"
+anywhere="(^|[^[:alnum:]])$keyword"
 own_line="^[[:space:]]*$keyword[[:space:]]*\.?[[:space:]]*$"
 
 text=$(tr -d '\r')
