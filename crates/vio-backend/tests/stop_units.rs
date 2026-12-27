@@ -22,7 +22,7 @@ fn bias_quadratic(window: &KeyframeWindow<1>, frame: FrameHandle) -> NormalEquat
 }
 
 /// Returns the stop reason, the observed trials and the final bias gradient entry.
-fn solve(gradient_tolerance: f64) -> (LmStop, Vec<LmTrial>, f64) {
+fn solve(options: LmOptions) -> (LmStop, Vec<LmTrial>, f64) {
     let mut window = KeyframeWindow::<1>::new();
     let frame = window
         .insert(NavigationState {
@@ -32,10 +32,6 @@ fn solve(gradient_tolerance: f64) -> (LmStop, Vec<LmTrial>, f64) {
             accel_bias: Vec3::zeros(),
         })
         .unwrap();
-    let options = LmOptions {
-        gradient_tolerance: Some(gradient_tolerance),
-        ..LmOptions::default()
-    };
     let mut trials = Vec::new();
     let stop = window
         .optimize_lm::<15>(
@@ -51,7 +47,10 @@ fn solve(gradient_tolerance: f64) -> (LmStop, Vec<LmTrial>, f64) {
 
 #[test]
 fn tolerance_above_the_bias_entry_converges_while_the_bias_is_unsettled() {
-    let (stop, trials, gradient) = solve(1e-3);
+    let (stop, trials, gradient) = solve(LmOptions {
+        gradient_tolerance: Some(1e-3),
+        ..LmOptions::default()
+    });
     assert_eq!(stop, LmStop::Converged);
     assert!(trials.is_empty());
     assert_eq!(gradient, BIAS_ERROR);
@@ -59,7 +58,10 @@ fn tolerance_above_the_bias_entry_converges_while_the_bias_is_unsettled() {
 
 #[test]
 fn tolerance_below_the_bias_entry_converges_only_after_the_bias_moves() {
-    let (stop, trials, gradient) = solve(1e-5);
+    let (stop, trials, gradient) = solve(LmOptions {
+        gradient_tolerance: Some(1e-5),
+        ..LmOptions::default()
+    });
     assert!(!trials.is_empty());
     assert_eq!(stop, LmStop::Converged);
     assert!(gradient.abs() <= 1e-5);
