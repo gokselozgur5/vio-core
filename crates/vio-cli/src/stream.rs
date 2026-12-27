@@ -87,6 +87,8 @@ enum Record {
 }
 
 /// Replays timestamped records while retaining at most `max_resident` samples.
+///
+/// One byte order mark at the start of the input is ignored.
 pub fn replay_stream(
     input: impl std::io::BufRead,
     max_resident: usize,
@@ -96,7 +98,9 @@ pub fn replay_stream(
     }
     let mut state = WindowState::new(max_resident);
     for (offset, line) in input.lines().enumerate() {
-        let Some(record) = parse_line(&line?, offset + 1)? else {
+        let line = line?;
+        let marked = line.strip_prefix('\u{feff}').filter(|_| offset == 0);
+        let Some(record) = parse_line(marked.unwrap_or(&line), offset + 1)? else {
             continue;
         };
         state.retain()?;
