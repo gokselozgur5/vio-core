@@ -211,12 +211,14 @@ where
 
     /// Recovers normalized coordinates using at most 20 Newton updates.
     /// The solve starts at the distorted coordinates and finds a local root.
+    /// With `k1 > 0` and `k2 < 0`, the start is first pulled inside the
+    /// inflection radius of the distorted radius, to stay on the near branch.
     /// Returns `SingularMatrix` for an ill-conditioned Jacobian and
     /// `ConvergenceFailure` when the forward residual remains too large.
     pub fn undistort(&self, target: [T; 2]) -> Result<[T; 2], VioError> {
         const MAX_UPDATES: usize = 20;
         let tolerance = (T::EPSILON + T::EPSILON) + (T::EPSILON + T::EPSILON);
-        let mut estimate = target;
+        let mut estimate = self.initial_estimate(target);
         for updates in 0..=MAX_UPDATES {
             let [x, y] = self.distort(estimate)?;
             let residual = [x - target[0], y - target[1]];
@@ -250,6 +252,24 @@ where
             estimate[1] = estimate[1] - (a * ry - c * rx) / determinant;
         }
         Err(VioError::ConvergenceFailure)
+    }
+
+    fn initial_estimate(&self, [x, y]: [T; 2]) -> [T; 2] {
+        let [k1, k2, _, _] = self.coefficients;
+        if k1 <= T::ZERO || k2 >= T::ZERO {
+            return [x, y];
+        }
+        let two = T::ONE + T::ONE;
+        let three = two + T::ONE;
+        let ten = three * three + T::ONE;
+        // Squared radius at the inflection of the distorted radius.
+        let inflection = T::ZERO - three * k1 / (ten * k2);
+        let r2 = x * x + y * y;
+        if r2 <= inflection {
+            return [x, y];
+        }
+        let shrink = (inflection / r2).sqrt();
+        [x * shrink, y * shrink]
     }
 }
 
