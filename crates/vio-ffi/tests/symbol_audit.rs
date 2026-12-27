@@ -1,6 +1,8 @@
 #![forbid(unsafe_code)]
 #![cfg(all(not(miri), any(target_os = "linux", target_os = "macos")))]
 
+mod support;
+
 use std::collections::BTreeSet;
 use std::env;
 use std::fs;
@@ -87,6 +89,7 @@ fn debug_library() -> PathBuf {
             let library = sibling_output.join(&name);
             if fs::symlink_metadata(&sibling_output).is_ok_and(|metadata| metadata.is_dir())
                 && is_library(&library)
+                && support::has_panic_hook(&library) == cfg!(feature = "panic-injection")
             {
                 libraries.push(library);
             }
