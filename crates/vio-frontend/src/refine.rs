@@ -72,12 +72,28 @@ fn fit(
     inliers: &[bool],
 ) -> Result<Vec3<f64>, VioError> {
     let mut sum = [[0.0; 3]; 3];
+    let mut first: Option<Vec3<f64>> = None;
+    let mut independent = false;
     for (pair, _) in matches.iter().zip(inliers).filter(|(_, &used)| used) {
         let normal = pair.epipolar_normal(rotation)?;
+        let length = normal.checked_norm()?;
+        if length * length > f64::EPSILON {
+            match first {
+                Some(reference) => {
+                    let sine = reference.cross(&normal)?.checked_norm()?
+                        / (reference.checked_norm()? * length);
+                    independent |= sine * sine > f64::EPSILON;
+                }
+                None => first = Some(normal),
+            }
+        }
         let n = normal.into_rows().map(|[v]| v);
         for (row, a) in sum.iter_mut().zip(n) {
             row.iter_mut().zip(n).for_each(|(entry, b)| *entry += a * b);
         }
+    }
+    if !independent {
+        return Err(VioError::SingularMatrix);
     }
     let shift = (sum[0][0] + sum[1][1] + sum[2][2]) * 1e-12;
     let factor = Cholesky::factor(&Matrix::from_rows(sum), shift)?;
