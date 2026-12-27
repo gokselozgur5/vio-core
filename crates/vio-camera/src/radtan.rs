@@ -164,6 +164,10 @@ where
     /// derivative of the distorted radius.
     fn radial_limit(&self) -> Option<T> {
         let [k1, k2, _, _] = self.coefficients;
+        // The distorted radius never stops growing.
+        if k1 >= T::ZERO && k2 >= T::ZERO {
+            return None;
+        }
         let two = T::ONE + T::ONE;
         let three = two + T::ONE;
         let nine = three * three;
