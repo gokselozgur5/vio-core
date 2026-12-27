@@ -2,7 +2,7 @@
 //! time. [`Index::rank`] gives the result of `retrieve::rank` over the live
 //! keyframes.
 
-use crate::retrieve::{self, Candidate, Keyframe};
+use crate::retrieve::{self, Candidate};
 use vio_math::VioError;
 
 /// Keyframes of `WORDS`-word histograms in at most `SLOTS` slots.
@@ -57,7 +57,7 @@ impl<const WORDS: usize, const SLOTS: usize> Index<WORDS, SLOTS> {
 
     /// `retrieve::rank` over the live keyframes, with the same arguments,
     /// errors, ordering and tie rule. Keyframes that share no word with the
-    /// query are ranked too. The live histograms are gathered on the stack.
+    /// query are ranked too. The stack it needs does not grow with `WORDS`.
     pub fn rank(
         &self,
         query_frame: u64,
@@ -65,24 +65,32 @@ impl<const WORDS: usize, const SLOTS: usize> Index<WORDS, SLOTS> {
         exclusion: u64,
         out: &mut [Candidate],
     ) -> Result<usize, VioError> {
-        let mut histograms = [[0.0; WORDS]; SLOTS];
-        for (word, posting) in self.postings.iter().enumerate() {
-            for (histogram, &weight) in histograms.iter_mut().zip(posting) {
-                histogram[word] = weight;
+        let query_sum = retrieve::total(query)?;
+        if query.len() != WORDS && self.frames.iter().any(Option::is_some) {
+            return Err(VioError::InvalidParameter);
+        }
+        // Both walks take the words in ascending order, as `retrieve::rank` does.
+        let mut sums = [0.0; SLOTS];
+        for posting in &self.postings {
+            for (sum, &weight) in sums.iter_mut().zip(posting) {
+                *sum += weight;
             }
         }
-        let mut live = [Keyframe {
-            frame: 0,
-            histogram: &[],
-        }; SLOTS];
+        let mut apart = [0.0; SLOTS];
+        for (posting, &wanted) in self.postings.iter().zip(query) {
+            for ((apart, &weight), &sum) in apart.iter_mut().zip(posting).zip(&sums) {
+                *apart += retrieve::term(wanted, query_sum, weight, sum);
+            }
+        }
         let mut len = 0;
-        for (&frame, histogram) in self.frames.iter().zip(&histograms) {
-            if let Some(frame) = frame {
-                live[len] = Keyframe { frame, histogram };
-                len += 1;
+        for ((&frame, &sum), &apart) in self.frames.iter().zip(&sums).zip(&apart) {
+            let Some(frame) = frame else { continue };
+            if frame.abs_diff(query_frame) > exclusion {
+                let score = retrieve::score(query_sum, sum, apart);
+                len = retrieve::place(out, len, Candidate { frame, score });
             }
         }
-        retrieve::rank(query_frame, query, &live[..len], exclusion, out)
+        Ok(len)
     }
 
     fn slot(&self, frame: Option<u64>) -> Option<usize> {
