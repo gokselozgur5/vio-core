@@ -112,3 +112,14 @@ fn rejects_nearly_collinear_inliers() {
     let got = verify_loop(1.0, &line(1.0), &line(2.0), &mut [0.0; 12], CONFIG);
     assert_eq!(got, Err(LoopGateError::InsufficientSupport));
 }
+
+#[test]
+fn accepts_a_planar_cloud() {
+    let source: Vec<_> = (0..12)
+        .map(f64::from)
+        .map(|i| vec3(i % 5.0, i % 3.0, 0.0))
+        .collect();
+    let target: Vec<_> = source.iter().map(|p| truth().act(p).unwrap()).collect();
+    let fit = verify_loop(0.9, &source, &target, &mut [0.0; 12], CONFIG).unwrap();
+    assert!((fit.scale - 1.5).abs() < 1e-9);
+}
