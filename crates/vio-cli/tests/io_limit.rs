@@ -1,7 +1,9 @@
 #![forbid(unsafe_code)]
 
 use std::io::Cursor;
-use vio_cli::{parse_frame, parse_imu, replay, replay_stream, FrameRecord, TimedPose};
+use vio_cli::{
+    parse_frame, parse_imu, replay, replay_stream, FrameRecord, ReplayError, StreamError, TimedPose,
+};
 use vio_imu::MotionSample;
 
 fn generated_trace(samples: usize) -> String {
@@ -139,4 +141,29 @@ imu 3000000 0 0 0 0 0 9.81
     let error = replay_stream(Cursor::new(trace.as_bytes()), 8).unwrap_err();
     let text = error.to_string();
     assert!(text.contains("InvalidImuSample"), "{text}");
+}
+
+#[test]
+fn rejects_a_frame_before_the_first_imu_sample() {
+    let trace = "\
+frame 0 1 1 0
+imu 1000000 0 0 0 0 0 9.81
+imu 2000000 0 0 0 0 0 9.81
+";
+    let error = replay_stream(Cursor::new(trace.as_bytes()), 8).unwrap_err();
+    assert!(
+        matches!(error, StreamError::Replay(ReplayError::FrameOutsideImuSpan)),
+        "{error}"
+    );
+}
+
+#[test]
+fn matches_batch_with_many_frames_buffered_ahead_of_imu() {
+    let mut trace = String::from("imu 0 0 0 0 0 0 9.81\n");
+    for timestamp_ns in 1..=2_000 {
+        trace.push_str(&format!("frame {timestamp_ns} 1 1 0\n"));
+    }
+    trace.push_str("imu 5000000 0 0 0 0 0 9.81\n");
+    let streamed = replay_stream(Cursor::new(trace.as_bytes()), 4_096).unwrap();
+    assert_eq!(streamed.poses, in_memory(&trace));
 }
