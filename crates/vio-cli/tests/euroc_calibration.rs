@@ -75,6 +75,20 @@ fn rejects_a_repeated_key_and_a_non_rigid_transform() {
 }
 
 #[test]
+fn accepts_a_rotation_within_the_gram_tolerance() {
+    // Gram error 8e-6 is inside 1e-5, while det - 1 = 1.2e-5 is not.
+    let scaled = CAM.replace(
+        "data: [1, 0, 0, 0.1, 0, 1, 0, 0.2, 0, 0, 1,",
+        "data: [1.000004, 0, 0, 0.1, 0, 1.000004, 0, 0.2, 0, 0, 1.000004,",
+    );
+    assert_ne!(scaled, CAM);
+    let root = fixture("scaled", &scaled);
+    let camera = load_euroc(&root).unwrap().cam0;
+    assert_eq!(camera.t_bs[0], [1.000004, 0.0, 0.0, 0.1]);
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
 fn rejects_a_list_that_belongs_to_a_nested_key() {
     let nested = CAM.replace("intrinsics: [", "intrinsics:\n  bad: [");
     assert_ne!(nested, CAM);
