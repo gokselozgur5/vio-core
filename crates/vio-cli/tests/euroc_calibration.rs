@@ -82,6 +82,14 @@ fn rejects_a_list_that_belongs_to_a_nested_key() {
 }
 
 #[test]
+fn accepts_a_byte_order_mark_before_the_first_key() {
+    let root = fixture("bom", &format!("\u{feff}{CAM}"));
+    let camera = load_euroc(&root).unwrap().cam0;
+    assert_eq!(camera.intrinsics, [100.0, 110.0, 2.0, 1.5]);
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
 fn loads_a_list_on_the_next_line_and_over_several_lines() {
     let split = "intrinsics:\n  [100.0, 110.0,\n   2.0, 1.5]";
     let cam0 = CAM.replace("intrinsics: [100.0, 110.0, 2.0, 1.5]", split);
