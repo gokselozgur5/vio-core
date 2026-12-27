@@ -9,7 +9,14 @@ impl LmOptions {
         if self.initial_damping <= 0.0 || !(0.0..1.0).contains(&self.min_gain_ratio) {
             return Err(VioError::InvalidParameter);
         }
-        let tolerances = [self.gradient_tolerance, self.step_tolerance];
+        if self.max_rejected == Some(0) {
+            return Err(VioError::InvalidParameter);
+        }
+        let tolerances = [
+            self.gradient_tolerance,
+            self.step_tolerance,
+            self.cost_tolerance,
+        ];
         for tolerance in tolerances.into_iter().flatten() {
             if !tolerance.is_finite() {
                 return Err(VioError::NonFiniteInput);

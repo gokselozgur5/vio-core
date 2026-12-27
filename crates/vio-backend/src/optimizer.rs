@@ -48,6 +48,7 @@ impl<const W: usize> KeyframeWindow<W, f64> {
         equations.validate_lm().map_err(LmError::Numerical)?;
         let mut damping = options.initial_damping;
         let mut singular_attempts = 0;
+        let mut rejected = 0;
         let converged = |equations: &NormalEquations<N>| {
             options
                 .gradient_tolerance
@@ -58,9 +59,11 @@ impl<const W: usize> KeyframeWindow<W, f64> {
         }
         for _ in 0..options.max_trials {
             let mut small_step = false;
+            let mut solved = false;
             let trial = match equations.scaled_damped_step(scale, damping) {
                 Ok(step) => {
                     singular_attempts = 0;
+                    solved = true;
                     small_step = options
                         .step_tolerance
                         .is_some_and(|tolerance| step.0.iter().all(|d| d.abs() <= tolerance));
@@ -81,14 +84,29 @@ impl<const W: usize> KeyframeWindow<W, f64> {
             };
             observe(trial);
             damping = trial.next_damping;
+            if trial.accepted {
+                rejected = 0;
+            } else if solved {
+                rejected += 1;
+            }
             if trial.accepted && converged(&equations) {
                 return Ok((LmStop::Converged, equations.cost));
             }
             if trial.accepted && small_step {
                 return Ok((LmStop::SmallStep, equations.cost));
             }
+            let small_decrease = trial
+                .actual_reduction
+                .zip(options.cost_tolerance)
+                .is_some_and(|(r, tolerance)| r <= tolerance * (equations.cost + r));
+            if trial.accepted && small_decrease {
+                return Ok((LmStop::SmallDecrease, equations.cost));
+            }
             if singular_attempts == 6 {
                 return Ok((LmStop::SingularSystem, equations.cost));
+            }
+            if options.max_rejected == Some(rejected) {
+                return Ok((LmStop::Stalled, equations.cost));
             }
         }
         Ok((LmStop::TrialLimit, equations.cost))
