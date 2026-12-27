@@ -59,3 +59,15 @@ fn refuses_bad_entries_and_tolerances() {
         );
     }
 }
+
+#[test]
+fn reports_overflow_and_near_singularity_inside_the_tolerance() {
+    assert_eq!(
+        So3::from_measured(diagonal(1e120, 1e120, 1e120), 1e300),
+        Err(VioError::NonFiniteInput)
+    );
+    assert_eq!(
+        So3::from_measured(diagonal(1.0, 1.0, 1e-10), 1.0),
+        Err(VioError::SingularMatrix)
+    );
+}
