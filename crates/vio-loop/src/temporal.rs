@@ -1,7 +1,8 @@
 //! Temporal consistency gate for loop candidates.
 //!
 //! A candidate is confirmed only after nearby queries keep naming nearby
-//! keyframes. The score is ignored. One candidate is tracked at a time.
+//! keyframes. The score is ignored. Two candidates are tracked at a time, so one
+//! unrelated candidate does not discard a persistent one.
 
 use crate::retrieve::Candidate;
 use vio_math::VioError;
@@ -20,7 +21,7 @@ pub struct TemporalGate {
     max_query_gap: u64,
     tolerance: u64,
     last_query: Option<u64>,
-    evidence: Option<Evidence>,
+    evidence: [Option<Evidence>; 2],
 }
 
 impl TemporalGate {
@@ -36,14 +37,17 @@ impl TemporalGate {
             max_query_gap,
             tolerance,
             last_query: None,
-            evidence: None,
+            evidence: [None; 2],
         })
     }
 
     /// Adds one query and returns the candidate frame once it is confirmed.
     ///
-    /// A candidate too far from the previous one, in query or candidate frame
-    /// ids, restarts the count at 1. A query without a candidate returns `None`
+    /// Evidence more than `max_query_gap` queries old is dropped. A candidate
+    /// within `tolerance` of a remaining one advances its count, the higher one
+    /// when both match. Any other candidate starts at 1 in a free slot, or
+    /// replaces the lower count, the older query on a tie.
+    /// A query without a candidate returns `None`
     /// and adds no evidence. A query frame id that is not higher than the
     /// previous one, with or without a candidate, is `InvalidParameter` and
     /// leaves the state unchanged.
@@ -59,20 +63,34 @@ impl TemporalGate {
         let Some(Candidate { frame, .. }) = candidate else {
             return Ok(None);
         };
-        let count = match self.evidence {
-            Some(e)
-                if query_frame - e.query <= self.max_query_gap
-                    && frame.abs_diff(e.frame) <= self.tolerance =>
-            {
-                e.count.saturating_add(1)
-            }
+        for slot in &mut self.evidence {
+            slot.take_if(|e| query_frame - e.query > self.max_query_gap);
+        }
+        let slot = self.slot_for(frame);
+        let count = match self.evidence[slot] {
+            Some(e) if frame.abs_diff(e.frame) <= self.tolerance => e.count.saturating_add(1),
             _ => 1,
         };
-        self.evidence = Some(Evidence {
+        self.evidence[slot] = Some(Evidence {
             query: query_frame,
             frame,
             count,
         });
         Ok((count >= self.required).then_some(frame))
+    }
+
+    /// The matching slot with the higher count, else the slot to overwrite: an
+    /// empty one, or the lower count with the older query on a tie.
+    fn slot_for(&self, frame: u64) -> usize {
+        let matching = (0..self.evidence.len())
+            .filter_map(|i| self.evidence[i].map(|e| (i, e)))
+            .filter(|(_, e)| frame.abs_diff(e.frame) <= self.tolerance)
+            .max_by_key(|(_, e)| (e.count, e.query));
+        if let Some((i, _)) = matching {
+            return i;
+        }
+        // `None` orders before any `Some`, so an empty slot is taken first.
+        let rank = |i: usize| self.evidence[i].map(|e| (e.count, e.query));
+        usize::from(rank(1) < rank(0))
     }
 }
