@@ -80,12 +80,14 @@ where
     /// Projects through this distortion and the supplied pinhole calibration.
     ///
     /// Returns `InvalidProjection` at or past the radius where the radial
-    /// distortion stops growing. The small tangential terms are left out of
-    /// that limit.
+    /// distortion stops growing. The tangential terms are left out of that
+    /// limit, so it also refuses a point where the determinant of
+    /// [`Self::distortion_jacobian`] is not positive.
     pub fn project(&self, camera: &Pinhole<T>, point: &Vec3<T>) -> Result<[T; 2], VioError> {
         let [x, y] = Self::normalized_point(point)?;
         self.check_radial_limit([x, y])?;
         let [xd, yd] = self.distort([x, y])?;
+        self.check_fold([x, y])?;
         camera.project(&Vec3::from_rows([[xd], [yd], [T::ONE]]))
     }
 
@@ -93,8 +95,8 @@ where
     /// `[fx, fy, cx, cy, k1, k2, p1, p2]`. Distortion columns vanish on axis.
     ///
     /// Returns `InvalidProjection` at or past the radius where the radial
-    /// distortion stops growing. The small tangential terms are left out of
-    /// that limit.
+    /// distortion stops growing, and where [`Self::project`] finds the
+    /// distortion folded.
     pub fn project_with_intrinsics(
         &self,
         camera: &Pinhole<T>,
@@ -135,6 +137,7 @@ where
         let [x, y] = Self::normalized_point(point)?;
         self.check_radial_limit([x, y])?;
         let [xd, yd] = self.distort([x, y])?;
+        self.check_fold([x, y])?;
         let pixel = camera.project(&Vec3::from_rows([[xd], [yd], [T::ONE]]))?;
         let [fx, fy, _, _] = camera.intrinsics();
         let [[_], [_], [z]] = point.into_rows();
@@ -187,13 +190,36 @@ where
         }
     }
 
+    /// Refuses a point where the tangential terms have folded the distortion,
+    /// so the determinant of its Jacobian is not positive.
+    fn check_fold(&self, point: [T; 2]) -> Result<(), VioError> {
+        let [_, _, p1, p2] = self.coefficients;
+        if p1 == T::ZERO && p2 == T::ZERO {
+            return Ok(());
+        }
+        let rows = self.distortion_jacobian(point)?.into_rows();
+        // Scale before taking the determinant to avoid overflow.
+        let scale = rows
+            .into_iter()
+            .flatten()
+            .map(Scalar::abs)
+            .fold(T::ONE, |m, v| if v > m { v } else { m });
+        let [[a, b], [c, d]] = rows.map(|row| row.map(|value| value / scale));
+        if a * d - b * c > T::ZERO {
+            Ok(())
+        } else {
+            Err(VioError::InvalidProjection)
+        }
+    }
+
     /// Recovers a unit camera-frame bearing on the local inverse branch.
-    /// Returns `InvalidProjection` when the solve ends past the radial limit
-    /// that [`Self::project`] refuses.
+    /// Returns `InvalidProjection` when the solve ends at a point that
+    /// [`Self::project`] refuses as past the radial limit or folded.
     pub fn unproject(&self, camera: &Pinhole<T>, pixel: &[T; 2]) -> Result<Vec3<T>, VioError> {
         let [[xd], [yd], [_]] = camera.unproject(pixel)?.into_rows();
         let [x, y] = self.undistort([xd, yd])?;
         self.check_radial_limit([x, y])?;
+        self.check_fold([x, y])?;
         let scale = if x.abs() > y.abs() { x.abs() } else { y.abs() };
         let scale = if scale > T::ONE { scale } else { T::ONE };
         let [x, y, z] = [x / scale, y / scale, T::ONE / scale];
