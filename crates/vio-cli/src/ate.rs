@@ -1,4 +1,4 @@
-use crate::TimedPose;
+use crate::{align_rigid, AlignError, TimedPose};
 use vio_math::{Sim3, Vec3};
 
 /// Why absolute trajectory error could not be computed.
@@ -7,6 +7,8 @@ pub enum AteError {
     EmptyMatch,
     NonFiniteInput,
     NonMonotonicTimestamp,
+    /// The matched positions do not determine the requested alignment.
+    Alignment(AlignError),
 }
 
 /// How the estimate is moved into the reference frame before the residuals.
@@ -15,6 +17,8 @@ pub enum AteAlignment {
     /// Compares positions as given.
     /// Meaningful only when both tracks are already expressed in one frame.
     Unaligned,
+    /// Fits a rotation and a translation.
+    Rigid,
 }
 
 /// RMSE, per-pose translation residuals, and unmatched sample count.
@@ -116,6 +120,27 @@ fn match_tracks<'a>(
     Ok((est_matched, ref_matched, discarded))
 }
 
+fn fit(
+    estimated: &[&TimedPose],
+    reference: &[&TimedPose],
+    alignment: AteAlignment,
+) -> Result<Sim3<f64>, AteError> {
+    let owned =
+        |track: &[&TimedPose]| -> Vec<TimedPose> { track.iter().map(|&&pose| pose).collect() };
+    match alignment {
+        AteAlignment::Unaligned => Ok(Sim3::identity()),
+        AteAlignment::Rigid => {
+            let fitted =
+                align_rigid(&owned(estimated), &owned(reference)).map_err(AteError::Alignment)?;
+            Ok(Sim3 {
+                scale: 1.0,
+                rot: fitted.rot,
+                trans: fitted.trans,
+            })
+        }
+    }
+}
+
 fn residual(
     estimated: &TimedPose,
     reference: &TimedPose,
@@ -144,15 +169,14 @@ fn residual(
 /// Computes translation ATE on poses that share timestamps.
 ///
 /// Unmatched samples from either track are discarded. An empty match is rejected.
+/// The alignment is fitted on the matched positions and applied to the estimate.
 pub fn absolute_trajectory_error(
     estimated: &[TimedPose],
     reference: &[TimedPose],
     alignment: AteAlignment,
 ) -> Result<AteReport, AteError> {
     let (est_matched, ref_matched, discarded) = match_tracks(estimated, reference)?;
-    let transform = match alignment {
-        AteAlignment::Unaligned => Sim3::identity(),
-    };
+    let transform = fit(&est_matched, &ref_matched, alignment)?;
     let residuals = est_matched
         .iter()
         .zip(ref_matched)

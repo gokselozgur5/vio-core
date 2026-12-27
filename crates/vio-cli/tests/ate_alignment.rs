@@ -31,7 +31,8 @@ fn track(points: [[f64; 3]; 4]) -> [TimedPose; 4] {
 #[test]
 fn rotated_and_shifted_copy_has_no_error() {
     let report =
-        absolute_trajectory_error(&track(MOVED), &track(REFERENCE), AteAlignment::Unaligned)
-            .unwrap();
+        absolute_trajectory_error(&track(MOVED), &track(REFERENCE), AteAlignment::Rigid).unwrap();
     assert!(report.rmse < 1e-9, "rmse {}", report.rmse);
+    assert_eq!(report.alignment, AteAlignment::Rigid);
+    assert_eq!(report.transform.scale, 1.0);
 }
