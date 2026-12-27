@@ -67,3 +67,41 @@ fn collinear_tracks_return_a_typed_error() {
         );
     }
 }
+
+#[test]
+fn heading_keeps_a_tilt_in_the_error() {
+    // `REFERENCE` rotated 90 degrees about x.
+    let tilted = track([
+        [0.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0],
+        [0.0, -1.0, 0.0],
+    ]);
+    let reference = track(REFERENCE);
+    let report = absolute_trajectory_error(&tilted, &reference, AteAlignment::Heading).unwrap();
+    assert!(
+        (report.rmse - 0.831254).abs() < 1e-6,
+        "rmse {}",
+        report.rmse
+    );
+    assert_eq!(report.alignment, AteAlignment::Heading);
+    assert_eq!(report.transform.scale, 1.0);
+    let rigid = absolute_trajectory_error(&tilted, &reference, AteAlignment::Rigid).unwrap();
+    assert!(rigid.rmse < 1e-9, "rmse {}", rigid.rmse);
+}
+
+#[test]
+fn heading_removes_a_turn_about_z() {
+    let report =
+        absolute_trajectory_error(&track(MOVED), &track(REFERENCE), AteAlignment::Heading).unwrap();
+    assert!(report.rmse < 1e-9, "rmse {}", report.rmse);
+}
+
+#[test]
+fn vertical_track_has_no_heading() {
+    let line = track([0.0, 1.0, 2.0, 3.0].map(|z| [0.0, 0.0, z]));
+    assert_eq!(
+        absolute_trajectory_error(&line, &line, AteAlignment::Heading),
+        Err(AteError::Alignment(AlignError::Unobservable))
+    );
+}
