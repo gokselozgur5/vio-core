@@ -304,7 +304,8 @@ macro_rules! impl_integrate {
             ///
             /// A raw gyroscope or accelerometer reading above its limit, judged
             /// before the bias is subtracted, is scaled back to the limit along
-            /// its direction. `inflation` is validated here. A boundary
+            /// its direction. The noise added by every interval with a clamped
+            /// reading at either end is multiplied by `inflation`. A boundary
             /// sample shared with the previous call is not counted again.
             ///
             /// Returns `InvalidParameter` for an inflation that is below one or
@@ -430,6 +431,14 @@ macro_rules! impl_integrate {
                     )?;
                     rotation_jacobian = end_jacobian;
                     if let Some(noise) = &self.noise {
+                        // Only this interval's own noise grows: the stored
+                        // cross covariance stays that of the plain noise.
+                        let factor = match inflation {
+                            Some(factor) if start_clamped + end_clamped > 0 => factor,
+                            _ => 1.0,
+                        };
+                        let rows = noise.covariance().into_rows();
+                        let rows = rows.map(|row| row.map(|value| value * factor));
                         (covariance, shared) = covariance.propagate_interval(
                             &shared,
                             [rotation.into_rows(), end_matrix.into_rows()],
@@ -437,8 +446,10 @@ macro_rules! impl_integrate {
                             transport.into_rows(),
                             local,
                             dt,
-                            noise,
+                            &ImuNoise::<$scalar>::new(Matrix::from_rows(rows))?,
                         )?;
+                        let rows = shared.into_rows();
+                        shared = Matrix::from_rows(rows.map(|row| row.map(|v| v / factor)));
                     }
                     let start_force = delta.rotation.act(&start_force)?.into_rows();
                     let end_force = end_rotation.act(&end_force)?.into_rows();
