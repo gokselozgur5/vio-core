@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
-use vio_cli::{absolute_trajectory_error, AteAlignment, TimedPose};
-use vio_math::{Se3, So3, Vec3};
+use vio_cli::{absolute_trajectory_error, AlignError, AteAlignment, AteError, TimedPose};
+use vio_math::{Se3, Sim3, So3, Vec3};
 
 const REFERENCE: [[f64; 3]; 4] = [
     [0.0, 0.0, 0.0],
@@ -46,4 +46,24 @@ fn scaled_copy_reports_the_scale_applied_to_the_estimate() {
     assert!(report.rmse < 1e-9, "rmse {}", report.rmse);
     assert_eq!(report.alignment, AteAlignment::Similarity);
     assert!((report.transform.scale - 0.5).abs() < 1e-12);
+}
+
+#[test]
+fn without_alignment_the_change_of_frame_stays_in_the_error() {
+    let report =
+        absolute_trajectory_error(&track(MOVED), &track(REFERENCE), AteAlignment::Unaligned)
+            .unwrap();
+    assert!((report.rmse - 21.0_f64.sqrt()).abs() < 1e-12);
+    assert_eq!(report.transform, Sim3::identity());
+}
+
+#[test]
+fn collinear_tracks_return_a_typed_error() {
+    let line = track([0.0, 1.0, 2.0, 3.0].map(|x| [x, 0.0, 0.0]));
+    for alignment in [AteAlignment::Rigid, AteAlignment::Similarity] {
+        assert_eq!(
+            absolute_trajectory_error(&line, &line, alignment),
+            Err(AteError::Alignment(AlignError::Unobservable))
+        );
+    }
 }
