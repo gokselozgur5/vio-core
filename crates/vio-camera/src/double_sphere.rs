@@ -169,19 +169,27 @@ where
         };
         let denom2 = denom * denom;
         let [fx, fy, _, _] = self.intrinsics.intrinsics();
+        // The square can overflow while `denom` is finite, so then divide twice.
+        let scaled = |focal: T, value: T| {
+            if denom2.is_finite() {
+                focal * value / denom2
+            } else {
+                focal * (value / denom) / denom
+            }
+        };
         let rows = [
             [
                 denom - x * ddenom[0],
                 T::ZERO - x * ddenom[1],
                 T::ZERO - x * ddenom[2],
             ]
-            .map(|value| fx * value / denom2),
+            .map(|value| scaled(fx, value)),
             [
                 T::ZERO - y * ddenom[0],
                 denom - y * ddenom[1],
                 T::ZERO - y * ddenom[2],
             ]
-            .map(|value| fy * value / denom2),
+            .map(|value| scaled(fy, value)),
         ];
         if !rows.into_iter().flatten().all(Scalar::is_finite) {
             return Err(VioError::NonFiniteInput);
