@@ -4,6 +4,10 @@ use vio_math::{EstimatorScalar, Matrix, Scalar, So3, Vec3, VioError};
 use crate::interval::{check_angular_rate, interval_ns, LIMIT_ALLOWANCE};
 use crate::{ImuNoise, MotionCovariance};
 
+// Norm limits of a reading. The first one mirrors `check_angular_rate`.
+const MAX_ANGULAR_RATE: f64 = 35.0;
+const MAX_ACCELERATION: f64 = 160.0;
+
 /// An IMU measurement at an integer nanosecond timestamp.
 #[derive(Debug, Clone, Copy)]
 pub struct MotionSample<T: Scalar = EstimatorScalar> {
@@ -158,6 +162,23 @@ fn checked_vector<T: Scalar>(rows: [[T; 1]; 3]) -> Result<Vec3<T>, vio_math::Vio
     }
 }
 
+// Returns the reading scaled back to the limit if its norm is above it.
+fn clamp_norm(reading: [f64; 3], limit: f64) -> Result<Option<[f64; 3]>, VioError> {
+    if !reading.iter().all(|value| value.is_finite()) {
+        return Err(VioError::NonFiniteInput);
+    }
+    let norm_squared: f64 = reading.iter().map(|value| value * value).sum();
+    if norm_squared <= limit * limit * (1.0 + LIMIT_ALLOWANCE) {
+        return Ok(None);
+    }
+    // Normalizing by the largest component keeps a huge reading finite.
+    let largest = reading.iter().fold(0.0, |m: f64, value| m.max(value.abs()));
+    let unit = reading.map(|value| value / largest);
+    let length_squared: f64 = unit.iter().map(|value| value * value).sum();
+    let length = vio_math::checked_sqrt(length_squared)?;
+    Ok(Some(unit.map(|value| value / length * limit)))
+}
+
 fn mean<T>(left: [[T; 3]; 3], right: [[T; 3]; 3]) -> [[T; 3]; 3]
 where
     T: Scalar + From<f32> + Add<Output = T> + Mul<Output = T>,
@@ -200,7 +221,6 @@ where
         if !norm_squared.is_finite() {
             return Err(VioError::NonFiniteInput);
         }
-        const MAX_ACCELERATION: f64 = 160.0;
         if norm_squared > MAX_ACCELERATION * MAX_ACCELERATION * (1.0 + LIMIT_ALLOWANCE) {
             return Err(VioError::InvalidImuSample);
         }
