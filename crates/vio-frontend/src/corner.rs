@@ -22,40 +22,6 @@ const RING: [(isize, isize); 16] = [
     (-1, -3),
 ];
 const ARC_LEN: usize = 9;
-const LANES: usize = 8;
-
-fn load_lanes(row: &[u8], start: usize) -> [u8; LANES] {
-    let mut lanes = [0; LANES];
-    lanes.copy_from_slice(&row[start..start + LANES]);
-    lanes
-}
-
-fn score_lanes(image: GrayImage<'_>, x: usize, y: usize) -> [u8; LANES] {
-    let centers = load_lanes(image.row(y).unwrap(), x);
-    let mut ring = [[0; LANES]; RING.len()];
-    for (slot, (dx, dy)) in ring.iter_mut().zip(RING) {
-        let row = image.row(y.wrapping_add_signed(dy)).unwrap();
-        *slot = load_lanes(row, x.wrapping_add_signed(dx));
-    }
-
-    let mut scores = [0; LANES];
-    for start in 0..RING.len() {
-        let mut darkest = [u8::MAX; LANES];
-        let mut brightest = [u8::MIN; LANES];
-        for offset in 0..ARC_LEN {
-            let samples = ring[(start + offset) % RING.len()];
-            for lane in 0..LANES {
-                darkest[lane] = darkest[lane].min(samples[lane]);
-                brightest[lane] = brightest[lane].max(samples[lane]);
-            }
-        }
-        for lane in 0..LANES {
-            scores[lane] = scores[lane].max(darkest[lane].saturating_sub(centers[lane]));
-            scores[lane] = scores[lane].max(centers[lane].saturating_sub(brightest[lane]));
-        }
-    }
-    scores
-}
 
 /// Scores a center with the scalar FAST-9 kernel.
 pub fn corner_score(image: GrayImage<'_>, x: usize, y: usize) -> u8 {
