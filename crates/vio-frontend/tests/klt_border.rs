@@ -1,4 +1,4 @@
-use vio_frontend::klt::track;
+use vio_frontend::klt::{track, track_with_skips};
 use vio_frontend::pyramid::{build_pyramid, pyramid_len, GrayImage};
 
 const SIZE: (usize, usize) = (752, 480);
@@ -50,7 +50,9 @@ fn tracks_a_feature_close_to_the_border() {
     let reference = pyramid(&image(0.0), &mut a);
     let target = pyramid(&image(0.25), &mut b);
     for at in [(12.0, 240.0), (739.0, 240.0), (376.0, 12.0), (376.0, 467.0)] {
-        let (x, y) = track(&reference, &target, at, at).unwrap();
+        let ((x, y), skipped) = track_with_skips(&reference, &target, at, at).unwrap();
+        assert!(skipped >= 1, "{at:?}");
+        assert_eq!(track(&reference, &target, at, at), Ok((x, y)));
         assert!((x - at.0 - 0.25).abs() < 0.1, "{at:?}: x={x}");
         assert!((y - at.1).abs() < 0.1, "{at:?}: y={y}");
     }
