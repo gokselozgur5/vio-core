@@ -78,3 +78,35 @@ pub(crate) fn clamp_spectrum<const N: usize>(
     }
     Err(VioError::ConvergenceFailure)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn clamped(off: f64, gradient: [f64; 2]) -> NormalEquations<2> {
+        let mut system = NormalEquations {
+            cost: 0.0,
+            gradient,
+            hessian: [[1.0, off], [off, 1.0]],
+        };
+        clamp_spectrum(&mut system).unwrap();
+        system
+    }
+
+    fn assert_close(actual: &[f64], expected: f64) {
+        assert!(actual.iter().all(|x| (x - expected).abs() < 1e-14));
+    }
+
+    #[test]
+    fn negative_mode_of_equal_diagonals_is_clamped() {
+        let system = clamped(2.0, [0.0; 2]);
+        assert_close(system.hessian.as_flattened(), 1.5);
+    }
+
+    #[test]
+    fn zero_mode_of_equal_diagonals_drops_its_gradient() {
+        let system = clamped(1.0, [1.0, 0.0]);
+        assert_close(system.hessian.as_flattened(), 1.0);
+        assert_close(&system.gradient, 0.5);
+    }
+}
