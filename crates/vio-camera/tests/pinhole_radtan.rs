@@ -32,3 +32,24 @@ fn zero_distortion_matches_pinhole_with_a_unit_ray() {
     let pinhole = Pinhole::new(100.0, 100.0, 0.0, 0.0).unwrap();
     assert_eq!(model.project(&point), pinhole.project(&point));
 }
+
+#[test]
+fn jacobian_agrees_with_central_differences() {
+    let model = euroc();
+    let step = 1e-6;
+    for point in [[0.0, 0.0, 1.0], [0.6, -0.4, 1.5], [-1.2, 0.7, 2.0]] {
+        let vector = |p: [f64; 3]| Vec3::from_rows(p.map(|v| [v]));
+        let (pixel, jacobian) = model.project_with_jacobian(&vector(point)).unwrap();
+        assert_eq!(Ok(pixel), model.project(&vector(point)));
+        let jacobian = jacobian.into_rows();
+        for axis in 0..3 {
+            let [mut low, mut high] = [point; 2];
+            low[axis] -= step;
+            high[axis] += step;
+            let low = model.project(&vector(low)).unwrap();
+            let high = model.project(&vector(high)).unwrap();
+            let numeric = [0, 1].map(|i| (high[i] - low[i]) / (2.0 * step));
+            assert_near(&[jacobian[0][axis], jacobian[1][axis]], &numeric, 1e-6);
+        }
+    }
+}
