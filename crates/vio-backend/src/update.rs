@@ -2,6 +2,7 @@ use core::ops::{Add, Div, Mul, Neg, Sub};
 
 use vio_math::{Matrix, Scalar, Se3, Vec3, VioError};
 
+use crate::state::{ACCEL_BIAS_OFFSET, GYRO_BIAS_OFFSET, KEYFRAME_STATE_DIM, VELOCITY_OFFSET};
 use crate::{FrameHandle, KeyframeWindow, NavigationState, WindowError};
 
 impl<T> NavigationState<T>
@@ -20,13 +21,16 @@ where
     /// The tangent contains translation, rotation, world velocity, gyroscope
     /// bias, and accelerometer bias, each in XYZ order. A numerical error
     /// leaves the original state intact.
-    pub fn apply_increment(&mut self, delta: &[T; 15]) -> Result<(), VioError> {
+    pub fn apply_increment(&mut self, delta: &[T; KEYFRAME_STATE_DIM]) -> Result<(), VioError> {
         let pose_delta = Matrix::from_rows(core::array::from_fn(|i| [delta[i]]));
         let updated = Self {
             pose: self.pose.compose(&Se3::exp(&pose_delta)?)?,
-            velocity: add_increment(self.velocity, &delta[6..9])?,
-            gyro_bias: add_increment(self.gyro_bias, &delta[9..12])?,
-            accel_bias: add_increment(self.accel_bias, &delta[12..15])?,
+            velocity: add_increment(self.velocity, &delta[VELOCITY_OFFSET..GYRO_BIAS_OFFSET])?,
+            gyro_bias: add_increment(self.gyro_bias, &delta[GYRO_BIAS_OFFSET..ACCEL_BIAS_OFFSET])?,
+            accel_bias: add_increment(
+                self.accel_bias,
+                &delta[ACCEL_BIAS_OFFSET..KEYFRAME_STATE_DIM],
+            )?,
         };
         *self = updated;
         Ok(())
@@ -62,7 +66,7 @@ where
     pub fn apply_increment(
         &mut self,
         handle: FrameHandle,
-        delta: &[T; 15],
+        delta: &[T; KEYFRAME_STATE_DIM],
     ) -> Result<(), WindowError> {
         self.get_mut(handle)?
             .apply_increment(delta)

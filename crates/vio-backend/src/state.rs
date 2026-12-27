@@ -1,6 +1,17 @@
 use vio_imu::MotionIntegrator;
 use vio_math::{EstimatorScalar, Scalar, Se3, Vec3, VioError};
 
+/// Tangent columns of one keyframe.
+pub const KEYFRAME_STATE_DIM: usize = 15;
+
+// First column of each XYZ block, in the order of the right update.
+pub(crate) const POSITION_OFFSET: usize = 0;
+pub(crate) const ROTATION_OFFSET: usize = POSITION_OFFSET + 3;
+pub(crate) const VELOCITY_OFFSET: usize = ROTATION_OFFSET + 3;
+pub(crate) const GYRO_BIAS_OFFSET: usize = VELOCITY_OFFSET + 3;
+pub(crate) const ACCEL_BIAS_OFFSET: usize = GYRO_BIAS_OFFSET + 3;
+const _: () = assert!(ACCEL_BIAS_OFFSET + 3 == KEYFRAME_STATE_DIM);
+
 /// A body-to-world pose, world-frame velocity, and body-frame IMU biases.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct NavigationState<T: Scalar = EstimatorScalar> {
