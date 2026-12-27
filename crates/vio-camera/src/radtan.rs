@@ -100,17 +100,8 @@ where
         camera: &Pinhole<T>,
         point: &Vec3<T>,
     ) -> Result<ProjectionJacobian<T>, VioError> {
-        let [x, y] = Self::normalized_point(point)?;
-        self.check_radial_limit([x, y])?;
-        let [xd, yd] = self.distort([x, y])?;
-        let pixel = camera.project(&Vec3::from_rows([[xd], [yd], [T::ONE]]))?;
+        let (pixel, point_rows, [x, y], [xd, yd]) = self.project_point(camera, point)?;
         let [fx, fy, _, _] = camera.intrinsics();
-        let [[_], [_], [z]] = point.into_rows();
-        let distortion = self.distortion_jacobian([x, y])?.into_rows();
-        let point = core::array::from_fn(|i| {
-            let [a, b] = distortion[i].map(|v| [fx, fy][i] * v / z);
-            [a, b, T::ZERO - (a * x + b * y)]
-        });
         let two = T::ONE + T::ONE;
         let r2 = x * x + y * y;
         let xy2 = two * x * y;
@@ -123,20 +114,39 @@ where
             .copy_from_slice(&[x * r2, x * r2 * r2, xy2, r2 + two * x * x].map(|v| fx * v));
         intrinsics[1][4..]
             .copy_from_slice(&[y * r2, y * r2 * r2, r2 + two * y * y, xy2].map(|v| fy * v));
-        if !point
-            .iter()
-            .flatten()
-            .chain(intrinsics.iter().flatten())
-            .copied()
-            .all(Scalar::is_finite)
-        {
+        if !intrinsics.into_iter().flatten().all(Scalar::is_finite) {
             return Err(VioError::NonFiniteInput);
         }
         Ok(ProjectionJacobian {
             pixel,
-            point: Matrix::from_rows(point),
+            point: Matrix::from_rows(point_rows),
             intrinsics: Matrix::from_rows(intrinsics),
         })
+    }
+
+    /// Returns the pixel, its point derivative, and the normalized coordinates
+    /// before and after distortion.
+    #[allow(clippy::type_complexity)]
+    fn project_point(
+        &self,
+        camera: &Pinhole<T>,
+        point: &Vec3<T>,
+    ) -> Result<([T; 2], [[T; 3]; 2], [T; 2], [T; 2]), VioError> {
+        let [x, y] = Self::normalized_point(point)?;
+        self.check_radial_limit([x, y])?;
+        let [xd, yd] = self.distort([x, y])?;
+        let pixel = camera.project(&Vec3::from_rows([[xd], [yd], [T::ONE]]))?;
+        let [fx, fy, _, _] = camera.intrinsics();
+        let [[_], [_], [z]] = point.into_rows();
+        let distortion = self.distortion_jacobian([x, y])?.into_rows();
+        let rows = core::array::from_fn(|i| {
+            let [a, b] = distortion[i].map(|v| [fx, fy][i] * v / z);
+            [a, b, T::ZERO - (a * x + b * y)]
+        });
+        if !rows.iter().flatten().copied().all(Scalar::is_finite) {
+            return Err(VioError::NonFiniteInput);
+        }
+        Ok((pixel, rows, [x, y], [xd, yd]))
     }
 
     fn normalized_point(point: &Vec3<T>) -> Result<[T; 2], VioError> {
@@ -276,10 +286,8 @@ where
         &self,
         p_cam: &Vec3<T>,
     ) -> Result<([T; 2], Matrix<T, 2, 3>), VioError> {
-        let result = self
-            .distortion
-            .project_with_intrinsics(&self.camera, p_cam)?;
-        Ok((result.pixel, result.point))
+        let (pixel, point, _, _) = self.distortion.project_point(&self.camera, p_cam)?;
+        Ok((pixel, Matrix::from_rows(point)))
     }
 
     /// Returns a unit camera-frame ray.
