@@ -1,4 +1,4 @@
-use vio_frontend::klt::{track_forward_backward, KltError};
+use vio_frontend::klt::{track, track_forward_backward, KltError};
 use vio_frontend::pyramid::{build_pyramid, pyramid_len, GrayImage};
 use vio_frontend::stereo::{match_stereo, StereoMatchConfig, StereoMatchError};
 use vio_math::VioError;
@@ -94,4 +94,18 @@ fn keeps_bounds_inclusive_and_refuses_bad_values() {
     config.max_row_error = -1.0;
     assert_eq!(run(4.0, config), invalid(VioError::InvalidParameter));
     assert_eq!(run(f64::NAN, CONFIG), invalid(VioError::NonFiniteInput));
+}
+
+#[test]
+fn rejects_an_occluder_the_forward_pass_accepts() {
+    let at = (33.2, 31.4);
+    let left = rasterize(texture);
+    let right = rasterize(|x, y| if x < 20.0 { 60.0 } else { texture(x + 4.35, y) });
+    let (mut a, mut b) = (Vec::new(), Vec::new());
+    let (left, right) = (pyramid(&left, &mut a), pyramid(&right, &mut b));
+    assert!(track(&left, &right, at, (at.0 - 4.0, at.1)).is_ok());
+    assert_eq!(
+        match_stereo(&left, &right, at, 4.0, CONFIG),
+        Err(StereoMatchError::Track(KltError::Diverged))
+    );
 }
