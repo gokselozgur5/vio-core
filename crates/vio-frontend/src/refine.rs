@@ -65,7 +65,8 @@ pub fn refine_two_point(
 }
 
 /// Smallest eigenvector of the summed outer products of the inlier normals,
-/// found by inverse iteration on a slightly shifted Cholesky factor.
+/// found by repeated squaring of the inverse of a slightly shifted Cholesky
+/// factor.
 fn fit(
     matches: &[BearingMatch<f64>],
     rotation: &So3<f64>,
@@ -97,26 +98,29 @@ fn fit(
     }
     let shift = (sum[0][0] + sum[1][1] + sum[2][2]) * 1e-12;
     let factor = Cholesky::factor(&Matrix::from_rows(sum), shift)?;
-    // The longest inverse column has a large share of the wanted direction.
-    let mut inverse = Matrix::<f64, 3, 3>::zeros();
-    factor.inverse_columns([0, 1, 2], &mut inverse)?;
-    let mut start = Vec3::zeros();
-    let mut longest = 0.0;
-    for column in inverse.transpose().into_rows() {
-        let column = Vec3::from_rows(column.map(|v| [v]));
-        let length = column.checked_norm()?;
-        if length > longest {
-            (start, longest) = (column, length);
-        }
-    }
-    let mut direction = normalized(start)?;
-    for _ in 0..100 {
-        let next = normalized(factor.solve(&direction)?)?;
-        let (a, b) = (next.into_rows(), direction.into_rows());
-        let change: f64 = (0..3).map(|i| Scalar::abs(a[i][0] - b[i][0])).sum();
-        direction = next;
-        if change <= 1e-10 {
-            return Ok(direction);
+    let mut power = Matrix::<f64, 3, 3>::zeros();
+    factor.inverse_columns([0, 1, 2], &mut power)?;
+    // Repeated squaring tends to the projector onto the wanted direction, so
+    // no single start column can miss it.
+    for _ in 0..64 {
+        let rows = power.into_rows();
+        let trace = rows[0][0] + rows[1][1] + rows[2][2];
+        let scaled = Matrix::from_rows(rows.map(|row| row.map(|v| v / trace)));
+        power = scaled.checked_mul(&scaled)?;
+        let (a, b) = (power.into_rows(), scaled.into_rows());
+        let change: f64 = (0..9)
+            .map(|i| Scalar::abs(a[i / 3][i % 3] - b[i / 3][i % 3]))
+            .sum();
+        if change <= 1e-14 {
+            let mut longest = (Vec3::zeros(), 0.0);
+            for column in power.transpose().into_rows() {
+                let column = Vec3::from_rows(column.map(|v| [v]));
+                let length = column.checked_norm()?;
+                if length > longest.1 {
+                    longest = (column, length);
+                }
+            }
+            return normalized(longest.0);
         }
     }
     Err(VioError::ConvergenceFailure)
