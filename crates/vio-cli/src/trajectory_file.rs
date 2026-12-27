@@ -77,21 +77,6 @@ fn parse_timestamp(line: usize, field: &str, places: usize) -> Result<i64, Traje
     i64::try_from(sign * value).map_err(|_| overflow())
 }
 
-/// Projects a nearly orthonormal matrix back onto a rotation.
-fn load_rotation(rows: [[f64; 3]; 3]) -> Result<So3<f64>, VioError> {
-    let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-    let near = (0..3).all(|i| {
-        (0..=i).all(|j| {
-            let expected = if i == j { 1.0 } else { 0.0 };
-            (dot(rows[i], rows[j]) - expected).abs() <= ROTATION_TOLERANCE
-        })
-    });
-    if !near {
-        return Err(VioError::InvalidParameter);
-    }
-    So3::normalize(Matrix::from_rows(rows))
-}
-
 fn parse_row(line: usize, row: &str, places: usize) -> Result<TimedPose, TrajectoryError> {
     let invalid = || TrajectoryError::InvalidRecord { line };
     let rejected = |error| TrajectoryError::InvalidPose { line, error };
@@ -110,7 +95,7 @@ fn parse_row(line: usize, row: &str, places: usize) -> Result<TimedPose, Traject
         return Err(invalid());
     }
     let rows = [[v[3], v[4], v[5]], [v[6], v[7], v[8]], [v[9], v[10], v[11]]];
-    let rot = load_rotation(rows).map_err(rejected)?;
+    let rot = So3::from_measured(Matrix::from_rows(rows), ROTATION_TOLERANCE).map_err(rejected)?;
     let trans = Vec3::from_rows([[v[0]], [v[1]], [v[2]]]);
     let pose = Se3 { rot, trans };
     Ok(TimedPose { timestamp_ns, pose })
