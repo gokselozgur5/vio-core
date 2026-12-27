@@ -1,4 +1,4 @@
-use crate::NormalEquations;
+use crate::{state::KEYFRAME_STATE_DIM, NormalEquations};
 use vio_math::{checked_sqrt, VioError};
 
 // Eliminate successive pivots of the frame block by symmetric rank-one updates.
@@ -8,7 +8,7 @@ pub(crate) fn eliminate<const N: usize, const R: usize>(
 ) -> Result<NormalEquations<R>, VioError> {
     batch.validate_lm()?;
     let mut work = batch.clone();
-    for pivot in start..start + 15 {
+    for pivot in start..start + KEYFRAME_STATE_DIM {
         let diagonal = work.hessian[pivot][pivot];
         if diagonal <= 2.0 * f64::EPSILON * batch.hessian[pivot][pivot].abs() {
             return Err(VioError::SingularMatrix);
@@ -33,7 +33,7 @@ pub(crate) fn eliminate<const N: usize, const R: usize>(
         work.validate_finite()?;
     }
     if work.cost < 0.0 {
-        // Each of the 15 pivots computes and subtracts a nonnegative cost
+        // Each of the frame pivots computes and subtracts a nonnegative cost
         // reduction. Allow a few rounding units per pivot at the input cost
         // scale. Compare a ratio so the tolerance cannot underflow.
         const RELATIVE_COST_TOLERANCE: f64 = 64.0 * f64::EPSILON;
@@ -42,7 +42,7 @@ pub(crate) fn eliminate<const N: usize, const R: usize>(
         }
         work.cost = 0.0;
     }
-    let index = |i| if i < start { i } else { i + 15 };
+    let index = |i| if i < start { i } else { i + KEYFRAME_STATE_DIM };
     Ok(NormalEquations {
         cost: work.cost,
         gradient: core::array::from_fn(|i| work.gradient[index(i)]),
