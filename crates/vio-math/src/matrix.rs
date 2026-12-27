@@ -128,6 +128,14 @@ macro_rules! impl_checked_elementwise {
                 self.checked_zip(rhs, |left, right| left + right)
             }
 
+            /// Subtracts `rhs` from a matrix of the same shape.
+            ///
+            /// Returns [`crate::VioError::NonFiniteInput`] for a non-finite
+            /// operand or result, including overflow.
+            pub fn checked_sub(&self, rhs: &Self) -> Result<Self, crate::VioError> {
+                self.checked_zip(rhs, |left, right| left - right)
+            }
+
             fn checked_zip(
                 &self,
                 rhs: &Self,
@@ -137,7 +145,7 @@ macro_rules! impl_checked_elementwise {
                 let pairs = output.rows.iter_mut().flatten();
                 for (entry, &other) in pairs.zip(rhs.rows.iter().flatten()) {
                     let value = operation(*entry, other);
-                    // A non-finite operand always gives a non-finite sum.
+                    // A non-finite operand always gives a non-finite sum or difference.
                     if !value.is_finite() {
                         return Err(crate::VioError::NonFiniteInput);
                     }

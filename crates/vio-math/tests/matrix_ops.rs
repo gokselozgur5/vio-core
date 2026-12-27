@@ -23,20 +23,23 @@ macro_rules! access_tests {
             }
 
             #[test]
-            fn add_is_elementwise() {
+            fn add_and_sub_are_elementwise() {
                 let lhs = Matrix::<$scalar, 1, 2>::from_rows([[1.0, 2.0]]);
                 let rhs = Matrix::from_rows([[3.0, 4.0]]);
                 assert_eq!(lhs.checked_add(&rhs).unwrap().into_rows(), [[4.0, 6.0]]);
+                assert_eq!(lhs.checked_sub(&rhs).unwrap().into_rows(), [[-2.0, -2.0]]);
             }
 
             #[test]
-            fn add_rejects_non_finite() {
+            fn add_and_sub_reject_non_finite() {
                 let one = |value| Matrix::<$scalar, 1, 1>::from_rows([[value]]);
                 let max = one(<$scalar>::MAX);
                 let error = Err(VioError::NonFiniteInput);
                 assert_eq!(max.checked_add(&max), error);
+                assert_eq!(one(<$scalar>::MIN).checked_sub(&max), error);
                 for bad in [<$scalar>::NAN, <$scalar>::INFINITY] {
                     assert_eq!(one(bad).checked_add(&one(1.0)), error);
+                    assert_eq!(one(1.0).checked_sub(&one(bad)), error);
                 }
             }
         }
