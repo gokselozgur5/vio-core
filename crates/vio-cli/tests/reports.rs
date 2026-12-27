@@ -2,7 +2,7 @@
 
 use vio_cli::{
     absolute_trajectory_error, parse_frame, parse_imu, relative_pose_error, replay,
-    write_metrics_csv, write_metrics_json, Alignment, SequenceMetrics, TimedPose,
+    write_metrics_csv, write_metrics_json, Alignment, AteAlignment, SequenceMetrics, TimedPose,
 };
 use vio_math::{Se3, So3, Vec3};
 
@@ -81,7 +81,7 @@ fn reference() -> Vec<TimedPose> {
 
 fn evaluate(estimated: &[TimedPose]) -> SequenceMetrics {
     let reference = reference();
-    let ate = absolute_trajectory_error(estimated, &reference).unwrap();
+    let ate = absolute_trajectory_error(estimated, &reference, AteAlignment::Unaligned).unwrap();
     let rpe = relative_pose_error(estimated, &reference, 500_000_000).unwrap();
     SequenceMetrics {
         sequence: "synthetic".to_string(),

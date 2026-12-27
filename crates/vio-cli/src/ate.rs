@@ -1,4 +1,5 @@
 use crate::TimedPose;
+use vio_math::{Sim3, Vec3};
 
 /// Why absolute trajectory error could not be computed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -8,12 +9,23 @@ pub enum AteError {
     NonMonotonicTimestamp,
 }
 
+/// How the estimate is moved into the reference frame before the residuals.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AteAlignment {
+    /// Compares positions as given.
+    /// Meaningful only when both tracks are already expressed in one frame.
+    Unaligned,
+}
+
 /// RMSE, per-pose translation residuals, and unmatched sample count.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AteReport {
     pub rmse: f64,
     pub residuals: Vec<f64>,
     pub discarded: usize,
+    pub alignment: AteAlignment,
+    /// Maps estimated positions into the reference frame, including the scale.
+    pub transform: Sim3<f64>,
 }
 
 /// Translation residual percentiles in the same units as the input positions.
@@ -104,8 +116,17 @@ fn match_tracks<'a>(
     Ok((est_matched, ref_matched, discarded))
 }
 
-fn residual(estimated: &TimedPose, reference: &TimedPose) -> Result<f64, AteError> {
-    let source = translation(estimated)?;
+fn residual(
+    estimated: &TimedPose,
+    reference: &TimedPose,
+    transform: &Sim3<f64>,
+) -> Result<f64, AteError> {
+    let point = Vec3::from_rows(translation(estimated)?.map(|value| [value]));
+    let [[x], [y], [z]] = transform
+        .act(&point)
+        .map_err(|_| AteError::NonFiniteInput)?
+        .into_rows();
+    let source = [x, y, z];
     let target = translation(reference)?;
     let squared = source
         .iter()
@@ -126,12 +147,16 @@ fn residual(estimated: &TimedPose, reference: &TimedPose) -> Result<f64, AteErro
 pub fn absolute_trajectory_error(
     estimated: &[TimedPose],
     reference: &[TimedPose],
+    alignment: AteAlignment,
 ) -> Result<AteReport, AteError> {
     let (est_matched, ref_matched, discarded) = match_tracks(estimated, reference)?;
+    let transform = match alignment {
+        AteAlignment::Unaligned => Sim3::identity(),
+    };
     let residuals = est_matched
         .iter()
         .zip(ref_matched)
-        .map(|(estimated, reference)| residual(estimated, reference))
+        .map(|(estimated, reference)| residual(estimated, reference, &transform))
         .collect::<Result<Vec<_>, _>>()?;
     let mean_square =
         residuals.iter().map(|value| value * value).sum::<f64>() / residuals.len() as f64;
@@ -143,5 +168,7 @@ pub fn absolute_trajectory_error(
         rmse,
         residuals,
         discarded,
+        alignment,
+        transform,
     })
 }
