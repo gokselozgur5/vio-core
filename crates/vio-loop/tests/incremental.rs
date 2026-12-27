@@ -60,3 +60,15 @@ fn a_refused_call_leaves_the_index_unchanged() {
     assert_eq!(out.map(|c| c.frame), [1, 2, u64::MAX]);
     assert_eq!(out.map(|c| c.score), [1.0, 1.0, -1.0]);
 }
+
+#[test]
+fn a_query_does_not_copy_the_histograms_onto_the_stack() {
+    let mut index = Box::new(Index::<4096, 16>::new());
+    let query = vec![1.0; 4096];
+    index.insert(10, &query).unwrap();
+    std::thread::scope(|scope| {
+        let small = std::thread::Builder::new().stack_size(128 * 1024);
+        let ranked = small.spawn_scoped(scope, || index.rank(1000, &query, 0, &mut [NONE]));
+        assert_eq!(ranked.unwrap().join().unwrap(), Ok(1));
+    });
+}
