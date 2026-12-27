@@ -148,3 +148,18 @@ fn large_finite_point_projects_with_zero_alpha() {
     let (with_jacobian, _) = camera.project_with_jacobian(&large).unwrap();
     assert_eq!(with_jacobian, pixel);
 }
+
+#[test]
+fn large_point_jacobian_scales_inversely_with_distance() {
+    let camera = OmniCamera::new([1.0, 1.0, 0.0, 0.0], 0.8).unwrap();
+    let (_, near) = camera.project_with_jacobian(&point(1.0, 0.0, 1.0)).unwrap();
+    let (_, far) = camera
+        .project_with_jacobian(&point(8e153, 0.0, 8e153))
+        .unwrap();
+    let (near, far) = (near.into_rows(), far.into_rows());
+    // Independently: -(0.8 / sqrt(2) + 1) / (1 + 0.8 * sqrt(2))^2 = -0.344656.
+    assert!((far[0][2] * 8e153 + 0.344656).abs() < 1e-6);
+    for (far, near) in far.iter().flatten().zip(near.iter().flatten()) {
+        assert!((far * 8e153 - near).abs() < 1e-12);
+    }
+}
