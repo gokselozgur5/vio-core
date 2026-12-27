@@ -229,29 +229,47 @@ fn yaml_text(path: &Path) -> Result<String, EurocError> {
 
 // A `#` at the start of a line or after whitespace starts a comment.
 fn uncommented(line: &str) -> &str {
-    let end = line.match_indices('#').map(|(index, _)| index).find(|&index| {
-        let before = line[..index].chars().next_back();
-        before.is_none_or(char::is_whitespace)
-    });
+    let end = line
+        .match_indices('#')
+        .map(|(index, _)| index)
+        .find(|&index| {
+            let before = line[..index].chars().next_back();
+            before.is_none_or(char::is_whitespace)
+        });
     &line[..end.unwrap_or(line.len())]
 }
 
-fn yaml_after_key<'a>(text: &'a str, key: &str) -> Option<&'a str> {
-    let mut search = text;
-    while let Some(index) = search.find(key) {
-        let before = search[..index].chars().last();
-        let after = &search[index + key.len()..];
-        let keyed = after.trim_start().strip_prefix(':');
-        if keyed.is_some() && !before.is_some_and(|ch| ch.is_ascii_alphanumeric() || ch == '_') {
-            return keyed;
-        }
-        search = &search[index + key.len()..];
-    }
-    None
+fn indent_of(line: &str) -> usize {
+    line.len() - line.trim_start().len()
 }
 
-fn yaml_numbers(path: &Path, text: &str, key: &str, count: usize) -> Result<Vec<f64>, EurocError> {
-    let rest = yaml_after_key(text, key).ok_or(EurocError::InvalidCalibration {
+// The value of the only `key` at `indent`, up to the next key at that depth or above.
+fn yaml_value<'a>(text: &'a str, indent: usize, key: &str) -> Option<&'a str> {
+    let mut found = None;
+    let mut end = text.len();
+    let mut offset = 0;
+    for line in text.split_inclusive('\n') {
+        let entry = line.trim_start();
+        let value = entry
+            .strip_prefix(key)
+            .and_then(|rest| rest.trim_start().strip_prefix(':'))
+            .filter(|_| indent_of(line) == indent);
+        if found.is_some() && indent_of(line) <= indent && entry.contains(':') {
+            end = end.min(offset);
+        }
+        if let Some(value) = value {
+            if found.is_some() {
+                return None;
+            }
+            found = Some(offset + line.len() - value.len());
+        }
+        offset += line.len();
+    }
+    found.map(|start| &text[start..end])
+}
+
+fn yaml_numbers(path: &Path, value: Option<&str>, count: usize) -> Result<Vec<f64>, EurocError> {
+    let rest = value.ok_or(EurocError::InvalidCalibration {
         path: path.to_path_buf(),
         error: VioError::InvalidParameter,
     })?;
@@ -294,7 +312,7 @@ fn yaml_numbers(path: &Path, text: &str, key: &str, count: usize) -> Result<Vec<
 }
 
 fn yaml_token<'a>(path: &Path, text: &'a str, key: &str) -> Result<&'a str, EurocError> {
-    yaml_after_key(text, key)
+    yaml_value(text, 0, key)
         .and_then(|value| value.lines().next())
         .map(str::trim)
         .filter(|value| !value.is_empty())
@@ -314,7 +332,15 @@ fn matrix4(values: &[f64]) -> [[f64; 4]; 4] {
 }
 
 fn load_t_bs(path: &Path, text: &str) -> Result<[[f64; 4]; 4], EurocError> {
-    Ok(matrix4(&yaml_numbers(path, text, "data", 16)?))
+    // `data` belongs to T_BS only when it is one of the lines indented under it.
+    let data = yaml_value(text, 0, "T_BS")
+        .and_then(|section| section.split_once('\n'))
+        .and_then(|(_, children)| {
+            let first = children.lines().find(|line| !line.trim().is_empty())?;
+            let indent = indent_of(first);
+            yaml_value(children, indent, "data").filter(|_| indent > 0)
+        });
+    Ok(matrix4(&yaml_numbers(path, data, 16)?))
 }
 
 fn load_camera_calibration(path: &Path) -> Result<CameraCalibration, EurocError> {
@@ -327,7 +353,7 @@ fn load_camera_calibration(path: &Path) -> Result<CameraCalibration, EurocError>
             error: VioError::InvalidParameter,
         });
     }
-    let resolution = yaml_numbers(path, &text, "resolution", 2)?;
+    let resolution = yaml_numbers(path, yaml_value(&text, 0, "resolution"), 2)?;
     if resolution
         .iter()
         .any(|value| *value < 1.0 || value.fract() != 0.0)
@@ -337,14 +363,14 @@ fn load_camera_calibration(path: &Path) -> Result<CameraCalibration, EurocError>
             error: VioError::InvalidParameter,
         });
     }
-    let intrinsics = yaml_numbers(path, &text, "intrinsics", 4)?;
+    let intrinsics = yaml_numbers(path, yaml_value(&text, 0, "intrinsics"), 4)?;
     if intrinsics[0] <= 0.0 || intrinsics[1] <= 0.0 {
         return Err(EurocError::InvalidCalibration {
             path: path.to_path_buf(),
             error: VioError::InvalidParameter,
         });
     }
-    let distortion = yaml_numbers(path, &text, "distortion_coefficients", 4)?;
+    let distortion = yaml_numbers(path, yaml_value(&text, 0, "distortion_coefficients"), 4)?;
     Ok(CameraCalibration {
         resolution: [resolution[0] as usize, resolution[1] as usize],
         intrinsics: [intrinsics[0], intrinsics[1], intrinsics[2], intrinsics[3]],
