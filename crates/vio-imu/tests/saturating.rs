@@ -63,3 +63,23 @@ fn inflation_adds_positive_semidefinite_covariance() {
         }
     }
 }
+
+#[test]
+fn saturation_is_judged_on_the_raw_reading() {
+    let mut samples = stream(1.0);
+    samples[10].angular_velocity = vector([34.9, 0.0, 0.0]);
+    let mut motion = MotionIntegrator::new(vector([-0.2, 0.0, 0.0]), vector([0.0; 3])).unwrap();
+    assert_eq!(motion.integrate_saturating(&samples, 4.0), Ok(0));
+}
+
+#[test]
+fn split_calls_count_the_shared_reading_once() {
+    let samples = stream(36.0);
+    let mut whole = integrator();
+    assert_eq!(whole.integrate_saturating(&samples, 4.0), Ok(1));
+    let mut split = integrator();
+    assert_eq!(split.integrate_saturating(&samples[..11], 4.0), Ok(1));
+    assert_eq!(split.integrate_saturating(&samples[10..], 4.0), Ok(0));
+    assert_eq!(split.delta(), whole.delta());
+    assert_eq!(split.covariance(), whole.covariance());
+}
