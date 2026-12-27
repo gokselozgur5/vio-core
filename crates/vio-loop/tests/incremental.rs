@@ -138,3 +138,51 @@ fn an_empty_histogram_on_either_side_is_still_ranked() {
         assert_eq!(assert_rebuild(&index, &live, 100, &query, 0, 2), Ok(2));
     }
 }
+
+/// A fixed-seed linear congruential generator.
+struct Random(u64);
+
+impl Random {
+    fn below(&mut self, bound: u64) -> u64 {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1);
+        (self.0 >> 33) % bound
+    }
+
+    /// Non-integer weights on the low words, the high words or all words, so
+    /// that some pairs of histograms are disjoint.
+    fn histogram(&mut self) -> [f32; 7] {
+        let words = [0..3, 3..7, 0..7][self.below(3) as usize].clone();
+        let mut histogram = [0.0; 7];
+        for weight in &mut histogram[words] {
+            *weight = self.below(4) as f32 * 0.1 * self.below(8) as f32;
+        }
+        histogram
+    }
+}
+
+#[test]
+fn random_updates_rank_as_a_full_rebuild_does() {
+    let mut random = Random(653);
+    let mut index = Index::<7, 5>::new();
+    let mut live: Vec<(u64, [f32; 7])> = Vec::new();
+    let mut truncated = 0;
+    for frame in 0..4000 {
+        if !live.is_empty() && (live.len() == 5 || random.below(3) == 0) {
+            let (gone, _) = live.remove(random.below(live.len() as u64) as usize);
+            index.remove(gone).unwrap();
+        } else {
+            let histogram = random.histogram();
+            index.insert(frame, &histogram).unwrap();
+            live.push((frame, histogram));
+        }
+        let query = random.histogram();
+        let query_frame = frame.saturating_sub(random.below(8));
+        let (exclusion, len) = (random.below(4), random.below(6) as usize);
+        let ranked = assert_rebuild(&index, &live, query_frame, &query, exclusion, len);
+        truncated += usize::from(len > 0 && ranked == Ok(len) && live.len() > len);
+    }
+    assert!(truncated > 100);
+}
