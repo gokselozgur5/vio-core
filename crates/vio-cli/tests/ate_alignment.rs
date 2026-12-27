@@ -105,3 +105,38 @@ fn vertical_track_has_no_heading() {
         Err(AteError::Alignment(AlignError::Unobservable))
     );
 }
+
+fn poses(count: usize, point: impl Fn(usize) -> [f64; 3]) -> Vec<TimedPose> {
+    (0..count)
+        .map(|index| TimedPose {
+            timestamp_ns: index as i64,
+            pose: Se3 {
+                rot: So3::identity(),
+                trans: Vec3::from_rows(point(index).map(|value| [value])),
+            },
+        })
+        .collect()
+}
+
+#[test]
+fn vertical_track_away_from_the_origin_has_no_heading() {
+    for count in [3, 7, 100] {
+        let estimate = poses(count, |z| [0.1, 0.0, z as f64]);
+        let reference = poses(count, |z| [0.0, 0.1, z as f64]);
+        assert_eq!(
+            absolute_trajectory_error(&estimate, &reference, AteAlignment::Heading),
+            Err(AteError::Alignment(AlignError::Unobservable)),
+            "{count} poses"
+        );
+    }
+}
+
+#[test]
+fn small_horizontal_motion_far_from_the_origin_has_a_heading() {
+    let line = poses(100, |i| {
+        let x = if i % 2 == 0 { 1000.0 } else { 1000.001 };
+        [x, 0.0, i as f64]
+    });
+    let report = absolute_trajectory_error(&line, &line, AteAlignment::Heading).unwrap();
+    assert!(report.rmse < 1e-9, "rmse {}", report.rmse);
+}
