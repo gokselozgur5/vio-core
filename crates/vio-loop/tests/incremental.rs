@@ -72,3 +72,50 @@ fn a_query_does_not_copy_the_histograms_onto_the_stack() {
         assert_eq!(ranked.unwrap().join().unwrap(), Ok(1));
     });
 }
+
+/// Ranks through the index and through a full rebuild of `live`, and requires
+/// the same result and the same candidates.
+fn assert_rebuild<const W: usize, const S: usize>(
+    index: &Index<W, S>,
+    live: &[(u64, [f32; W])],
+    query_frame: u64,
+    query: &[f32],
+    exclusion: u64,
+    len: usize,
+) -> Result<usize, VioError> {
+    let keyframes: Vec<_> = live
+        .iter()
+        .map(|(frame, histogram)| Keyframe {
+            frame: *frame,
+            histogram,
+        })
+        .collect();
+    let (mut got, mut full) = (vec![NONE; len], vec![NONE; len]);
+    let ranked = index.rank(query_frame, query, exclusion, &mut got);
+    let rebuilt = rank(query_frame, query, &keyframes, exclusion, &mut full);
+    assert_eq!(ranked, rebuilt);
+    if ranked.is_ok() {
+        assert_eq!(got, full);
+    }
+    ranked
+}
+
+fn filled<const W: usize, const S: usize>(live: &[(u64, [f32; W])]) -> Index<W, S> {
+    let mut index = Index::new();
+    for (frame, histogram) in live {
+        index.insert(*frame, histogram).unwrap();
+    }
+    index
+}
+
+#[test]
+fn disjoint_and_reordered_histograms_score_as_a_rebuild_does() {
+    let live = [(10, [0.0, 0.0, 0.3])];
+    let index = filled::<3, 2>(&live);
+    let ranked = assert_rebuild(&index, &live, 100, &[0.1, 0.7, 0.0], 0, 2);
+    assert_eq!(ranked, Ok(1));
+    let live = [(10, [0.1, 0.2, 0.3]), (11, [0.3, 0.2, 0.1])];
+    let index = filled::<3, 2>(&live);
+    let ranked = assert_rebuild(&index, &live, 100, &[0.2, 0.3, 0.1], 0, 2);
+    assert_eq!(ranked, Ok(2));
+}
