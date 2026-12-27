@@ -1,0 +1,48 @@
+//! A fixed-capacity posting list of visual words, updated one keyframe at a
+//! time.
+
+use crate::retrieve;
+use vio_math::VioError;
+
+/// Keyframes of `WORDS`-word histograms in at most `SLOTS` slots.
+#[derive(Debug, Clone)]
+pub struct Index<const WORDS: usize, const SLOTS: usize> {
+    frames: [Option<u64>; SLOTS],
+    /// Per word, the weight in each slot. A nonzero weight is a posting.
+    postings: [[f32; SLOTS]; WORDS],
+}
+
+impl<const WORDS: usize, const SLOTS: usize> Default for Index<WORDS, SLOTS> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<const WORDS: usize, const SLOTS: usize> Index<WORDS, SLOTS> {
+    pub const fn new() -> Self {
+        Self {
+            frames: [None; SLOTS],
+            postings: [[0.0; SLOTS]; WORDS],
+        }
+    }
+
+    /// Adds a keyframe. A live frame id, a full index or a length other than
+    /// `WORDS` is `InvalidParameter`; weights are checked as `retrieve::rank`
+    /// checks them. An error leaves the index unchanged.
+    pub fn insert(&mut self, frame: u64, histogram: &[f32]) -> Result<(), VioError> {
+        retrieve::rank(frame, histogram, &[], 0, &mut [])?;
+        if histogram.len() != WORDS || self.slot(Some(frame)).is_some() {
+            return Err(VioError::InvalidParameter);
+        }
+        let slot = self.slot(None).ok_or(VioError::InvalidParameter)?;
+        self.frames[slot] = Some(frame);
+        for (posting, &weight) in self.postings.iter_mut().zip(histogram) {
+            posting[slot] = weight;
+        }
+        Ok(())
+    }
+
+    fn slot(&self, frame: Option<u64>) -> Option<usize> {
+        self.frames.iter().position(|&held| held == frame)
+    }
+}
