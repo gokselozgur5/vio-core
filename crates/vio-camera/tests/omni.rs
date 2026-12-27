@@ -115,3 +115,16 @@ fn partly_underflowed_norm_is_refused() {
     let small = camera.project(&point(1e-150, 0.0, 1e-150)).unwrap();
     assert!((small[0] - expected[0]).abs() < 1e-9);
 }
+
+#[test]
+fn partly_underflowed_norm_is_refused_in_f32() {
+    let camera = OmniCamera::<f32>::new([300.0, 300.0, 320.0, 240.0], 0.8).unwrap();
+    let diagonal = |s: f32| Vec3::from_rows([[s], [0.0], [s]]);
+    assert_eq!(
+        camera.project(&diagonal(3e-23)),
+        Err(VioError::InvalidProjection)
+    );
+    let expected = camera.project(&diagonal(1.0)).unwrap();
+    let small = camera.project(&diagonal(1e-18)).unwrap();
+    assert!((small[0] - expected[0]).abs() < 1e-3);
+}
