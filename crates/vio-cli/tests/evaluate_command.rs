@@ -49,3 +49,13 @@ fn json_is_written_on_request() {
     let text = String::from_utf8(output.stdout).unwrap();
     assert!(text.trim_start().starts_with('['), "{text}");
 }
+
+#[test]
+fn a_missing_file_fails_and_is_named() {
+    let est = track("lonely", 1.);
+    let missing = est.with_extension("absent");
+    let output = evaluate(&est, &missing, &[]);
+    assert!(!output.status.success());
+    let text = String::from_utf8(output.stderr).unwrap();
+    assert!(text.contains(missing.to_str().unwrap()), "{text}");
+}
