@@ -45,7 +45,7 @@ Solid arrows are dependencies in the manifests today and dashed arrows are plann
 | `crates/vio-imu/src/` | `interval.rs`, `motion.rs`, `boundary.rs`, `gap.rs`, `cov.rs` | `#![no_std]` + `#![forbid(unsafe_code)]`; depends only on `vio-math`. |
 | `crates/vio-frontend/src/` | `pyramid.rs`, `fast.rs`, `klt.rs`, `ransac.rs`, `track.rs`, `track_table.rs` | `#![forbid(unsafe_code)]`; deterministic `XorShift64` seed injected explicitly. |
 | `crates/vio-backend/src/` | `state.rs`, `inertial.rs`, `visual.rs`, `robust.rs`, `schur.rs`, `marginalize.rs`, `lm.rs` | `#![forbid(unsafe_code)]`; factors are flat files in `src/`, such as `inertial.rs` and `visual.rs`, and marginalization is in `marginalize.rs`. |
-| `crates/vio-loop/src/` | `descriptor.rs`, `vocab.rs`; planned (#71): `place_recognition.rs`; planned (#73): `pose_graph.rs` | `#![forbid(unsafe_code)]`; optional `v0.6.0` loop-closure extension crate. |
+| `crates/vio-loop/src/` | `descriptor.rs`, `retrieve.rs`, `temporal.rs`, `vocab.rs`; planned (#73): `pose_graph.rs` | `#![forbid(unsafe_code)]`; optional `v0.6.0` loop-closure extension crate. |
 | `crates/vio-ffi/src/` | `types.rs`, `handle.rs`, `abi.rs` | Sole crate permitted to use `unsafe` (`#![deny(unsafe_op_in_unsafe_fn)]`). |
 | `crates/vio-cli/src/` & `crates/vio-viz/src/` | `euroc.rs`, `tum_vi.rs`, `metrics.rs`, `main.rs` / planned (#79-#83): `scene.rs`, `frustum.rs` | Offline dataset evaluation (`std`) and `v0.7.0` WebGPU visualization surfaces (`vio-viz` is planned, #79-#83). |
 
