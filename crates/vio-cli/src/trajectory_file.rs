@@ -86,14 +86,7 @@ fn load_rotation(rows: [[f64; 3]; 3]) -> Result<So3<f64>, VioError> {
             (dot(rows[i], rows[j]) - expected).abs() <= ROTATION_TOLERANCE
         })
     });
-    let [a, b, c] = rows;
-    let cross = [
-        b[1] * c[2] - b[2] * c[1],
-        b[2] * c[0] - b[0] * c[2],
-        b[0] * c[1] - b[1] * c[0],
-    ];
-    // A reflection is orthonormal too, so the determinant sign is checked.
-    if !near || dot(a, cross) <= 0.0 {
+    if !near {
         return Err(VioError::InvalidParameter);
     }
     So3::normalize(Matrix::from_rows(rows))
