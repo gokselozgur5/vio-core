@@ -358,4 +358,20 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn integration_clamps_the_spectrum_before_it_is_stored() {
+        let mut rows = [[0.0; 6]; 6];
+        rows[0][0] = -1.0;
+        let noise = ImuNoise(Matrix::from_rows(rows));
+        let zero = Vec3::zeros();
+        let samples = [0, 5_000_000].map(|timestamp_ns| MotionSample {
+            timestamp_ns,
+            angular_velocity: zero,
+            acceleration: zero,
+        });
+        let mut motion = MotionIntegrator::<f64>::with_noise(zero, zero, noise).unwrap();
+        motion.integrate(&samples).unwrap();
+        assert_eq!(motion.covariance(), MotionCovariance::zero());
+    }
 }
