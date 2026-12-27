@@ -86,7 +86,10 @@ fn records<T>(
     parse: impl Fn(&str) -> Option<(i64, T)>,
 ) -> Result<Vec<(i64, T)>, TumViError> {
     let mut records: Vec<(i64, T)> = Vec::new();
-    for (index, row) in String::from_utf8_lossy(&read(path)?).lines().enumerate() {
+    let bytes = read(path)?;
+    let text = String::from_utf8_lossy(&bytes);
+    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+    for (index, row) in text.lines().enumerate() {
         if row.trim().is_empty() || row.starts_with('#') {
             continue;
         }
