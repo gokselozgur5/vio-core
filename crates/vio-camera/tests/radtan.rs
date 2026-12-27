@@ -300,3 +300,15 @@ fn unproject_recovers_a_regular_ray_beside_a_folded_root() {
     let [[rx], [ry], [rz]] = lens.unproject(&camera, &pixel).unwrap().into_rows();
     assert_near([rx / rz, ry / rz], [x, y], 1e-8);
 }
+
+#[test]
+fn accepts_a_regular_ray_far_off_the_axis() {
+    let camera = Pinhole::new(1.0_f64, 1.0, 0.0, 0.0).unwrap();
+    let lens = RadTan::new([-0.28, 0.074, 0.00019, 0.000018]).unwrap();
+    let ray = |y| Vec3::from_rows([[0.0], [y], [1.0]]);
+    assert!(lens.project(&camera, &ray(1_000.0)).is_ok());
+    assert!(lens.project(&camera, &ray(10_000.0)).is_ok());
+    let folded = RadTan::new([-0.42, 0.081, 0.01, 0.0]).unwrap();
+    let refused = Err(VioError::InvalidProjection);
+    assert_eq!(folded.project(&camera, &ray(-1.5)), refused);
+}
