@@ -72,3 +72,16 @@ fn rejects_bad_columns_and_overflow_without_a_change() {
         assert_eq!(system, before, "columns {columns:?}");
     }
 }
+
+#[test]
+fn rejects_a_repeat_that_is_not_adjacent() {
+    let loss = RobustLoss::Huber { scale: 10.0 };
+    let mut system = NormalEquations::<4>::default();
+    system
+        .add_block_at(loss, &[2.0], &[2, 0], &[[3.0, 5.0]])
+        .unwrap();
+    let before = system.clone();
+    let result = system.add_block_at(loss, &[1.0], &[0, 1, 2, 1], &[[1.0, 1.0, 1.0, 1.0]]);
+    assert_eq!(result, Err(VioError::InvalidParameter));
+    assert_eq!(system, before);
+}
