@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-use vio_math::Matrix;
+use vio_math::{Matrix, VioError};
 
 macro_rules! access_tests {
     ($module:ident, $scalar:ty) => {
@@ -20,6 +20,24 @@ macro_rules! access_tests {
             fn index_out_of_range_panics() {
                 let m = Matrix::<$scalar, 2, 3>::zeros();
                 let _ = m[(0, 3)];
+            }
+
+            #[test]
+            fn add_is_elementwise() {
+                let lhs = Matrix::<$scalar, 1, 2>::from_rows([[1.0, 2.0]]);
+                let rhs = Matrix::from_rows([[3.0, 4.0]]);
+                assert_eq!(lhs.checked_add(&rhs).unwrap().into_rows(), [[4.0, 6.0]]);
+            }
+
+            #[test]
+            fn add_rejects_non_finite() {
+                let one = |value| Matrix::<$scalar, 1, 1>::from_rows([[value]]);
+                let max = one(<$scalar>::MAX);
+                let error = Err(VioError::NonFiniteInput);
+                assert_eq!(max.checked_add(&max), error);
+                for bad in [<$scalar>::NAN, <$scalar>::INFINITY] {
+                    assert_eq!(one(bad).checked_add(&one(1.0)), error);
+                }
             }
         }
     };
