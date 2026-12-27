@@ -73,6 +73,19 @@ fn mark(
     count
 }
 
+/// Mean squared distance of the inlier source points from their centroid.
+fn spread_squared(source: &[Vec3<f64>], weights: &[f64], count: usize) -> f64 {
+    let n = count as f64;
+    let inliers = || source.iter().zip(weights).filter(|(_, &w)| w > 0.0);
+    (0..3)
+        .map(|k| {
+            let mean: f64 = inliers().map(|(p, _)| p.into_rows()[k][0] / n).sum();
+            let squares = inliers().map(|(p, _)| p.into_rows()[k][0] - mean);
+            squares.map(|d| d * d / n).sum::<f64>()
+        })
+        .sum()
+}
+
 /// The three-point hypothesis with the most inliers; the first wins a tie.
 fn best_hypothesis(
     source: &[Vec3<f64>],
@@ -115,8 +128,14 @@ pub fn verify_loop(
     let unsupported = LoopGateError::InsufficientSupport;
     let max = config.max_residual;
     let best = best_hypothesis(source, target, weights, max).ok_or(unsupported)?;
-    if mark(&best, source, target, weights, max) < config.min_inliers {
+    mark(&best, source, target, weights, max);
+    let fit = estimate_similarity(source, target, weights).map_err(|_| unsupported)?;
+    let count = mark(&fit, source, target, weights, max);
+    if count < config.min_inliers {
         return Err(unsupported);
     }
-    Ok(best)
+    if spread_squared(source, weights, count) < config.min_spread * config.min_spread {
+        return Err(LoopGateError::Clustered);
+    }
+    Ok(fit)
 }
