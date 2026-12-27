@@ -99,3 +99,29 @@ fn default_options_reach_the_same_cost_in_fewer_trials() {
     assert!(full_cost > 0.0);
     assert!((cost - full_cost).abs() <= 1e-6 * full_cost);
 }
+
+#[test]
+fn unusable_stop_limits_are_refused() {
+    for options in [
+        LmOptions {
+            max_rejected: Some(0),
+            ..LmOptions::default()
+        },
+        LmOptions {
+            cost_tolerance: Some(-1.0),
+            ..LmOptions::default()
+        },
+        LmOptions {
+            cost_tolerance: Some(f64::NAN),
+            ..LmOptions::default()
+        },
+    ] {
+        assert!(matches!(solve_result(options), Err(LmError::Numerical(_))));
+    }
+}
+
+fn solve_result(options: LmOptions) -> Result<LmStop, LmError> {
+    let mut window = KeyframeWindow::<1>::new();
+    let frame = window.insert(state()).unwrap();
+    window.optimize_lm(&[frame], options, |_| Ok(reprojection(&state())), |_| {})
+}
