@@ -437,8 +437,6 @@ macro_rules! impl_integrate {
                             Some(factor) if start_clamped + end_clamped > 0 => factor,
                             _ => 1.0,
                         };
-                        let rows = noise.covariance().into_rows();
-                        let rows = rows.map(|row| row.map(|value| value * factor));
                         (covariance, shared) = covariance.propagate_interval(
                             &shared,
                             [rotation.into_rows(), end_matrix.into_rows()],
@@ -446,7 +444,7 @@ macro_rules! impl_integrate {
                             transport.into_rows(),
                             local,
                             dt,
-                            &ImuNoise::<$scalar>::new(Matrix::from_rows(rows))?,
+                            &noise.scaled(factor)?,
                         )?;
                         let rows = shared.into_rows();
                         shared = Matrix::from_rows(rows.map(|row| row.map(|v| v / factor)));
