@@ -41,17 +41,20 @@ fn recovers_a_subpixel_disparity() {
 #[test]
 fn rejects_a_vertical_shift_the_tracker_accepts() {
     let at = (33.2, 31.4);
-    let (left, right) = (
-        rasterize(texture),
-        rasterize(|x, y| texture(x + 4.35, y - 1.5)),
-    );
-    let (mut a, mut b) = (Vec::new(), Vec::new());
-    let (left, right) = (pyramid(&left, &mut a), pyramid(&right, &mut b));
-    assert!(track_forward_backward(&left, &right, at, (at.0 - 4.0, at.1), 0.2).is_ok());
-    assert_eq!(
-        match_stereo(&left, &right, at, 4.0, CONFIG),
-        Err(StereoMatchError::RowMismatch)
-    );
+    for shift in [-1.5, 1.5] {
+        let (left, right) = (
+            rasterize(texture),
+            rasterize(|x, y| texture(x + 4.35, y + shift)),
+        );
+        let (mut a, mut b) = (Vec::new(), Vec::new());
+        let (left, right) = (pyramid(&left, &mut a), pyramid(&right, &mut b));
+        assert!(track_forward_backward(&left, &right, at, (at.0 - 4.0, at.1), 0.2).is_ok());
+        assert_eq!(
+            match_stereo(&left, &right, at, 4.0, CONFIG),
+            Err(StereoMatchError::RowMismatch),
+            "shift {shift}"
+        );
+    }
 }
 
 #[test]
