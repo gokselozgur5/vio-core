@@ -3,7 +3,7 @@
 
 mod state;
 
-pub use state::NavigationState;
+pub use state::{NavigationState, KEYFRAME_STATE_DIM};
 
 mod keyframe;
 mod window;
