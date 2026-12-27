@@ -63,6 +63,19 @@ fn inside_image<T: PixelCoord>([x, y]: [T; 2], width: usize, height: usize) -> b
     x >= T::ZERO && y >= T::ZERO && x <= T::from_index(width - 1) && y <= T::from_index(height - 1)
 }
 
+/// Moves a coordinate that rounding pushed past the image edge back onto it.
+fn snap_to_edge<T: PixelCoord>(value: T, size: usize) -> T {
+    let last = T::from_index(size - 1);
+    let tolerance = T::from_index(16) * T::EPSILON * T::from_index(size);
+    if value < T::ZERO && value >= T::ZERO - tolerance {
+        T::ZERO
+    } else if value > last && value <= last + tolerance {
+        last
+    } else {
+        value
+    }
+}
+
 /// Maps one destination pixel through unprojection and source projection.
 pub(crate) fn remap_pixel<T, S, D>(
     source: &S,
@@ -80,7 +93,13 @@ where
     let Ok(ray) = dest.unproject(&pixel) else {
         return RemapSample::invalid();
     };
-    match source.project(&ray) {
+    let snapped = source.project(&ray).map(|[x, y]| {
+        [
+            snap_to_edge(x, source_width),
+            snap_to_edge(y, source_height),
+        ]
+    });
+    match snapped {
         Ok(source)
             if source.into_iter().all(Scalar::is_finite)
                 && inside_image(source, source_width, source_height) =>
@@ -98,6 +117,7 @@ where
 ///
 /// `source_size` is the `[width, height]` of the image that will be sampled;
 /// `width` and `height` describe the destination table.
+/// A source within rounding error of the image edge is moved onto the edge.
 pub fn fill_undistort_map<T, S, D>(
     source: &S,
     dest: &D,
