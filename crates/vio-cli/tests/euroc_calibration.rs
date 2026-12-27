@@ -35,3 +35,27 @@ fn loads_the_unchanged_fixture() {
     assert_eq!(camera.t_bs[2], [0.0, 0.0, 1.0, 0.3]);
     let _ = fs::remove_dir_all(root);
 }
+
+fn assert_rejected(tag: &str, cam0: &str) {
+    let root = fixture(tag, cam0);
+    match load_euroc(&root) {
+        Err(EurocError::InvalidCalibration { path, .. }) => {
+            assert_eq!(path, root.join("mav0/cam0/sensor.yaml"));
+        }
+        other => panic!("{tag}: {other:?}"),
+    }
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn reads_each_value_from_its_own_key() {
+    let commented = format!("# intrinsics: [1, 1, 1, 1]\n{CAM}");
+    let other = format!("other:\n  data: [9]\n{CAM}");
+    for (tag, cam0) in [("comment", commented), ("other", other)] {
+        let root = fixture(tag, &cam0);
+        let camera = load_euroc(&root).unwrap().cam0;
+        assert_eq!(camera.intrinsics, [100.0, 110.0, 2.0, 1.5]);
+        assert_eq!(camera.t_bs[0], [1.0, 0.0, 0.0, 0.1]);
+        let _ = fs::remove_dir_all(root);
+    }
+}
