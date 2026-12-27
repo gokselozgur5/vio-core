@@ -76,8 +76,13 @@ where
             return Err(VioError::InvalidProjection);
         }
         let k = self.xi * d1 + z;
-        let d2 = checked_sqrt(x * x + y * y + k * k)?;
-        let denom = self.alpha * d2 + (T::ONE - self.alpha) * k;
+        // With a zero `alpha` the second norm has no weight and could overflow.
+        let (d2, denom) = if self.alpha == T::ZERO {
+            (T::ONE, k)
+        } else {
+            let d2 = checked_sqrt(x * x + y * y + k * k)?;
+            (d2, self.alpha * d2 + (T::ONE - self.alpha) * k)
+        };
         if !denom.is_finite() {
             return Err(VioError::NonFiniteInput);
         }
@@ -151,13 +156,17 @@ where
             self.xi * dd1[1],
             self.xi * dd1[2] + T::ONE,
         ];
-        let dd2 = [(x + k * dk[0]) / d2, (y + k * dk[1]) / d2, (k * dk[2]) / d2];
-        let rest = T::ONE - self.alpha;
-        let ddenom = [
-            self.alpha * dd2[0] + rest * dk[0],
-            self.alpha * dd2[1] + rest * dk[1],
-            self.alpha * dd2[2] + rest * dk[2],
-        ];
+        let ddenom = if self.alpha == T::ZERO {
+            dk
+        } else {
+            let dd2 = [(x + k * dk[0]) / d2, (y + k * dk[1]) / d2, (k * dk[2]) / d2];
+            let rest = T::ONE - self.alpha;
+            [
+                self.alpha * dd2[0] + rest * dk[0],
+                self.alpha * dd2[1] + rest * dk[1],
+                self.alpha * dd2[2] + rest * dk[2],
+            ]
+        };
         let denom2 = denom * denom;
         let [fx, fy, _, _] = self.intrinsics.intrinsics();
         let rows = [
