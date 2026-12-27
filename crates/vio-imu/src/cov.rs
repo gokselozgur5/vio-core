@@ -16,6 +16,19 @@ impl<T: Scalar> ImuNoise<T> {
     }
 }
 
+impl<T: Scalar + core::ops::Mul<Output = T>> ImuNoise<T> {
+    // Scaling by a positive factor keeps a validated covariance valid, so the
+    // rounded entries are not checked for semidefiniteness again.
+    pub(crate) fn scaled(&self, factor: T) -> Result<Self, VioError> {
+        let scale = |row: [T; 6]| row.map(|value| value * factor);
+        let rows = self.0.into_rows().map(scale);
+        if !rows.iter().flatten().all(|value| value.is_finite()) {
+            return Err(VioError::NonFiniteInput);
+        }
+        Ok(Self(Matrix::from_rows(rows)))
+    }
+}
+
 impl<T: Scalar + From<u8>> ImuNoise<T> {
     /// Constructs independent noise from gyroscope XYZ and accelerometer XYZ variances.
     pub fn diagonal(variances: [T; 6]) -> Result<Self, VioError> {
