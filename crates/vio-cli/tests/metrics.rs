@@ -84,3 +84,17 @@ fn rejects_invalid_values_and_failed_writes() {
         Err(MetricsError::EmptySequence)
     ));
 }
+
+#[test]
+fn every_document_ends_with_exactly_one_line_break() {
+    let records = [sample()];
+    let mut csv = Vec::new();
+    let mut json = Vec::new();
+    let mut empty = Vec::new();
+    write_metrics_csv(&mut csv, &records).unwrap();
+    write_metrics_json(&mut json, &records).unwrap();
+    write_metrics_json(&mut empty, &[]).unwrap();
+    assert!(csv.ends_with(b"\n") && !csv.ends_with(b"\n\n"));
+    assert!(json.ends_with(b"]\n") && !json.ends_with(b"\n\n"));
+    assert_eq!(empty, b"[]\n");
+}
