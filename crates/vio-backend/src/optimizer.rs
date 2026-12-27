@@ -102,7 +102,15 @@ impl<const W: usize> KeyframeWindow<W, f64> {
                 .actual_reduction
                 .zip(options.cost_tolerance)
                 .is_some_and(|(r, tolerance)| r <= tolerance * (equations.cost + r));
-            if trial.accepted && small_decrease {
+            // Damping alone can shorten a step; ask the undamped model before stopping.
+            if trial.accepted
+                && small_decrease
+                && !options.cost_tolerance.is_some_and(|tolerance| {
+                    equations
+                        .scaled_damped_step(scale, 0.0)
+                        .is_ok_and(|(_, predicted)| predicted > tolerance * equations.cost)
+                })
+            {
                 return Ok((LmStop::SmallDecrease, equations.cost));
             }
             if singular_attempts == 6 {
