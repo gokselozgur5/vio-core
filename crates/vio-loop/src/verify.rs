@@ -92,8 +92,8 @@ fn spread_squared(source: &[Vec3<f64>], weights: &[f64], count: usize) -> f64 {
         .sum()
 }
 
-/// Estimate of the mean squared distance of the inlier points from their best
-/// line: the sum of the principal 2x2 minors of their covariance over its trace.
+/// Mean squared distance of the inlier points from their best line: the trace of
+/// their covariance less its largest eigenvalue.
 fn line_offset_squared(source: &[Vec3<f64>], weights: &[f64], count: usize) -> f64 {
     let n = count as f64;
     let inliers = || source.iter().zip(weights).filter(|(_, &w)| w > 0.0);
@@ -113,8 +113,28 @@ fn line_offset_squared(source: &[Vec3<f64>], weights: &[f64], count: usize) -> f
     if trace <= 0.0 {
         return 0.0;
     }
-    let minor = |i: usize, j: usize| c[i][i] * c[j][j] - c[i][j] * c[i][j];
-    (minor(0, 1) + minor(0, 2) + minor(1, 2)) / trace
+    // Entries of at most 1 keep the products below from overflowing.
+    let m = c.map(|row| row.map(|v| v / trace));
+    trace * (1.0 - largest_eigenvalue(&m)).max(0.0)
+}
+
+/// Largest eigenvalue of a symmetric positive semidefinite matrix of trace 1,
+/// found by bisection: `x` is above it when `x I - m` is positive definite.
+fn largest_eigenvalue(m: &[[f64; 3]; 3]) -> f64 {
+    let (mut lo, mut hi) = (1.0 / 3.0, 1.0);
+    for _ in 0..60 {
+        let x = 0.5 * (lo + hi);
+        let [a, d, f] = [x - m[0][0], x - m[1][1], x - m[2][2]];
+        let [b, c, e] = [-m[0][1], -m[0][2], -m[1][2]];
+        let minor = a * d - b * b;
+        let det = a * (d * f - e * e) - b * (b * f - e * c) + c * (b * e - d * c);
+        if a > 0.0 && minor > 0.0 && det > 0.0 {
+            hi = x;
+        } else {
+            lo = x;
+        }
+    }
+    hi
 }
 
 /// The three-point hypothesis with the most inliers; the first wins a tie.
