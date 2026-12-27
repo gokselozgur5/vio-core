@@ -197,3 +197,19 @@ fn nonnegative_radial_coefficients_have_no_radial_limit() {
     let axis = Vec3::from_rows([[0.0], [0.0], [1.0]]);
     assert_eq!(lens.project(&camera, &axis), Ok([0.0, 0.0]));
 }
+
+#[test]
+fn unproject_recovers_a_strongly_distorted_far_off_axis_point() {
+    let camera = Pinhole::new(100.0_f64, 100.0, 0.0, 0.0).unwrap();
+    let lens = RadTan::new([0.4, 0.36, 0.0, 0.0]).unwrap();
+    for x in [2.0_f64, 3.0] {
+        let point = Vec3::from_rows([[x], [0.0], [1.0]]);
+        let pixel = lens.project(&camera, &point).unwrap();
+        let [xd, yd] = [pixel[0] / 100.0, pixel[1] / 100.0];
+        assert_near(lens.undistort([xd, yd]).unwrap(), [x, 0.0], 1e-12);
+        let [[bx], [by], [bz]] = lens.unproject(&camera, &pixel).unwrap().into_rows();
+        let norm = x.hypot(1.0);
+        assert_near([bx, by], [x / norm, 0.0], 1e-12);
+        assert!((bz - 1.0 / norm).abs() <= 1e-12);
+    }
+}
