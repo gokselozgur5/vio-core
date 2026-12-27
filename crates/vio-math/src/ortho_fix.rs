@@ -85,10 +85,10 @@ where
     /// Accepts an external matrix whose entries of `R R^T - I` are at most `tolerance`
     /// in magnitude and whose determinant is positive, and restores it to a rotation.
     ///
-    /// Returns `NonFiniteInput` for non-finite entries and `InvalidParameter` for a
-    /// bad tolerance or a matrix that is not accepted. A singular matrix inside the
-    /// tolerance returns `SingularMatrix`, and `ConvergenceFailure` is returned if the
-    /// restoration does not converge.
+    /// Returns `NonFiniteInput` for non-finite entries or when the restoration overflows,
+    /// and `InvalidParameter` for a bad tolerance or a matrix that is not accepted. A
+    /// singular or nearly singular matrix inside the tolerance returns `SingularMatrix`,
+    /// and `ConvergenceFailure` is returned if the restoration does not converge.
     pub fn from_measured(matrix: Matrix<T, 3, 3>, tolerance: T) -> Result<Self, VioError> {
         let rows = matrix.into_rows();
         if !rows.iter().flatten().all(|entry| entry.is_finite()) {
