@@ -39,7 +39,8 @@ fn needs_no_conditioning<const N: usize>(mut a: [[f64; N]; N], mut b: [f64; N]) 
     let unit = N as f64 * f64::EPSILON;
     // Rounding is judged per row, so one stiff mode cannot hide a weak one.
     let mut h: [f64; N] = core::array::from_fn(|i| unit * a[i][i].abs());
-    let mut energy = 0.0;
+    // Magnitude of the terms that formed each gradient entry.
+    let mut s = b.map(f64::abs);
     let mut k = 0;
     while k < N {
         let live = (k..N).filter(|&i| a[i][i] > h[i]);
@@ -50,25 +51,27 @@ fn needs_no_conditioning<const N: usize>(mut a: [[f64; N]; N], mut b: [f64; N]) 
         a.iter_mut().for_each(|row| row.swap(k, p));
         b.swap(k, p);
         h.swap(k, p);
+        s.swap(k, p);
         let (head, tail) = a.split_at_mut(k + 1);
         let (pivot, value) = (&head[k], b[k]);
-        energy += value / pivot[k] * value;
-        for (row, rest) in tail.iter_mut().zip(&mut b[k + 1..]) {
+        let rows = tail.iter_mut().zip(&mut b[k + 1..]);
+        for ((row, rest), size) in rows.zip(&mut s[k + 1..]) {
             let factor = row[k] / pivot[k];
             for (x, y) in row[k + 1..].iter_mut().zip(&pivot[k + 1..]) {
                 *x -= factor * y;
             }
             *rest -= factor * value;
+            *size += (factor * value).abs();
         }
         k += 1;
     }
     // What is left must vanish; a NaN fails both comparisons.
     let root = h.map(Scalar::sqrt);
-    // A gradient in the range obeys |b_i| <= sqrt(H_ii) * sqrt(b' H^+ b).
-    let g = Scalar::sqrt(unit * energy);
-    energy.is_finite()
+    // A gradient in the range leaves only rounding of its own terms. An
+    // overflowed b_i also overflows s_i.
+    s.iter().all(|x| x.is_finite())
         && (k..N).all(|i| {
-            (k..N).all(|j| a[i][j].abs() <= root[i] * root[j]) && b[i].abs() <= root[i] * g
+            (k..N).all(|j| a[i][j].abs() <= root[i] * root[j]) && b[i].abs() <= unit * s[i]
         })
 }
 
