@@ -1,4 +1,4 @@
-use vio_backend::InverseDepthLandmark;
+use vio_backend::{DepthNormalBlock, InverseDepthLandmark};
 use vio_camera::Pinhole;
 use vio_math::{Matrix, Se3, Vec3, VioError};
 
@@ -143,4 +143,28 @@ fn retract_moves_the_inverse_depth_and_keeps_the_ray() {
     }
     let largest = InverseDepthLandmark::new(RAY, f64::MAX).unwrap();
     assert_eq!(largest.retract(f64::MAX), Err(VioError::NonFiniteInput));
+}
+
+#[test]
+fn recovered_increment_lowers_the_cost_through_retract() {
+    let camera = camera();
+    let host = Se3::identity();
+    let mut target = host;
+    target.trans = Vec3::from_rows([[0.5], [0.0], [0.0]]);
+    let observed = [342.0, 195.6];
+    let start = InverseDepthLandmark::new(RAY, 0.5).unwrap();
+    let linear = start.linearize(&camera, &host, &target, observed).unwrap();
+    let [x, y] = linear.residual;
+    assert!((x + 50.0).abs() < 1e-9 && y.abs() < 1e-9);
+    let [[u], [v]] = linear.inverse_depth.into_rows();
+    let block = DepthNormalBlock::<6> {
+        diagonal: u * u + v * v,
+        gradient: u * x + v * y,
+        coupling: [0.0; 6],
+    };
+    let increment = block.recover(&[0.0; 6]).unwrap();
+    assert!((increment + 0.25).abs() < 1e-12);
+    let solved = start.retract(increment).unwrap();
+    let residual = solved.residual(&camera, &host, &target, observed).unwrap();
+    assert!(residual.iter().map(|value| value * value).sum::<f64>() < 1e-12);
 }
