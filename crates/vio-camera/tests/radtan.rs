@@ -168,3 +168,17 @@ fn point_jacobian_ignores_unused_calibration_columns() {
     let expected = [[100.0, 0.0, -1e10], [0.0, 100.0, 0.0]];
     assert_eq!(jacobian.into_rows(), expected);
 }
+
+#[test]
+fn unproject_finds_the_root_inside_the_radial_limit() {
+    let camera = Pinhole::new(100.0_f64, 100.0, 0.0, 0.0).unwrap();
+    for (k1, k2, x) in [(0.45, -0.24, 1.1_f64), (0.3, -0.1, 1.4)] {
+        let lens = RadTan::new([k1, k2, 0.0, 0.0]).unwrap();
+        let point = Vec3::from_rows([[x], [0.0], [1.0]]);
+        let pixel = lens.project(&camera, &point).unwrap();
+        let [[bx], [by], [bz]] = lens.unproject(&camera, &pixel).unwrap().into_rows();
+        let norm = x.hypot(1.0);
+        assert_near([bx, by], [x / norm, 0.0], 1e-12);
+        assert!((bz - 1.0 / norm).abs() <= 1e-12);
+    }
+}
