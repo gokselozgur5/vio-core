@@ -59,3 +59,15 @@ fn a_missing_file_fails_and_is_named() {
     let text = String::from_utf8(output.stderr).unwrap();
     assert!(text.contains(missing.to_str().unwrap()), "{text}");
 }
+
+#[test]
+fn a_fixture_is_removed_when_a_test_panics() {
+    let mut path = PathBuf::new();
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let file = track("panic", 1.);
+        path.clone_from(&file);
+        panic!("an assertion failed");
+    }));
+    assert!(result.is_err());
+    assert!(!path.exists(), "{} was left behind", path.display());
+}
