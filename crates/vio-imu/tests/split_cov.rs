@@ -50,3 +50,18 @@ fn parts(
         integrator
     })
 }
+
+// Rotation (right tangent, small angle), velocity and position errors.
+fn error(nominal: MotionDelta, replay: MotionDelta) -> [f64; 9] {
+    let turn = nominal.rotation.inverse().matrix();
+    let turn = turn.checked_mul(&replay.rotation.matrix()).unwrap();
+    let r = turn.into_rows();
+    let angle = [r[2][1] - r[1][2], r[0][2] - r[2][0], r[1][0] - r[0][1]];
+    let velocity = (replay.velocity.into_rows(), nominal.velocity.into_rows());
+    let position = (replay.position.into_rows(), nominal.position.into_rows());
+    core::array::from_fn(|i| match i {
+        0..=2 => 0.5 * angle[i],
+        3..=5 => velocity.0[i - 3][0] - velocity.1[i - 3][0],
+        _ => position.0[i - 6][0] - position.1[i - 6][0],
+    })
+}
