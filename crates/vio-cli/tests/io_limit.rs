@@ -158,6 +158,21 @@ imu 2000000 0 0 0 0 0 9.81
 }
 
 #[test]
+fn rejects_an_early_frame_behind_a_later_frame() {
+    let trace = "\
+frame 0 1 1 0
+frame 1500000 1 1 0
+imu 1000000 0 0 0 0 0 9.81
+imu 2000000 0 0 0 0 0 9.81
+";
+    let error = replay_stream(Cursor::new(trace.as_bytes()), 8).unwrap_err();
+    assert!(
+        matches!(error, StreamError::Replay(ReplayError::FrameOutsideImuSpan)),
+        "{error}"
+    );
+}
+
+#[test]
 fn matches_batch_with_many_frames_buffered_ahead_of_imu() {
     let mut trace = String::from("imu 0 0 0 0 0 0 9.81\n");
     for timestamp_ns in 1..=2_000 {
