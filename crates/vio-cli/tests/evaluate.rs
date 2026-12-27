@@ -26,3 +26,25 @@ fn similarity_scale_is_applied_before_the_relative_error() {
     let rpe = record.rpe_translation_rmse_m;
     assert!(rpe < 1e-9, "{rpe}");
 }
+
+#[test]
+fn a_rigidly_moved_reference_leaves_no_error_and_unit_scale() {
+    let rigid = Se3 {
+        rot: So3::exp(&Vec3::from_rows([[0.2], [-0.1], [0.3]])).unwrap(),
+        trans: Vec3::from_rows([[1.5], [-0.7], [0.4]]),
+    };
+    let estimated = track(1.0);
+    let mut reference = estimated.clone();
+    for sample in &mut reference {
+        sample.pose = rigid.compose(&sample.pose).unwrap();
+    }
+    let record = evaluate_tracks("seq", &estimated, &reference, Alignment::Se3, 1).unwrap();
+    assert_eq!(record.scale, 1.0);
+    assert_eq!(
+        (record.matched, record.discarded, record.skipped),
+        (4, 0, 1)
+    );
+    assert!(record.ate_rmse_m < 1e-9, "{}", record.ate_rmse_m);
+    assert!(record.rpe_translation_rmse_m < 1e-9);
+    assert!(record.rpe_rotation_rmse_rad < 1e-9);
+}
