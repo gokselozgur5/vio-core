@@ -218,3 +218,29 @@ fn nearly_parallel_baseline_is_refused_up_to_the_floor() {
     );
     assert!(single(1.001 * 3.452_669_8e-4).is_ok());
 }
+
+#[test]
+fn opposed_optical_axes_are_refused_up_to_the_floor() {
+    let refused = Err(VioError::InvalidParameter);
+    // A turn of PI - d about x leaves a sum of the optical axes of length about d.
+    let double = |d: f64| {
+        let turn = [core::f64::consts::PI - d, 0.0, 0.0];
+        StereoRectification::new(&pose(turn, [0.1, 0.0, 0.0]))
+    };
+    assert_eq!(double(0.0), refused);
+    assert_eq!(double(0.99 * 2.0_f64.powi(-26)), refused);
+    assert!(double(1.01 * 2.0_f64.powi(-26)).is_ok());
+    let single = |d: f32| {
+        let turn = Vec3::from_rows([[core::f32::consts::PI - d], [0.0], [0.0]]);
+        StereoRectification::new(&Se3 {
+            rot: So3::<f32>::exp(&turn).unwrap(),
+            trans: Vec3::from_rows([[0.1], [0.0], [0.0]]),
+        })
+    };
+    assert_eq!(single(0.0), Err(VioError::InvalidParameter));
+    assert_eq!(
+        single(0.99 * 3.452_669_8e-4),
+        Err(VioError::InvalidParameter)
+    );
+    assert!(single(1.01 * 3.452_669_8e-4).is_ok());
+}
