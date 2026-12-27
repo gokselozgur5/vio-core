@@ -78,20 +78,30 @@ where
     T: Scalar + Add<Output = T> + Sub<Output = T> + Mul<Output = T> + Div<Output = T>,
 {
     /// Projects through this distortion and the supplied pinhole calibration.
+    ///
+    /// Returns `InvalidProjection` at or past the radius where the radial
+    /// distortion stops growing. The small tangential terms are left out of
+    /// that limit.
     pub fn project(&self, camera: &Pinhole<T>, point: &Vec3<T>) -> Result<[T; 2], VioError> {
         let [x, y] = Self::normalized_point(point)?;
+        self.check_radial_limit([x, y])?;
         let [xd, yd] = self.distort([x, y])?;
         camera.project(&Vec3::from_rows([[xd], [yd], [T::ONE]]))
     }
 
     /// Returns projection derivatives in calibration order
     /// `[fx, fy, cx, cy, k1, k2, p1, p2]`. Distortion columns vanish on axis.
+    ///
+    /// Returns `InvalidProjection` at or past the radius where the radial
+    /// distortion stops growing. The small tangential terms are left out of
+    /// that limit.
     pub fn project_with_intrinsics(
         &self,
         camera: &Pinhole<T>,
         point: &Vec3<T>,
     ) -> Result<ProjectionJacobian<T>, VioError> {
         let [x, y] = Self::normalized_point(point)?;
+        self.check_radial_limit([x, y])?;
         let [xd, yd] = self.distort([x, y])?;
         let pixel = camera.project(&Vec3::from_rows([[xd], [yd], [T::ONE]]))?;
         let [fx, fy, _, _] = camera.intrinsics();
@@ -140,10 +150,36 @@ where
         Ok([x / z, y / z])
     }
 
+    /// Smallest positive root in `s = r^2` of `1 + 3 k1 s + 5 k2 s^2`, the
+    /// derivative of the distorted radius.
+    fn radial_limit(&self) -> Option<T> {
+        let [k1, k2, _, _] = self.coefficients;
+        let two = T::ONE + T::ONE;
+        let three = two + T::ONE;
+        let nine = three * three;
+        let twenty = two * (nine + T::ONE);
+        let q = nine * k1 * k1 - twenty * k2;
+        if q < T::ZERO {
+            return None;
+        }
+        let d = q.sqrt() - three * k1;
+        (d > T::ZERO).then(|| two / d)
+    }
+
+    fn check_radial_limit(&self, [x, y]: [T; 2]) -> Result<(), VioError> {
+        match self.radial_limit() {
+            Some(limit) if x * x + y * y >= limit => Err(VioError::InvalidProjection),
+            _ => Ok(()),
+        }
+    }
+
     /// Recovers a unit camera-frame bearing on the local inverse branch.
+    /// Returns `InvalidProjection` when the solve ends past the radial limit
+    /// that [`Self::project`] refuses.
     pub fn unproject(&self, camera: &Pinhole<T>, pixel: &[T; 2]) -> Result<Vec3<T>, VioError> {
         let [[xd], [yd], [_]] = camera.unproject(pixel)?.into_rows();
         let [x, y] = self.undistort([xd, yd])?;
+        self.check_radial_limit([x, y])?;
         let scale = if x.abs() > y.abs() { x.abs() } else { y.abs() };
         let scale = if scale > T::ONE { scale } else { T::ONE };
         let [x, y, z] = [x / scale, y / scale, T::ONE / scale];
