@@ -149,3 +149,39 @@ fn nearly_equal_readings_at_the_limit_replay_between_samples() {
         }
     }
 }
+
+const MARKED_VALID: &str =
+    "imu 0 0 0 0 0 0 9.81\nframe 0 1 1 0\nimu 1000000 0 0 0 0 0 9.81\nframe 1000000 1 1 1";
+
+#[test]
+fn replay_accepts_one_leading_byte_order_mark() {
+    let marked = run(&format!("\u{feff}{MARKED_VALID}"));
+    assert!(marked.status.success(), "{:?}", marked.stderr);
+    assert_eq!(marked.stdout, run(MARKED_VALID).stdout);
+}
+
+#[test]
+fn replay_stream_accepts_one_leading_byte_order_mark() {
+    let marked = format!("\u{feff}{MARKED_VALID}");
+    let marked = vio_cli::replay_stream(marked.as_bytes(), 8).map_err(|e| e.to_string());
+    let plain = vio_cli::replay_stream(MARKED_VALID.as_bytes(), 8).map_err(|e| e.to_string());
+    assert!(plain.is_ok(), "{plain:?}");
+    assert_eq!(marked, plain);
+}
+
+#[test]
+fn other_byte_order_marks_are_unknown_records() {
+    let cases = [
+        (format!("\u{feff}\u{feff}{MARKED_VALID}"), 1),
+        (MARKED_VALID.replacen("frame", "\u{feff}frame", 1), 2),
+    ];
+    for (input, line) in cases {
+        let expected = format!("input line {line}: UnknownRecord");
+        let output = run(&input);
+        assert!(!output.status.success(), "{input}");
+        assert!(output.stdout.is_empty(), "{input}");
+        assert_eq!(String::from_utf8_lossy(&output.stderr).trim_end(), expected);
+        let streamed = vio_cli::replay_stream(input.as_bytes(), 8).map_err(|e| e.to_string());
+        assert_eq!(streamed.map(|s| s.peak_resident), Err(expected));
+    }
+}
