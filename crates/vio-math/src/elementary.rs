@@ -19,7 +19,36 @@ pub(crate) fn sqrt(value: f64) -> f64 {
     for _ in 0..6 {
         root = 0.5 * (root + value / root);
     }
-    root * scale
+    round_root(value, root) * scale
+}
+
+// Settles the last place exactly. A midpoint square has too many bits to equal
+// a double, so there is no tie and the result is the nearest one.
+fn round_root(value: f64, mut root: f64) -> f64 {
+    while !midpoint_above_exceeds(root, value) {
+        root = f64::from_bits(root.to_bits() + 1);
+    }
+    loop {
+        let below = f64::from_bits(root.to_bits() - 1);
+        if !midpoint_above_exceeds(below, value) {
+            return root;
+        }
+        root = below;
+    }
+}
+
+// Whether the square of the midpoint between a positive normal `root` and the
+// next double exceeds the positive normal `value`, in integer arithmetic.
+fn midpoint_above_exceeds(root: f64, value: f64) -> bool {
+    let split = |x: f64| {
+        let bits = x.to_bits();
+        let mantissa = (bits & ((1 << 52) - 1)) | (1 << 52);
+        (u128::from(mantissa), (bits >> 52) as i32 - 1075)
+    };
+    let (root, root_exponent) = split(root);
+    let (value, value_exponent) = split(value);
+    let midpoint = 2 * root + 1;
+    midpoint * midpoint > value << (value_exponent - 2 * root_exponent + 2)
 }
 
 /// Computes the principal angle, including IEEE signed-zero and infinity cases.
