@@ -302,6 +302,8 @@ fn clamp_spectrum(rows: [[f64; 9]; 9], tolerance: f64) -> Result<[[f64; 9]; 9], 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{MotionIntegrator, MotionSample};
+    use vio_math::Vec3;
 
     #[test]
     fn an_interval_leaves_the_spectrum_to_the_end_of_the_call() {
@@ -322,5 +324,38 @@ mod tests {
             .unwrap();
         assert_eq!(next.matrix().into_rows()[0][0], -1.0);
         assert_eq!(next.clamped().unwrap().matrix().into_rows()[0][0], 0.0);
+    }
+
+    // Linear congruential generator, uniform in [-1, 1).
+    fn uniform(seed: &mut u64) -> f64 {
+        *seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        (*seed >> 11) as f64 / (1_u64 << 52) as f64 - 1.0
+    }
+
+    #[test]
+    fn one_call_matches_a_clamp_after_every_sample() {
+        let noise = ImuNoise::diagonal([1e-4, 1e-4, 1e-4, 1e-2, 1e-2, 1e-2]).unwrap();
+        let zero = Vec3::zeros();
+        let mut seed = 670;
+        for _ in 0..20 {
+            let samples: [MotionSample<f64>; 41] = core::array::from_fn(|i| MotionSample {
+                timestamp_ns: i as i64 * 5_000_000,
+                angular_velocity: Vec3::from_rows([0; 3].map(|_| [2.0 * uniform(&mut seed)])),
+                acceleration: Vec3::from_rows([0; 3].map(|_| [10.0 * uniform(&mut seed)])),
+            });
+            let mut whole = MotionIntegrator::<f64>::with_noise(zero, zero, noise).unwrap();
+            let mut stepped = whole.clone();
+            whole.integrate(&samples).unwrap();
+            for pair in samples.windows(2) {
+                stepped.integrate(pair).unwrap();
+            }
+            let whole = whole.covariance().matrix().into_rows();
+            let stepped = stepped.covariance().matrix().into_rows();
+            let largest = |m: f64, x: &f64| m.max(x.abs());
+            let scale = stepped.iter().flatten().fold(0.0, largest);
+            for (a, b) in whole.iter().flatten().zip(stepped.iter().flatten()) {
+                assert!((a - b).abs() <= 1e-12 * scale, "{a} and {b}");
+            }
+        }
     }
 }
