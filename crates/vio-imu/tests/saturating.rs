@@ -35,3 +35,31 @@ fn saturated_reading_is_clamped_and_reported() {
     assert_eq!(result, Err(VioError::InvalidImuSample));
     assert_eq!(strict.delta(), integrator().delta());
 }
+
+#[test]
+fn inflation_adds_positive_semidefinite_covariance() {
+    let covariance = |inflation| {
+        let mut motion = integrator();
+        motion
+            .integrate_saturating(&stream(36.0), inflation)
+            .unwrap();
+        motion.covariance().matrix().into_rows()
+    };
+    let (plain, inflated) = (covariance(1.0), covariance(4.0));
+    let mut a: [[f64; 9]; 9] =
+        core::array::from_fn(|i| core::array::from_fn(|j| inflated[i][j] - plain[i][j]));
+    let trace: f64 = (0..9).map(|i| a[i][i]).sum();
+    assert!(trace > 0.0);
+    // Cholesky elimination with a small shift for the null directions.
+    for (i, row) in a.iter_mut().enumerate() {
+        row[i] += trace * 1e-12;
+    }
+    for k in 0..9 {
+        assert!(a[k][k] > 0.0, "pivot {k} is {}", a[k][k]);
+        for i in k + 1..9 {
+            for j in k + 1..9 {
+                a[i][j] -= a[i][k] * a[k][j] / a[k][k];
+            }
+        }
+    }
+}
