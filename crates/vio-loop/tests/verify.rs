@@ -137,3 +137,27 @@ fn accepts_a_cloud_past_the_line_limit() {
     let fit = verify_loop(1.0, &corners, &corners, &mut [0.0; 8], config).unwrap();
     assert!((fit.scale - 1.0).abs() < 1e-9);
 }
+
+#[test]
+fn accepts_a_run_of_outliers() {
+    let source = cloud(1.0);
+    let mut target: Vec<_> = source.iter().map(|p| truth().act(p).unwrap()).collect();
+    for (i, far) in (0..4).map(f64::from).zip(&mut target) {
+        *far = vec3(50.0 + i * i, -3.0 * i, 20.0);
+    }
+    let fit = verify_loop(0.9, &source, &target, &mut [0.0; 12], CONFIG).unwrap();
+    assert!((fit.scale - 1.5).abs() < 1e-9);
+}
+
+#[test]
+fn accepts_a_planar_grid() {
+    let grid = |y: fn(u8) -> u8| -> Vec<_> {
+        (0..12)
+            .map(|i| vec3(f64::from(i % 4), f64::from(y(i)), 0.0))
+            .collect()
+    };
+    for points in [grid(|i| i % 3), grid(|i| i / 4)] {
+        let fit = verify_loop(0.9, &points, &points, &mut [0.0; 12], CONFIG).unwrap();
+        assert!((fit.scale - 1.0).abs() < 1e-9);
+    }
+}
