@@ -33,3 +33,14 @@ fn matches_the_standard_library_on_seeded_values() {
         }
     }
 }
+
+#[test]
+fn matches_the_standard_library_at_every_exponent_boundary() {
+    // The first and last 200 bit patterns of every finite exponent field.
+    for exponent in 0..2047_u64 {
+        for offset in 0..200 {
+            check(f64::from_bits((exponent << 52) + offset));
+            check(f64::from_bits(((exponent + 1) << 52) - 1 - offset));
+        }
+    }
+}
