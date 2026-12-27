@@ -23,13 +23,16 @@ pub struct LmOptions {
     /// has to settle.
     pub step_tolerance: Option<f64>,
     /// Largest cost reduction of an accepted step, as a fraction of the cost
-    /// before that step, treated as no longer falling. On by default at 1e-6.
+    /// before that step, treated as no longer falling. It does not stop the loop
+    /// while the undamped step at the accepted state predicts a reduction above
+    /// this fraction of the cost. On by default at 1e-6.
     pub cost_tolerance: Option<f64>,
     /// Count of trials that ends the loop. A trial counts when its step was
     /// solved and rejected and its predicted reduction was at most
-    /// `cost_tolerance` of the current cost, or not positive when
-    /// `cost_tolerance` is `None`. Any other solved step resets the count;
-    /// singular attempts neither count nor reset it. On by default at 5.
+    /// `cost_tolerance` of the current cost or the round-off floor, `f64::EPSILON`
+    /// of the first cost, or not positive when `cost_tolerance` is `None`. Any
+    /// other solved step resets the count; singular attempts neither count nor
+    /// reset it. On by default at 5.
     pub max_rejected: Option<usize>,
 }
 
@@ -71,11 +74,13 @@ pub enum LmStop {
     /// An accepted step was within `step_tolerance` and the gradient did not converge.
     SmallStep,
     /// An accepted step reduced the cost by at most `cost_tolerance` of it, and
-    /// neither the gradient nor the step met its own tolerance.
+    /// neither the gradient nor the step met its own tolerance. The undamped step
+    /// there promised no larger reduction, or could not be solved.
     SmallDecrease,
     /// `max_rejected` solved steps in a row were rejected, each with a predicted
-    /// reduction of at most `cost_tolerance` of the current cost, or not positive
-    /// when `cost_tolerance` is `None`. The state is the last accepted one;
+    /// reduction of at most `cost_tolerance` of the current cost or `f64::EPSILON`
+    /// of the first cost, or not positive when `cost_tolerance` is `None`. The
+    /// state is the last accepted one;
     /// unlike `SingularSystem`, each of those steps was solved.
     Stalled,
 }
