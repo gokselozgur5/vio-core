@@ -57,6 +57,7 @@ impl<const W: usize> KeyframeWindow<W, f64> {
         if converged(&equations) {
             return Ok((LmStop::Converged, equations.cost));
         }
+        let initial_cost = equations.cost;
         for _ in 0..options.max_trials {
             let mut small_step = false;
             let mut solved = false;
@@ -85,7 +86,11 @@ impl<const W: usize> KeyframeWindow<W, f64> {
             observe(trial);
             damping = trial.next_damping;
             let negligible = trial.predicted_reduction.is_some_and(|predicted| {
-                predicted <= options.cost_tolerance.unwrap_or(0.0) * equations.cost
+                options
+                    .cost_tolerance
+                    .map_or(predicted <= 0.0, |tolerance| {
+                        predicted <= (tolerance * equations.cost).max(f64::EPSILON * initial_cost)
+                    })
             });
             if negligible && !trial.accepted {
                 rejected += 1;
