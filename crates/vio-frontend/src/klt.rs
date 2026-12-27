@@ -180,6 +180,10 @@ pub fn track_with_skips(
 /// too, a third pass starts at the predicted start clamped into the area with
 /// sampling support at the coarsest level, leaving an axis unchanged if that
 /// level has no such area; if it also fails, the retry's error is returned.
+/// A pass from the predicted start that skips a coarse level and ends beyond
+/// the return limit is also retried from the forward endpoint, under the same
+/// limit. If that retry fails, the result is [`KltError::Diverged`].
+///
 /// Every pass may skip coarse levels as [`track`] does. Returns the forward
 /// position and the Euclidean distance between the original and returned
 /// positions, both in level-zero pixels.
@@ -222,7 +226,11 @@ pub fn track_forward_backward(
         forward.0 - (estimate.0 - origin.0),
         forward.1 - (estimate.1 - origin.1),
     );
-    let returned = match track(target, reference, forward, backward_start) {
+    let distance_from_origin = |(x, y): (f64, f64)| {
+        let (dx, dy) = (x - origin.0, y - origin.1);
+        vio_math::Scalar::sqrt(dx * dx + dy * dy)
+    };
+    let returned = match track_with_skips(target, reference, forward, backward_start) {
         Err(KltError::Sampling(PatchError::IncompleteSupport)) => {
             track(target, reference, forward, forward).or_else(|error| {
                 let levels = reference.len();
@@ -245,11 +253,15 @@ pub fn track_forward_backward(
                 track(target, reference, forward, start).map_err(|_| error)
             })
         }
-        result => result,
+        // A skipped level can leave the finer ones locked onto a wrong place.
+        Ok((position, skipped))
+            if skipped > 0 && distance_from_origin(position) > max_return_distance =>
+        {
+            track(target, reference, forward, forward).or(Ok(position))
+        }
+        result => result.map(|(position, _)| position),
     }?;
-    let dx = returned.0 - origin.0;
-    let dy = returned.1 - origin.1;
-    let distance = vio_math::Scalar::sqrt(dx * dx + dy * dy);
+    let distance = distance_from_origin(returned);
     if distance > max_return_distance {
         return Err(KltError::Diverged);
     }
