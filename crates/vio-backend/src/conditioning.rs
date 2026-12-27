@@ -113,4 +113,21 @@ mod tests {
         assert_close(system.hessian.as_flattened(), 1.0);
         assert_close(&system.gradient, 0.5);
     }
+
+    fn assert_unchanged(off: f64, gradient: [f64; 2]) {
+        let system = clamped(off, gradient);
+        let hessian = [[1.0, off], [off, 1.0]];
+        assert_eq!(system.hessian, hessian);
+        assert_eq!(system.gradient, gradient);
+    }
+
+    #[test]
+    fn positive_definite_system_stays_bit_for_bit() {
+        assert_unchanged(0.3, [1.0, -0.7]);
+    }
+
+    #[test]
+    fn gradient_inside_the_range_stays_bit_for_bit() {
+        assert_unchanged(1.0, [1.0, 1.0]);
+    }
 }
