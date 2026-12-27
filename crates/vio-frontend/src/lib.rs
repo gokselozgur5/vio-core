@@ -15,6 +15,7 @@ pub mod patch;
 mod polynomial;
 pub mod pyramid;
 pub mod ransac;
+pub mod refine;
 pub mod sampling;
 mod scoring;
 pub mod stereo_pairs;
