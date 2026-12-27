@@ -299,16 +299,21 @@ where
         BearingJacobian::from_projection(bearing, self.project_with_intrinsics(camera, &bearing)?)
     }
 
-    /// Recovers normalized coordinates using at most 20 Newton updates.
+    /// Recovers normalized coordinates using at most 20 Newton updates per solve.
     /// The solve starts at the distorted coordinates and finds a local root.
-    /// A solve without a root inside the radial limit is retried from another
-    /// start in three cases: `k1` and `k2` nonnegative and not both zero,
-    /// halving the target while its radial image stays at or past the target;
-    /// `k1 < 0` and `k2 > 0` without a radial limit, from twice the inflection
-    /// radius for every nonzero target; `k1 > 0` and `k2 < 0`, from inside
-    /// the inflection radius. The first result, error included, is returned
-    /// when the retry finds no such root either.
-    /// A root at or past a fold of the tangential terms is not refused here.
+    /// A root is regular when it is inside the radial limit and not at or past
+    /// a fold of the tangential terms. A first root that is not regular is
+    /// retried from another start in three cases: `k1` and `k2` nonnegative and
+    /// not both zero, halving the target while its radial image stays at or
+    /// past the target; `k1 < 0` and `k2 > 0` without a radial limit, from
+    /// twice the inflection radius for every nonzero target; `k1 > 0` and
+    /// `k2 < 0`, from inside the inflection radius. If that finds no regular
+    /// root, the target is approached from the axis in 16 steps, each solve
+    /// starting at the previous root.
+    ///
+    /// When no regular root is found, the first result is returned if it is
+    /// inside the radial limit, else the retry root if it is inside, else the
+    /// first result, error included. A folded root is therefore not refused here.
     /// Returns `SingularMatrix` for an ill-conditioned Jacobian and
     /// `ConvergenceFailure` when the forward residual remains too large.
     pub fn undistort(&self, target: [T; 2]) -> Result<[T; 2], VioError> {
