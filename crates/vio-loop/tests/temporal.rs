@@ -50,3 +50,29 @@ fn zero_required_and_a_decreasing_query_are_invalid() {
     assert_eq!(gate.observe(11, None), Ok(None));
     assert_eq!(gate.observe(12, candidate), Ok(Some(100)));
 }
+
+#[test]
+fn a_repeated_query_is_invalid_and_leaves_the_evidence_unchanged() {
+    let invalid = VioError::InvalidParameter;
+    let mut gate = TemporalGate::new(3, 2, 1).unwrap();
+    let mut observe = |query, frame| {
+        let candidate = Candidate { frame, score: 0.5 };
+        gate.observe(query, Some(candidate))
+    };
+    assert_eq!(observe(10, 100), Ok(None));
+    assert_eq!(observe(10, 101), Err(invalid));
+    assert_eq!(observe(10, 102), Err(invalid));
+    assert_eq!(observe(11, 101), Ok(None));
+    assert_eq!(observe(12, 102), Ok(Some(102)));
+}
+
+#[test]
+fn a_first_query_of_zero_is_valid_but_cannot_be_repeated() {
+    let candidate = Some(Candidate {
+        frame: 7,
+        score: 0.5,
+    });
+    let mut gate = TemporalGate::new(1, 2, 1).unwrap();
+    assert_eq!(gate.observe(0, candidate), Ok(Some(7)));
+    assert_eq!(gate.observe(0, candidate), Err(VioError::InvalidParameter));
+}
