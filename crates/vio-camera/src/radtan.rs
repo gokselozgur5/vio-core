@@ -215,9 +215,13 @@ where
 
     /// Recovers normalized coordinates using at most 20 Newton updates.
     /// The solve starts at the distorted coordinates and finds a local root.
-    /// With `k1 > 0` and `k2 < 0`, a solve without a root inside the radial
-    /// limit is retried from inside the inflection radius. The first result,
-    /// error included, is returned when the retry finds no such root either.
+    /// A solve without a root inside the radial limit is retried from another
+    /// start in three cases: `k1` and `k2` nonnegative and not both zero,
+    /// halving the target while its radial image stays at or past the target;
+    /// `k1 < 0` and `k2 > 0` without a radial limit, from twice the inflection
+    /// radius for targets past its image; `k1 > 0` and `k2 < 0`, from inside
+    /// the inflection radius. The first result, error included, is returned
+    /// when the retry finds no such root either.
     /// Returns `SingularMatrix` for an ill-conditioned Jacobian and
     /// `ConvergenceFailure` when the forward residual remains too large.
     pub fn undistort(&self, target: [T; 2]) -> Result<[T; 2], VioError> {
@@ -276,19 +280,50 @@ where
 
     fn initial_estimate(&self, [x, y]: [T; 2]) -> Option<[T; 2]> {
         let [k1, k2, _, _] = self.coefficients;
-        if k1 <= T::ZERO || k2 >= T::ZERO {
-            return None;
-        }
         let two = T::ONE + T::ONE;
         let three = two + T::ONE;
         let ten = three * three + T::ONE;
+        let r2 = x * x + y * y;
+        if k1 >= T::ZERO && k2 >= T::ZERO {
+            return (k1 > T::ZERO || k2 > T::ZERO).then(|| self.halved_start([x, y]));
+        }
         // Squared radius at the inflection of the distorted radius.
         let inflection = T::ZERO - three * k1 / (ten * k2);
-        let r2 = x * x + y * y;
+        if k1 < T::ZERO && k2 > T::ZERO {
+            let factor = T::ONE + inflection * (k1 + inflection * k2);
+            let past = self.radial_limit().is_none() && inflection * factor * factor < r2;
+            return past.then(|| {
+                let grow = (two * two * inflection / r2).sqrt();
+                [x * grow, y * grow]
+            });
+        }
+        if k1 <= T::ZERO || k2 >= T::ZERO {
+            return None;
+        }
         (r2 > inflection).then(|| {
             let shrink = (inflection / r2).sqrt();
             [x * shrink, y * shrink]
         })
+    }
+
+    /// Halves the target while the radial image of the half is not smaller
+    /// than the target, so the result stays on the far side of the root.
+    fn halved_start(&self, [x, y]: [T; 2]) -> [T; 2] {
+        const MAX_HALVINGS: usize = 128;
+        let [k1, k2, _, _] = self.coefficients;
+        let half_of_one = T::ONE / (T::ONE + T::ONE);
+        let target_r2 = x * x + y * y;
+        let mut estimate = [x, y];
+        for _ in 0..MAX_HALVINGS {
+            let half = estimate.map(|value| half_of_one * value);
+            let r2 = half[0] * half[0] + half[1] * half[1];
+            let factor = T::ONE + r2 * (k1 + r2 * k2);
+            if r2 * factor * factor < target_r2 {
+                break;
+            }
+            estimate = half;
+        }
+        estimate
     }
 }
 
