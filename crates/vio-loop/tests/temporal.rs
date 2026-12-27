@@ -76,3 +76,14 @@ fn a_first_query_of_zero_is_valid_but_cannot_be_repeated() {
     assert_eq!(gate.observe(0, candidate), Ok(Some(7)));
     assert_eq!(gate.observe(0, candidate), Err(VioError::InvalidParameter));
 }
+
+#[test]
+fn a_persistent_candidate_survives_one_unrelated_candidate() {
+    let out = run([
+        (10, 100, 0.5),
+        (11, 500, 0.5),
+        (12, 101, 0.5),
+        (14, 102, 0.5),
+    ]);
+    assert_eq!(out, [None, None, None, Some(102)]);
+}
