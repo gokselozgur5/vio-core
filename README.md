@@ -112,7 +112,7 @@ These are the targets that the design is held to.
 | Invariant | Specification Target | Verification Gate |
 | --- | --- | --- |
 | Analytical Jacobian accuracy | Central finite-difference discrepancy $\|J_{\text{analytic}} - J_{\text{fd}}\|_\infty < 10^{-6}$ including small-angle Taylor regimes | Manifold, IMU, and camera Jacobian test suites |
-| Covariance & Hessian conditioning | Explicit $P \leftarrow \frac{1}{2}(P + P^\top)$ symmetrization, damped Cholesky solve, and PSD eigenvalue clamping ($\lambda \ge 0$) | Positive semi-definite conditioning assertions |
+| Covariance & Hessian conditioning | Explicit $P \leftarrow \frac{1}{2}(P + P^\top)$ symmetrization, damped Cholesky solve, and PSD eigenvalue clamping (marginalized priors: $\lambda \ge 0$; pre-integration covariance, clamped once per integration call: $\lambda \ge -16\,\varepsilon \max_{ij} \lvert P_{ij} \rvert$) | Positive semi-definite conditioning assertions |
 | Deterministic execution | Zero ambient OS RNG; fixed-seed `XorShift64` RANSAC sampling and canonical landmark/keyframe iteration order | Bitwise-identical trajectory checksum across runs |
 | Memory & type safety | `#![forbid(unsafe_code)]` across pure-Rust crates; pre-allocated sliding-window arenas during steady-state optimization | `cargo clippy -- -D warnings` and C-ABI boundary tests |
 | Zero external solver coupling | Self-contained Rust linear algebra and manifold primitives with zero C++, BLAS, LAPACK, or runtime crate dependencies | Dependency tree audit (`cargo tree --edges normal`) |
