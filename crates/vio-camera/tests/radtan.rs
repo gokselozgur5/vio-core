@@ -259,3 +259,24 @@ fn undistort_retries_when_tangential_terms_move_the_target_inward() {
     let actual = lens.undistort(pixel.map(|v| v / 100.0)).unwrap();
     assert_near(actual, [x, y], 1e-12);
 }
+
+#[test]
+fn rejects_points_past_two_folds_of_the_tangential_terms() {
+    let camera = Pinhole::new(100.0_f64, 100.0, 0.0, 0.0).unwrap();
+    let lens = RadTan::new([-0.42, 0.081, 0.01, 0.0]).unwrap();
+    let ray = |y| Vec3::from_rows([[0.0], [y], [1.0]]);
+    assert!(lens.project(&camera, &ray(-1.0)).is_ok());
+    // The determinant is positive at y = -1.5, but negative near y = -1.25.
+    let refused = Err(VioError::InvalidProjection);
+    assert_eq!(lens.project(&camera, &ray(-1.5)), refused);
+    let jacobian = PinholeRadTan::new(camera, lens).project_with_jacobian(&ray(-1.5));
+    assert_eq!(jacobian.map(|r| r.0), refused);
+    let full = lens.project_with_intrinsics(&camera, &ray(-1.5));
+    assert_eq!(full.map(|r| r.pixel), refused);
+    assert_eq!(
+        lens.unproject(&camera, &[0.0, -63.009375]).map(|_| ()),
+        Ok(())
+    );
+    let other = lens.undistort([0.0, -0.63009375]).unwrap();
+    assert_near(other, [0.0, -0.98992], 1e-5);
+}
