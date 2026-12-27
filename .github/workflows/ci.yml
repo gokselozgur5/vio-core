@@ -41,10 +41,13 @@ jobs:
           -p vio-backend
           -p vio-loop
       - name: Check normal dependencies
+        shell: bash
         run: |
-          tree=$(cargo tree --locked -p vio-math --edges normal)
+          set -o pipefail
+          tree=$(cargo tree --locked --workspace --edges normal --prefix none --target all --all-features)
           printf '%s\n' "$tree"
-          [[ "$tree" == 'vio-math v'* && "$tree" != *$'\n'* ]]
+          outside=$(printf '%s\n' "$tree" | sed -e '/^$/d' -e '/^vio-/d')
+          [[ -z "$outside" ]]
 
   commits:
     if: github.event_name == 'pull_request'

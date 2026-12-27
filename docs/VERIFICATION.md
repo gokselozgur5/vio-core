@@ -38,10 +38,10 @@ Every numerical, algorithmic, or memory-boundary defect follows a strict two-com
 | Formatting | `cargo fmt --all -- --check` | Zero formatting diffs across all workspace crates |
 | Static lints | `cargo clippy --workspace --all-targets -- -D warnings` and `cargo clippy -p vio-ffi --all-targets --features panic-injection -- -D warnings` | Zero warnings; `#![forbid(unsafe_code)]` enforced outside `vio-ffi` |
 | Documentation | `RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps` | Zero rustdoc warnings, including broken intra-doc links |
-| Dependency audit | `cargo tree --edges normal` | Zero external runtime crates in `vio-math`..`vio-ffi`; zero C++/BLAS/LAPACK links |
+| Dependency audit | `cargo tree --locked --workspace --edges normal --prefix none --target all --all-features` | Every non-empty line names a `vio-` workspace crate: zero external runtime crates, zero C++/BLAS/LAPACK links |
 | Unit & Jacobian suite | `cargo test --workspace` | 100% pass across analytical vs. finite-difference Jacobian, nullspace, and PSD suites |
 | `no_std` compilation | `cargo check --locked --no-default-features --target thumbv7em-none-eabihf -p vio-math -p vio-camera -p vio-imu -p vio-frontend -p vio-backend -p vio-loop` | `vio-math`, `vio-camera`, `vio-imu`, `vio-frontend`, `vio-backend`, `vio-loop` compile for the bare-metal target without `std` |
-| C-ABI & memory safety | `cargo test -p vio-ffi` and `cargo test -p vio-ffi --features panic-injection --test isolation` (plus Miri on ABI unit tests) | Validated struct sizes/alignments, null-pointer guards, and panic containment |
+| C-ABI & memory safety | `cargo test -p vio-ffi` and `cargo test -p vio-ffi --features panic-injection --test isolation` | Validated struct sizes/alignments, null-pointer guards, and panic containment |
 | Closing keywords | `bash .github/scripts/closing-keywords.sh` on the pull request description and on the commit messages of the pull request | A closing keyword before an issue number stands only on a line of its own, with an optional colon and final period |
 
 ## 5. Cost of the Composition Correction
