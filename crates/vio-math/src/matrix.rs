@@ -1,5 +1,5 @@
 use crate::{Scalar, VioError};
-use core::ops::{Add, Div, Mul};
+use core::ops::{Add, Div, Index, IndexMut, Mul};
 
 /// A fixed-size matrix backed by nested row arrays.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -19,6 +19,21 @@ impl<T, const R: usize, const C: usize> Matrix<T, R, C> {
     /// Returns the underlying rows.
     pub fn into_rows(self) -> [[T; C]; R] {
         self.rows
+    }
+}
+
+impl<T, const R: usize, const C: usize> Index<(usize, usize)> for Matrix<T, R, C> {
+    type Output = T;
+
+    /// Returns the entry at `(row, column)`; panics when out of range.
+    fn index(&self, (row, column): (usize, usize)) -> &T {
+        &self.rows[row][column]
+    }
+}
+
+impl<T, const R: usize, const C: usize> IndexMut<(usize, usize)> for Matrix<T, R, C> {
+    fn index_mut(&mut self, (row, column): (usize, usize)) -> &mut T {
+        &mut self.rows[row][column]
     }
 }
 
