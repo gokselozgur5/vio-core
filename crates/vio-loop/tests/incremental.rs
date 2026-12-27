@@ -119,3 +119,22 @@ fn disjoint_and_reordered_histograms_score_as_a_rebuild_does() {
     let ranked = assert_rebuild(&index, &live, 100, &[0.2, 0.3, 0.1], 0, 2);
     assert_eq!(ranked, Ok(2));
 }
+
+#[test]
+fn a_query_length_is_checked_only_against_a_live_keyframe() {
+    let empty = Index::<3, 2>::new();
+    assert_eq!(assert_rebuild(&empty, &[], 100, &[1.0, 1.0], 0, 2), Ok(0));
+    let live = [(10, [1.0, 0.0, 0.0])];
+    let index = filled::<3, 2>(&live);
+    let ranked = assert_rebuild(&index, &live, 100, &[1.0, 1.0], 0, 2);
+    assert_eq!(ranked, Err(VioError::InvalidParameter));
+}
+
+#[test]
+fn an_empty_histogram_on_either_side_is_still_ranked() {
+    let live = [(10, [0.0; 3]), (11, [0.5, 0.0, 0.0])];
+    let index = filled::<3, 2>(&live);
+    for query in [[0.0; 3], [0.5, 0.0, 0.0]] {
+        assert_eq!(assert_rebuild(&index, &live, 100, &query, 0, 2), Ok(2));
+    }
+}
