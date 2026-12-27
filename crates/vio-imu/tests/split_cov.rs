@@ -65,3 +65,51 @@ fn error(nominal: MotionDelta, replay: MotionDelta) -> [f64; 9] {
         _ => position.0[i - 6][0] - position.1[i - 6][0],
     })
 }
+
+// Sample variance over the replays divided by the propagated variance.
+fn ratios(image_ns: i64) -> [[f64; 9]; 2] {
+    let variance = DEVIATION.map(|d| d * d);
+    let noise = ImuNoise::diagonal(core::array::from_fn(|i| variance[i / 3])).unwrap();
+    let zero = Vec3::from_rows([[0.0]; 3]);
+    let noisy = MotionIntegrator::with_noise(zero, zero, noise).unwrap();
+    // Replays need no covariance, which is slow to condition in debug builds.
+    let plain = MotionIntegrator::new(zero, zero).unwrap();
+    let nominal = parts(&trace(None), image_ns, &noisy);
+    let mut seed = 0x307_u64;
+    let mut sum = [[0.0; 9]; 2];
+    let mut square = [[0.0; 9]; 2];
+    for _ in 0..REPLAYS {
+        let replay = parts(&trace(Some(&mut seed)), image_ns, &plain);
+        for part in 0..2 {
+            let error = error(nominal[part].delta(), replay[part].delta());
+            for i in 0..9 {
+                sum[part][i] += error[i];
+                square[part][i] += error[i] * error[i];
+            }
+        }
+    }
+    let n = REPLAYS as f64;
+    core::array::from_fn(|part| {
+        let propagated = nominal[part].covariance().matrix().into_rows();
+        core::array::from_fn(|i| {
+            let variance = (square[part][i] - sum[part][i] * sum[part][i] / n) / (n - 1.0);
+            variance / propagated[i][i]
+        })
+    })
+}
+
+// Expected ratios are given per part for rotation, velocity and position.
+fn assert_ratios(image_ns: i64, expected: [[f64; 3]; 2]) {
+    let measured = ratios(image_ns);
+    println!("split at {image_ns} ns: {measured:.4?}");
+    for (part, expected) in measured.iter().zip(expected) {
+        for (i, ratio) in part.iter().enumerate() {
+            assert!((ratio - expected[i / 3]).abs() < BAND, "{measured:.4?}");
+        }
+    }
+}
+
+#[test]
+fn a_split_on_a_sample_matches_the_propagated_variance() {
+    assert_ratios(10_000_000, [[1.0; 3]; 2]);
+}
