@@ -1,6 +1,6 @@
 use vio_frontend::fast::{detect_corners, FastCorner};
 use vio_frontend::grid::FeatureGrid;
-use vio_frontend::klt::{track, track_forward_backward, track_with_skips};
+use vio_frontend::klt::{track, track_forward_backward, track_with_skips, KltError};
 use vio_frontend::pyramid::{build_pyramid, pyramid_len, GrayImage};
 
 const SIZE: (usize, usize) = (752, 480);
@@ -95,6 +95,15 @@ fn retries_a_backward_pass_that_skipped_a_level_and_missed() {
     let result = track_forward_backward(&reference, &target, (701.0, 432.5), (696.5, 432.5), 0.5);
     let ((x, y), _) = result.expect("the retry from the forward match returns");
     assert!((x - 708.0).hypot(y - 432.5) < 0.1, "({x}, {y})");
+}
+
+#[test]
+fn does_not_retry_a_missed_backward_pass_that_skipped_no_level() {
+    let (mut a, mut b) = (storage(), storage());
+    let reference = pyramid(&image(0.0), &mut a);
+    let target = pyramid(&image(7.0), &mut b);
+    let result = track_forward_backward(&reference, &target, (60.0, 82.0), (61.0, 86.0), 0.5);
+    assert_eq!(result, Err(KltError::Diverged));
 }
 
 /// The strongest FAST corner of each 40 pixel cell of the reference.
