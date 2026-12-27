@@ -163,7 +163,7 @@ fn json_document(records: &[SequenceMetrics]) -> Result<String, MetricsError> {
         }
         out.push_str(&json_object(record));
     }
-    out.push(']');
+    out.push_str("]\n");
     Ok(out)
 }
 
