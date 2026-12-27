@@ -40,3 +40,12 @@ fn the_first_file_is_the_estimate() {
     assert!(number("ate_rmse_m") < 1e-9);
     assert!(number("rpe_translation_rmse_m") < 1e-9);
 }
+
+#[test]
+fn json_is_written_on_request() {
+    let (est, reference) = (track("json-est", 1.), track("json-ref", 2.));
+    let output = evaluate(&est, &reference, &["--json"]);
+    assert!(output.status.success(), "{output:?}");
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(text.trim_start().starts_with('['), "{text}");
+}
