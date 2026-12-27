@@ -4,6 +4,8 @@ use vio_backend::{
 use vio_math::{Se3, Vec3};
 
 const BIAS_COLUMN: usize = 9;
+/// First gyro bias column and first accelerometer bias column.
+const BIAS_COLUMNS: [usize; 2] = [9, 12];
 const BIAS_ERROR: f64 = 1e-4;
 
 /// Quadratic in the bias axis at `column` with identity Hessian and minimum at `-BIAS_ERROR`.
@@ -57,30 +59,34 @@ fn solve(column: usize, options: LmOptions) -> (LmStop, Vec<LmTrial>, f64) {
 
 #[test]
 fn tolerance_above_the_bias_entry_converges_while_the_bias_is_unsettled() {
-    let (stop, trials, gradient) = solve(
-        BIAS_COLUMN,
-        LmOptions {
-            gradient_tolerance: Some(1e-3),
-            ..LmOptions::default()
-        },
-    );
-    assert_eq!(stop, LmStop::Converged);
-    assert!(trials.is_empty());
-    assert_eq!(gradient, BIAS_ERROR);
+    for column in BIAS_COLUMNS {
+        let (stop, trials, gradient) = solve(
+            column,
+            LmOptions {
+                gradient_tolerance: Some(1e-3),
+                ..LmOptions::default()
+            },
+        );
+        assert_eq!(stop, LmStop::Converged, "column {column}");
+        assert!(trials.is_empty(), "column {column}");
+        assert_eq!(gradient, BIAS_ERROR, "column {column}");
+    }
 }
 
 #[test]
 fn tolerance_below_the_bias_entry_converges_only_after_the_bias_moves() {
-    let (stop, trials, gradient) = solve(
-        BIAS_COLUMN,
-        LmOptions {
-            gradient_tolerance: Some(1e-5),
-            ..LmOptions::default()
-        },
-    );
-    assert!(!trials.is_empty());
-    assert_eq!(stop, LmStop::Converged);
-    assert!(gradient.abs() <= 1e-5);
+    for column in BIAS_COLUMNS {
+        let (stop, trials, gradient) = solve(
+            column,
+            LmOptions {
+                gradient_tolerance: Some(1e-5),
+                ..LmOptions::default()
+            },
+        );
+        assert!(!trials.is_empty(), "column {column}");
+        assert_eq!(stop, LmStop::Converged, "column {column}");
+        assert!(gradient.abs() <= 1e-5, "column {column}");
+    }
 }
 
 /// One trial on the bias quadratic with only the step tolerance armed.
