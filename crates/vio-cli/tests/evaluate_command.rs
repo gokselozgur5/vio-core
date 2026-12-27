@@ -3,7 +3,16 @@ use std::{fs, path::PathBuf, process::Command, process::Output};
 
 const HEADER: &str = "timestamp_ns,x_m,y_m,z_m,r00,r01,r02,r10,r11,r12,r20,r21,r22";
 
-fn track(name: &str, scale: f64) -> PathBuf {
+/// A fixture file that is removed when the test drops it, also on panic.
+struct TempTrack(PathBuf);
+
+impl Drop for TempTrack {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+fn track(name: &str, scale: f64) -> TempTrack {
     let path = std::env::temp_dir().join(format!("vio-692-{}-{name}.csv", std::process::id()));
     let points = [[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [1., 1., 1.]];
     let mut text = format!("{HEADER}\n");
@@ -11,8 +20,9 @@ fn track(name: &str, scale: f64) -> PathBuf {
         let [x, y, z] = point.map(|value: f64| value * scale);
         text += &format!("{time},{x},{y},{z},1,0,0,0,1,0,0,0,1\n");
     }
-    fs::write(&path, text).unwrap();
-    path
+    let file = TempTrack(path);
+    fs::write(&file.0, text).unwrap();
+    file
 }
 
 fn evaluate(estimate: &PathBuf, reference: &PathBuf, extra: &[&str]) -> Output {
@@ -28,7 +38,7 @@ fn evaluate(estimate: &PathBuf, reference: &PathBuf, extra: &[&str]) -> Output {
 #[test]
 fn the_first_file_is_the_estimate() {
     let (est, reference) = (track("est", 1.), track("ref", 2.));
-    let output = evaluate(&est, &reference, &[]);
+    let output = evaluate(&est.0, &reference.0, &[]);
     assert!(output.status.success(), "{output:?}");
     let text = String::from_utf8(output.stdout).unwrap();
     let mut lines = text.lines().map(|line| line.split(','));
@@ -44,7 +54,7 @@ fn the_first_file_is_the_estimate() {
 #[test]
 fn json_is_written_on_request() {
     let (est, reference) = (track("json-est", 1.), track("json-ref", 2.));
-    let output = evaluate(&est, &reference, &["--json"]);
+    let output = evaluate(&est.0, &reference.0, &["--json"]);
     assert!(output.status.success(), "{output:?}");
     let text = String::from_utf8(output.stdout).unwrap();
     assert!(text.trim_start().starts_with('['), "{text}");
@@ -53,8 +63,8 @@ fn json_is_written_on_request() {
 #[test]
 fn a_missing_file_fails_and_is_named() {
     let est = track("lonely", 1.);
-    let missing = est.with_extension("absent");
-    let output = evaluate(&est, &missing, &[]);
+    let missing = est.0.with_extension("absent");
+    let output = evaluate(&est.0, &missing, &[]);
     assert!(!output.status.success());
     let text = String::from_utf8(output.stderr).unwrap();
     assert!(text.contains(missing.to_str().unwrap()), "{text}");
@@ -65,7 +75,7 @@ fn a_fixture_is_removed_when_a_test_panics() {
     let mut path = PathBuf::new();
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let file = track("panic", 1.);
-        path.clone_from(&file);
+        path.clone_from(&file.0);
         panic!("an assertion failed");
     }));
     assert!(result.is_err());
