@@ -1,4 +1,4 @@
-//! Vectorized Lucas-Kanade patch accumulation with a scalar reference path,
+//! Scalar Lucas-Kanade patch accumulation,
 //! and a tracking entry that reports [`TrackError`].
 
 use crate::klt::KltError;
