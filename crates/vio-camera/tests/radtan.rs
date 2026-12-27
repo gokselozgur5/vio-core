@@ -227,3 +227,17 @@ fn unproject_recovers_a_point_beside_a_flat_inflection() {
     assert_near([bx, by], [x / norm, y / norm], 1e-12);
     assert!((bz - 1.0 / norm).abs() <= 1e-12);
 }
+
+#[test]
+fn rejects_points_folded_by_the_tangential_terms() {
+    let camera = Pinhole::new(100.0_f64, 100.0, 0.0, 0.0).unwrap();
+    let lens = RadTan::new([-0.3, 0.02, 0.01, 0.0]).unwrap();
+    let ray = |y| Vec3::from_rows([[0.0], [y], [1.0]]);
+    assert!(lens.project(&camera, &ray(-1.0)).is_ok());
+    let refused = Err(VioError::InvalidProjection);
+    assert_eq!(lens.project(&camera, &ray(-1.1)), refused);
+    let jacobian = PinholeRadTan::new(camera, lens).project_with_jacobian(&ray(-1.1));
+    assert_eq!(jacobian.map(|r| r.0), refused);
+    let full = lens.project_with_intrinsics(&camera, &ray(-1.1));
+    assert_eq!(full.map(|r| r.pixel), refused);
+}
