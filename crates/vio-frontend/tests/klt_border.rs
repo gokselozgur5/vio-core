@@ -1,3 +1,5 @@
+use vio_frontend::fast::{detect_corners, FastCorner};
+use vio_frontend::grid::FeatureGrid;
 use vio_frontend::klt::{track, track_forward_backward, track_with_skips};
 use vio_frontend::pyramid::{build_pyramid, pyramid_len, GrayImage};
 
@@ -82,4 +84,52 @@ fn returns_from_a_coarsest_level_narrower_than_a_window() {
     // The estimate overshoots, so both earlier backward starts fail and reach the clamp.
     let result = track_forward_backward(&reference, &target, (8.5, 32.0), (36.0, 32.0), 0.5);
     assert!(result.is_err(), "{result:?}");
+}
+
+/// The strongest FAST corner of each 40 pixel cell of the reference.
+fn corners(image: GrayImage<'_>) -> Vec<(f64, f64)> {
+    let mut found = vec![
+        FastCorner {
+            x: 0,
+            y: 0,
+            score: 0
+        };
+        SIZE.0 * SIZE.1 / 4
+    ];
+    let count = detect_corners(image, 10, &mut found).unwrap();
+    let grid = FeatureGrid::new(image, (40, 40)).unwrap();
+    let mut kept = vec![found[0]; grid.output_capacity(count, 1).unwrap()];
+    let count = grid.select(&found[..count], 1, &mut kept).unwrap();
+    kept[..count]
+        .iter()
+        .map(|c| (c.x as f64, c.y as f64))
+        .collect()
+}
+
+#[test]
+fn keeps_the_accepted_shares() {
+    let (mut a, mut b, mut c) = (storage(), storage(), storage());
+    let reference = pyramid(&image(0.0), &mut a);
+    let near = pyramid(&image(0.25), &mut b);
+    let far = pyramid(&image(15.5), &mut c);
+    let features = corners(reference[0]);
+    let total = features.len();
+    assert!(total >= 200, "only {total} features");
+
+    let wrong = |(x, y): (f64, f64), at: (f64, f64), dx: f64| (x - at.0 - dx).hypot(y - at.1) > 1.0;
+    let (mut tracked, mut plain, mut checked) = (0, 0, 0);
+    for at in features {
+        if let Ok(end) = track(&reference, &near, at, at) {
+            tracked += usize::from(!wrong(end, at, 0.25));
+        }
+        if let Ok(end) = track(&reference, &far, at, at) {
+            plain += usize::from(wrong(end, at, 15.5));
+        }
+        if let Ok((end, _)) = track_forward_backward(&reference, &far, at, at, 0.5) {
+            checked += usize::from(wrong(end, at, 15.5));
+        }
+    }
+    println!("total {total}, tracked {tracked}, wrong {plain}, checked wrong {checked}");
+    assert!(tracked * 100 >= total * 95, "{tracked} of {total}");
+    assert!(checked * 50 < total, "{checked} of {total}");
 }
