@@ -146,37 +146,38 @@ impl StreamState {
         }) {
             return Err(ReplayError::FrameOutsideImuSpan.into());
         }
-        let (Some(start), Some(end), Some(motion), Some(at_end)) = (
-            self.start,
-            self.end,
-            self.motion.clone(),
-            self.at_end.clone(),
-        ) else {
-            return Ok(());
-        };
-        while self.pending.first().is_some_and(|record| {
-            record
-                .as_frame()
-                .is_ok_and(|frame| frame.timestamp_ns <= end.timestamp_ns)
-        }) {
-            let record = self.pending.remove(0);
-            let frame = record.as_frame().expect("frame layout checked at parse");
-            if frame.timestamp_ns < start.timestamp_ns {
-                return Err(ReplayError::FrameOrder.into());
+        loop {
+            let (Some(start), Some(end), Some(motion), Some(at_end)) = (
+                self.start,
+                self.end,
+                self.motion.clone(),
+                self.at_end.clone(),
+            ) else {
+                return Ok(());
+            };
+            while self.pending.first().is_some_and(|record| {
+                record
+                    .as_frame()
+                    .is_ok_and(|frame| frame.timestamp_ns <= end.timestamp_ns)
+            }) {
+                let record = self.pending.remove(0);
+                let frame = record.as_frame().expect("frame layout checked at parse");
+                if frame.timestamp_ns < start.timestamp_ns {
+                    return Err(ReplayError::FrameOrder.into());
+                }
+                let delta = delta_at_time(&motion, &at_end, start, end, frame.timestamp_ns)?;
+                self.poses
+                    .push(pose_from_delta(origin, frame.timestamp_ns, delta));
+                self.release();
             }
-            let delta = delta_at_time(&motion, &at_end, start, end, frame.timestamp_ns)?;
-            self.poses
-                .push(pose_from_delta(origin, frame.timestamp_ns, delta));
-            self.release();
-        }
-        if self.end.is_some_and(|end| {
-            self.last_frame_ns
-                .is_some_and(|timestamp_ns| timestamp_ns > end.timestamp_ns)
-        }) {
+            if !self.end.is_some_and(|end| {
+                self.last_frame_ns
+                    .is_some_and(|timestamp_ns| timestamp_ns > end.timestamp_ns)
+            }) {
+                return Ok(());
+            }
             self.advance_window()?;
-            return self.emit_ready();
         }
-        Ok(())
     }
 }
 
