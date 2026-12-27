@@ -36,6 +36,31 @@ macro_rules! impl_factor {
                     .map(|(factor, _)| factor)
             }
 
+            /// Like [Self::from_samples], but clamps a saturated reading instead
+            /// of failing, and also returns the number of clamped readings.
+            ///
+            /// The limits and the meaning of `inflation` are those of
+            /// [MotionIntegrator::integrate_saturating]. The two limits no longer
+            /// cause `VioError::InvalidImuSample`. An inflation that is below one
+            /// or not finite returns `VioError::InvalidParameter`.
+            pub fn from_samples_saturating(
+                samples: &[MotionSample<$scalar>],
+                gyro_bias: Vec3<$scalar>,
+                accel_bias: Vec3<$scalar>,
+                noise: ImuNoise<$scalar>,
+                bias_covariance: Matrix<$scalar, 6, 6>,
+                inflation: $scalar,
+            ) -> Result<(Self, usize), VioError> {
+                Self::build(
+                    samples,
+                    gyro_bias,
+                    accel_bias,
+                    noise,
+                    bias_covariance,
+                    Some(inflation),
+                )
+            }
+
             fn build(
                 samples: &[MotionSample<$scalar>],
                 gyro_bias: Vec3<$scalar>,
