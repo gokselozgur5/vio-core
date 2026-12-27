@@ -1,5 +1,5 @@
-use vio_camera::{Pinhole, RadTan};
-use vio_math::Vec3;
+use vio_camera::{CameraModel, Pinhole, PinholeRadTan, RadTan};
+use vio_math::{Vec3, VioError};
 
 fn assert_near(actual: [f64; 2], expected: [f64; 2], tolerance: f64) {
     for (actual, expected) in actual.into_iter().zip(expected) {
@@ -120,4 +120,37 @@ fn nonzero_distortion_round_trips_in_f32() {
     for (actual, expected) in actual.into_iter().zip(point) {
         assert!((actual - expected).abs() < 2e-6);
     }
+}
+
+#[test]
+fn rejects_rays_past_the_radial_turning_point() {
+    let camera = Pinhole::new(100.0_f64, 100.0, 0.0, 0.0).unwrap();
+    let lens = RadTan::new([-0.3, 0.0, 0.0, 0.0]).unwrap();
+    let ray = |x| Vec3::from_rows([[x], [0.0], [1.0]]);
+    assert_near(
+        lens.project(&camera, &ray(1.0)).unwrap(),
+        [70.0, 0.0],
+        1e-12,
+    );
+    for x in [1.7, 2.0] {
+        let refused = Err(VioError::InvalidProjection);
+        assert_eq!(lens.project(&camera, &ray(x)), refused);
+        let jacobian = PinholeRadTan::new(camera, lens).project_with_jacobian(&ray(x));
+        assert_eq!(jacobian.map(|r| r.0), refused);
+        let full = lens.project_with_intrinsics(&camera, &ray(x));
+        assert_eq!(full.map(|r| r.pixel), refused);
+    }
+    // Newton reaches the root of this pixel on the far side of the limit.
+    assert_eq!(
+        lens.unproject(&camera, &[200.0, 0.0]),
+        Err(VioError::InvalidProjection)
+    );
+}
+
+#[test]
+fn euroc_coefficients_have_no_turning_point() {
+    let camera = Pinhole::new(100.0, 100.0, 0.0, 0.0).unwrap();
+    let lens = RadTan::new([-0.28340811, 0.07395907, 0.00019359, 1.76187114e-05]).unwrap();
+    let point = Vec3::from_rows([[3.0], [0.0], [1.0]]);
+    assert!(lens.project(&camera, &point).is_ok());
 }
