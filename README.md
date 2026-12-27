@@ -50,19 +50,20 @@ The optional `--image-period-ns N` checks both streams before replay.
 - [`docs/VERIFICATION.md`](docs/VERIFICATION.md) — Analytical vs. finite-difference Jacobian gates (`< 1e-6`), FEJ 4-DoF nullspace invariants, repro-first defect workflow, and CI gates.
 - [`docs/ROADMAP.md`](docs/ROADMAP.md) — Eight-milestone delivery schedule (`v0.1.0`..`v1.0.0`) and measurable Definition of Done criteria.
 
-## Planned Workspace Crates
+## Workspace Crates
 
-| Crate | Layer | Planned Responsibility | External Runtime Deps |
+| Crate | Responsibility | State | External Runtime Deps |
 | --- | --- | --- | --- |
-| `vio-math` | Manifold & Linear Algebra | Fixed-size matrices, Cholesky/QR factorization, `SO(3)`/`SE(3)` exponential-logarithmic maps, right/left Jacobians | None (`no_std` core) |
-| `vio-camera` | Sensor Geometry | Pinhole and Kannala-Brandt equidistant projection/unprojection, radial-tangential distortion, stereo rectification, projection Jacobians | None (`no_std` core) |
-| `vio-imu` | Inertial Kinematics | Forster on-manifold `SO(3)` IMU pre-integration, first-order gyro/accel bias Jacobians, discrete noise covariance propagation | None (`no_std` core) |
-| `vio-frontend` | Visual Tracking | Grid-uniform FAST corner detection, pyramidal Lucas-Kanade (KLT) optical flow, deterministic RANSAC outlier gating, keyframe selection | None |
-| `vio-backend` | Factor-Graph Solver | Sliding-window nonlinear least-squares (Levenberg-Marquardt), robust M-estimators, Schur-complement landmark elimination, FEJ marginalization | None |
-| `vio-loop` | Place Recognition & Loop Closure | BRIEF/ORB binary descriptors, hierarchical binary vocabulary tree, and 7-DoF `Sim(3)` pose-graph optimization (`v0.6.0`) | None |
-| `vio-ffi` | Systems Integration | Zero-copy `repr(C)` C-ABI surface with explicit panic/bounds guards for embedded flight controllers and C/C++ robotics stacks | None |
-| `vio-cli` | Offline Evaluation | Deterministic dataset replay, EuRoC/TUM-VI trajectory runner, ATE/RPE drift evaluator, and CSV/JSON diagnostic output | `std` only |
-| `vio-viz` | 3D Trajectory Studio | Optional WASM/WebGPU 3D camera-frustum, sparse landmark point-cloud, and covisibility visualizer (`v0.7.0`) | WebGPU / WASM (`v0.7.0`) |
+| `vio-math` | Fixed-size matrices, Cholesky and QR, `SO(3)`/`SE(3)`/`Sim(3)` maps and Jacobians | Library | None (`no_std` core) |
+| `vio-camera` | Pinhole, radial-tangential, Kannala-Brandt, double-sphere and omnidirectional models, stereo rectification, projection Jacobians | Library | None (`no_std` core) |
+| `vio-imu` | On-manifold IMU pre-integration, bias Jacobians, noise covariance propagation | Library | None (`no_std` core) |
+| `vio-frontend` | FAST detection, pyramidal KLT, seeded RANSAC, parallax-based keyframe selection | Library | None |
+| `vio-backend` | Sliding-window Levenberg-Marquardt, robust losses, Schur elimination, FEJ marginalization | Library; analytic inertial Jacobians ([#672](https://github.com/gokselozgur5/vio-core/issues/672)) and window assembly ([#674](https://github.com/gokselozgur5/vio-core/issues/674)) are missing | None |
+| `vio-loop` | BRIEF descriptors, binary vocabulary tree, place retrieval | Library; wider descriptor ([#700](https://github.com/gokselozgur5/vio-core/issues/700)), geometric verification ([#72](https://github.com/gokselozgur5/vio-core/issues/72)) and `Sim(3)` pose graph ([#73](https://github.com/gokselozgur5/vio-core/issues/73)) are missing | None |
+| `vio-ffi` | C ABI for estimator lifecycle, initialization and input validation, with pointer and panic guards | Partial; does not run the estimator ([#253](https://github.com/gokselozgur5/vio-core/issues/253)), surface not frozen ([#90](https://github.com/gokselozgur5/vio-core/issues/90)), needs `std` ([#699](https://github.com/gokselozgur5/vio-core/issues/699)) | None |
+| `vio-cli` | `vio-cli replay` for inertial replay; dataset loaders and ATE/RPE evaluation as library functions | Partial; evaluation is not reachable from the binary ([#692](https://github.com/gokselozgur5/vio-core/issues/692)), dataset images are not decoded ([#695](https://github.com/gokselozgur5/vio-core/issues/695)) | `std` only |
+
+A 3D trajectory viewer, `vio-viz`, is not in the workspace yet ([#79](https://github.com/gokselozgur5/vio-core/issues/79), [#80](https://github.com/gokselozgur5/vio-core/issues/80), [#81](https://github.com/gokselozgur5/vio-core/issues/81), [#82](https://github.com/gokselozgur5/vio-core/issues/82), [#83](https://github.com/gokselozgur5/vio-core/issues/83)).
 
 All pure-Rust estimation crates (`vio-math`, `vio-camera`, `vio-imu`, `vio-frontend`, `vio-backend`, `vio-loop`) enforce `#![forbid(unsafe_code)]`; `unsafe` is confined strictly to the `vio-ffi` C-ABI boundary.
 
