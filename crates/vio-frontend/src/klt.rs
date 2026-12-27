@@ -105,15 +105,31 @@ fn track_level(
 /// allows 24 iterations, caps individual steps at four pixels, and converges
 /// at a step of at most 0.001 pixels if RMS intensity error is at most 20 gray
 /// levels. Both patches must have usable gradients in two directions.
+/// A level above zero whose windows lack support is skipped, and the estimate
+/// that entered it is handed down. Level zero always needs full support. Use
+/// [`track_with_skips`] to learn how many levels were skipped.
 /// A step that cancels the previous one to within 0.001 pixels also converges,
 /// at the midpoint and under the same intensity limit, if it is at most 0.1
 /// pixels at level zero or 0.25 pixels of that level at coarser levels.
 pub fn track(
     reference: &[GrayImage<'_>],
     target: &[GrayImage<'_>],
+    origin: (f64, f64),
+    estimate: (f64, f64),
+) -> Result<(f64, f64), KltError> {
+    track_with_skips(reference, target, origin, estimate).map(|(position, _)| position)
+}
+
+/// Like [`track`], and also returns the number of skipped coarse levels.
+///
+/// A track with a skipped level has a smaller capture range, so check a large
+/// motion with [`track_forward_backward`].
+pub fn track_with_skips(
+    reference: &[GrayImage<'_>],
+    target: &[GrayImage<'_>],
     (x, y): (f64, f64),
     (u, v): (f64, f64),
-) -> Result<(f64, f64), KltError> {
+) -> Result<((f64, f64), usize), KltError> {
     let levels = reference.len();
     if levels == 0 || levels != target.len() || levels > usize::BITS as usize {
         return Err(KltError::InvalidPyramid);
@@ -131,20 +147,27 @@ pub fn track(
 
     let scale = (1usize << (levels - 1)) as f64;
     let mut estimate = (u / scale, v / scale);
+    let mut skipped = 0;
     for level in (0..levels).rev() {
         let scale = (1usize << level) as f64;
-        estimate = track_level(
+        estimate = match track_level(
             reference[level],
             target[level],
             (x / scale, y / scale),
             estimate,
             if level == 0 { 0.1 } else { 0.25 },
-        )?;
+        ) {
+            Err(KltError::Sampling(PatchError::IncompleteSupport)) if level > 0 => {
+                skipped += 1;
+                estimate
+            }
+            result => result?,
+        };
         if level > 0 {
             estimate = (2.0 * estimate.0, 2.0 * estimate.1);
         }
     }
-    Ok(estimate)
+    Ok((estimate, skipped))
 }
 
 /// Tracks a feature in both directions and checks its return distance.
@@ -155,8 +178,9 @@ pub fn track(
 /// sampling support, as an overshoot near the border can cause, it is retried
 /// from the forward endpoint under the same return limit. If that retry fails
 /// too, a third pass starts at the predicted start clamped into the area with
-/// sampling support at the coarsest level; if it also fails, the retry's error
-/// is returned. Returns the forward position and the Euclidean distance between
+/// sampling support at the coarsest level, leaving an axis unchanged if that
+/// level has no such area; if it also fails, the retry's error is returned.
+/// Either pass may skip coarse levels as [`track`] does. Returns the forward position and the Euclidean distance between
 /// the original and returned positions, both in level-zero pixels.
 ///
 /// A prediction starts the backward pass nearer the origin, which can lower
@@ -200,14 +224,18 @@ pub fn track_forward_backward(
     let returned = match track(target, reference, forward, backward_start) {
         Err(KltError::Sampling(PatchError::IncompleteSupport)) => {
             track(target, reference, forward, forward).or_else(|error| {
-                // The forward pass succeeded, so each coarsest axis fits a window.
                 let levels = reference.len();
                 let scale = (1usize << (levels - 1)) as f64;
                 let (width, height) = reference[levels - 1].size();
                 let clamp = |value: f64, size: usize| {
                     let low = RADIUS as f64 * scale;
-                    let high = (size - RADIUS - 1) as f64 * scale - 1e-6;
-                    value.clamp(low, high)
+                    let high = size.saturating_sub(RADIUS + 1) as f64 * scale - 1e-6;
+                    // A skipped coarsest level may be too small for a window.
+                    if high < low {
+                        value
+                    } else {
+                        value.clamp(low, high)
+                    }
                 };
                 let start = (
                     clamp(backward_start.0, width),
