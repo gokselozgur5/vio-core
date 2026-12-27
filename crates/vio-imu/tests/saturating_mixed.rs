@@ -19,6 +19,14 @@ fn integrator() -> MotionIntegrator<f64> {
 }
 
 #[test]
+fn boundary_accepted_by_a_strict_call_is_counted() {
+    let s = samples();
+    let mut motion = integrator();
+    assert_eq!(motion.integrate(&s[..2]), Ok(()));
+    assert_eq!(motion.integrate_saturating(&s[1..3], 4.0), Ok(1));
+}
+
+#[test]
 fn boundary_counted_by_a_saturating_call_is_not_counted_again() {
     let s = samples();
     let mut motion = integrator();
@@ -34,4 +42,13 @@ fn reset_forgets_the_counted_boundary() {
     assert_eq!(motion.integrate_saturating(&s[1..3], 4.0), Ok(0));
     motion.reset();
     assert_eq!(motion.integrate_saturating(&s[1..3], 4.0), Ok(1));
+}
+
+#[test]
+fn strict_call_in_between_forgets_the_counted_boundary() {
+    let s = samples();
+    let mut motion = integrator();
+    assert_eq!(motion.integrate_saturating(&s[..2], 4.0), Ok(1));
+    assert_eq!(motion.integrate(&s[1..4]), Ok(()));
+    assert_eq!(motion.integrate_saturating(&s[3..], 4.0), Ok(1));
 }
