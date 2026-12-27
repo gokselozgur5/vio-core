@@ -223,7 +223,17 @@ fn read_image(dir: &Path, filename: &str) -> Result<Vec<u8>, EurocError> {
 }
 
 fn yaml_text(path: &Path) -> Result<String, EurocError> {
-    std::fs::read_to_string(path).map_err(|source| io_error(path, source))
+    let text = std::fs::read_to_string(path).map_err(|source| io_error(path, source))?;
+    Ok(text.lines().map(uncommented).collect::<Vec<_>>().join("\n"))
+}
+
+// A `#` at the start of a line or after whitespace starts a comment.
+fn uncommented(line: &str) -> &str {
+    let end = line.match_indices('#').map(|(index, _)| index).find(|&index| {
+        let before = line[..index].chars().next_back();
+        before.is_none_or(char::is_whitespace)
+    });
+    &line[..end.unwrap_or(line.len())]
 }
 
 fn yaml_after_key<'a>(text: &'a str, key: &str) -> Option<&'a str> {
