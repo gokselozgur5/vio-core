@@ -241,3 +241,21 @@ fn rejects_points_folded_by_the_tangential_terms() {
     let full = lens.project_with_intrinsics(&camera, &ray(-1.1));
     assert_eq!(full.map(|r| r.pixel), refused);
 }
+
+#[test]
+fn undistort_retries_when_tangential_terms_move_the_target_inward() {
+    let camera = Pinhole::new(100.0_f64, 100.0, 0.0, 0.0).unwrap();
+    let k = [
+        -0.42102075258370414,
+        0.08013717930828462,
+        0.00014409815909504188,
+        -0.0005999848338440521,
+    ];
+    let lens = RadTan::new(k).unwrap();
+    let [x, y] = [1.3888486465232615_f64, -0.0685147827718291];
+    let pixel = lens
+        .project(&camera, &Vec3::from_rows([[x], [y], [1.0]]))
+        .unwrap();
+    let actual = lens.undistort(pixel.map(|v| v / 100.0)).unwrap();
+    assert_near(actual, [x, y], 1e-12);
+}
