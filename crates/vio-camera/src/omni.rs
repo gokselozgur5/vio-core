@@ -1,14 +1,15 @@
 use core::ops::{Add, Div, Mul, Sub};
 
-use vio_math::{checked_sqrt, Matrix, Scalar, Vec3, VioError};
+use vio_math::{Matrix, Scalar, Vec3, VioError};
 
-use crate::{CameraModel, DoubleSphere, Pinhole};
+use crate::{CameraModel, DoubleSphere};
 
 /// Unified omnidirectional camera with mirror parameter `xi`.
+///
+/// This is the `DoubleSphere` model with `alpha` equal to zero and the field of
+/// view of the unified model.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct OmniCamera<T: Scalar> {
-    intrinsics: Pinhole<T>,
-    xi: T,
     model: DoubleSphere<T>,
 }
 
@@ -18,20 +19,7 @@ where
 {
     /// Constructs a camera from finite `[fx, fy, cx, cy]` and a nonnegative `xi`.
     pub fn new(intrinsics: [T; 4], xi: T) -> Result<Self, VioError> {
-        let model = DoubleSphere::unified(intrinsics, xi)?;
-        let [fx, fy, cx, cy] = intrinsics;
-        let intrinsics = Pinhole::new(fx, fy, cx, cy)?;
-        if !xi.is_finite() {
-            return Err(VioError::NonFiniteInput);
-        }
-        if xi < T::ZERO {
-            return Err(VioError::InvalidParameter);
-        }
-        Ok(Self {
-            intrinsics,
-            xi,
-            model,
-        })
+        DoubleSphere::unified(intrinsics, xi).map(|model| Self { model })
     }
 
     /// Projects a finite point inside the invertible field of view.
@@ -40,20 +28,8 @@ where
     }
 
     /// Recovers a unit camera-frame ray from a pixel in the invertible domain.
-    pub fn unproject(&self, &[u, v]: &[T; 2]) -> Result<Vec3<T>, VioError> {
-        let [fx, fy, cx, cy] = self.intrinsics.intrinsics();
-        let [mx, my] = [(u - cx) / fx, (v - cy) / fy];
-        if ![mx, my].into_iter().all(Scalar::is_finite) {
-            return Err(VioError::NonFiniteInput);
-        }
-        let r2 = mx * mx + my * my;
-        let root = checked_sqrt(T::ONE + (T::ONE - self.xi * self.xi) * r2)?;
-        let scale = (self.xi + root) / (T::ONE + r2);
-        let ray = [scale * mx, scale * my, scale - self.xi];
-        if !ray.into_iter().all(Scalar::is_finite) {
-            return Err(VioError::NonFiniteInput);
-        }
-        Ok(Vec3::from_rows(ray.map(|value| [value])))
+    pub fn unproject(&self, pixel: &[T; 2]) -> Result<Vec3<T>, VioError> {
+        self.model.unproject(pixel)
     }
 
     /// Returns pixels and their camera-frame derivative.
