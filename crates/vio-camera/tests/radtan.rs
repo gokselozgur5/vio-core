@@ -182,3 +182,18 @@ fn unproject_finds_the_root_inside_the_radial_limit() {
         assert!((bz - 1.0 / norm).abs() <= 1e-12);
     }
 }
+
+#[test]
+fn nonnegative_radial_coefficients_have_no_radial_limit() {
+    let camera = Pinhole::new(100.0_f32, 100.0, 0.0, 0.0).unwrap();
+    let lens = RadTan::new([0.096, 0.0, 0.0, 0.0]).unwrap();
+    let point = Vec3::from_rows([[1e4], [0.0], [1.0]]);
+    let [u, v] = lens.project(&camera, &point).unwrap();
+    assert!((u / 9.6e12 - 1.0).abs() < 1e-5, "{u}");
+    assert_eq!(v, 0.0);
+
+    let camera = Pinhole::new(100.0_f64, 100.0, 0.0, 0.0).unwrap();
+    let lens = RadTan::new([1e160, 0.0, 0.0, 0.0]).unwrap();
+    let axis = Vec3::from_rows([[0.0], [0.0], [1.0]]);
+    assert_eq!(lens.project(&camera, &axis), Ok([0.0, 0.0]));
+}
