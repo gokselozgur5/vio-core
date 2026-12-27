@@ -73,3 +73,21 @@ fn rejects_a_repeated_key_and_a_non_rigid_transform() {
     assert_ne!(last_row, CAM);
     assert_rejected("last-row", &last_row);
 }
+
+#[test]
+fn rejects_a_list_that_belongs_to_a_nested_key() {
+    let nested = CAM.replace("intrinsics: [", "intrinsics:\n  bad: [");
+    assert_ne!(nested, CAM);
+    assert_rejected("nested", &nested);
+}
+
+#[test]
+fn loads_a_list_on_the_next_line_and_over_several_lines() {
+    let split = "intrinsics:\n  [100.0, 110.0,\n   2.0, 1.5]";
+    let cam0 = CAM.replace("intrinsics: [100.0, 110.0, 2.0, 1.5]", split);
+    assert_ne!(cam0, CAM);
+    let root = fixture("split", &cam0);
+    let camera = load_euroc(&root).unwrap().cam0;
+    assert_eq!(camera.intrinsics, [100.0, 110.0, 2.0, 1.5]);
+    let _ = fs::remove_dir_all(root);
+}
