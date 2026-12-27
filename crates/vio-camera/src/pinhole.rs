@@ -55,6 +55,9 @@ where
     }
 
     /// Returns a camera-frame ray with depth one.
+    ///
+    /// This differs from [`CameraModel::unproject`], which returns the same
+    /// direction with length one.
     pub fn unproject(&self, &[u, v]: &[T; 2]) -> Result<Vec3<T>, VioError> {
         let x = (u - self.cx) / self.fx;
         let y = (v - self.cy) / self.fy;
@@ -161,6 +164,12 @@ where
     }
 
     fn unproject(&self, pixel: &[T; 2]) -> Result<Vec3<T>, VioError> {
-        Pinhole::unproject(self, pixel)
+        let [[x], [y], [_]] = Pinhole::unproject(self, pixel)?.into_rows();
+        // Scaling by the largest component keeps the squares finite.
+        let scale = if x.abs() > y.abs() { x.abs() } else { y.abs() };
+        let scale = if scale > T::ONE { scale } else { T::ONE };
+        let [x, y, z] = [x / scale, y / scale, T::ONE / scale];
+        let norm = (x * x + y * y + z * z).sqrt();
+        Ok(Vec3::from_rows([[x / norm], [y / norm], [z / norm]]))
     }
 }

@@ -10,9 +10,11 @@ pub trait CameraModel<T: Scalar>: Copy + Send + Sync {
         -> Result<([T; 2], Matrix<T, 2, 3>), VioError>;
 
     /// Recovers a camera-frame viewing ray from pixel coordinates.
+    ///
+    /// The ray has length one for every model.
     fn unproject(&self, pixel: &[T; 2]) -> Result<Vec3<T>, VioError>;
 
-    /// Recovers one viewing ray per pixel, keeping input order.
+    /// Recovers one viewing ray of length one per pixel, keeping input order.
     ///
     /// Slot `i` of `rays` receives the result of [`Self::unproject`] for `pixels[i]`,
     /// so an invalid pixel does not stop the batch. Slots past the last pixel are
