@@ -133,3 +133,18 @@ fn huge_coordinates_are_rejected_without_overflow() {
         assert_eq!(result, Err(VioError::InvalidProjection));
     }
 }
+
+#[test]
+fn same_camera_keeps_every_border_pixel() {
+    let table = filled(&dest());
+    for (index, sample) in table.iter().enumerate() {
+        let (column, row) = (index % WIDTH, index / WIDTH);
+        assert!(sample.valid, "column {column} row {row}");
+        let [x, y] = sample.source;
+        assert!((0.0..=8.0).contains(&x) && (0.0..=6.0).contains(&y));
+        assert!((x - column as f64).abs() <= 1e-12);
+        assert!((y - row as f64).abs() <= 1e-12);
+    }
+    let outside = filled(&shifted(4.0 - 1e-6, 3.0));
+    assert!(outside.iter().step_by(WIDTH).all(|sample| !sample.valid));
+}
