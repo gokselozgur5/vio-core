@@ -52,8 +52,9 @@ where
         let x = unit(trans, T::ZERO)?;
         let right = left_from_right.rot.matrix().into_rows();
         let mean = [right[0][2], right[1][2], T::ONE + right[2][2]];
-        let forward = unit(mean, T::SMALL_ANGLE)?;
-        let y = unit(cross(forward, x), T::SMALL_ANGLE)?;
+        let floor = T::EPSILON.sqrt();
+        let forward = unit(mean, floor)?;
+        let y = unit(cross(forward, x), floor)?;
         // A second pass removes the rounding left along x by a shallow cross product.
         let along = y[0] * x[0] + y[1] * x[1] + y[2] * x[2];
         let y = unit(core::array::from_fn(|i| y[i] - along * x[i]), T::ZERO)?;

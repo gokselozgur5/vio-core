@@ -18,7 +18,6 @@ mod private {
 ///     const ZERO: Self = Self(0.0);
 ///     const ONE: Self = Self(1.0);
 ///     const EPSILON: Self = Self(f64::EPSILON);
-///     const SMALL_ANGLE: Self = Self(1e-8);
 ///     fn sqrt(self) -> Self { Self(self.0.sqrt()) }
 ///     fn sin_cos(self) -> (Self, Self) {
 ///         let (sin, cos) = self.0.sin_cos();
@@ -33,8 +32,6 @@ pub trait Scalar: private::Sealed + Copy + PartialOrd + core::fmt::Debug + 'stat
     const ZERO: Self;
     const ONE: Self;
     const EPSILON: Self;
-    /// Threshold for switching to small-angle approximations.
-    const SMALL_ANGLE: Self;
 
     fn sqrt(self) -> Self;
     fn sin_cos(self) -> (Self, Self);
@@ -47,12 +44,11 @@ pub trait Scalar: private::Sealed + Copy + PartialOrd + core::fmt::Debug + 'stat
 pub type EstimatorScalar = f64;
 
 macro_rules! impl_scalar {
-    ($scalar:ty, $small_angle:expr) => {
+    ($scalar:ty) => {
         impl Scalar for $scalar {
             const ZERO: Self = 0.0;
             const ONE: Self = 1.0;
             const EPSILON: Self = <$scalar>::EPSILON;
-            const SMALL_ANGLE: Self = $small_angle;
 
             fn sqrt(self) -> Self {
                 crate::elementary::sqrt(f64::from(self)) as Self
@@ -78,8 +74,8 @@ macro_rules! impl_scalar {
     };
 }
 
-impl_scalar!(f32, 3.452_669_8e-4);
-impl_scalar!(f64, 1.490_116_119_384_765_6e-8);
+impl_scalar!(f32);
+impl_scalar!(f64);
 
 /// Computes a square root, rejecting non-finite input and negative radicands.
 pub fn checked_sqrt<T: Scalar>(value: T) -> Result<T, crate::VioError> {

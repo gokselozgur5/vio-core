@@ -69,7 +69,7 @@ pub enum VioError {
 }
 
 pub trait Scalar: Copy + PartialOrd + core::fmt::Debug + 'static {
-    const ZERO: Self; const ONE: Self; const EPSILON: Self; const SMALL_ANGLE: Self;
+    const ZERO: Self; const ONE: Self; const EPSILON: Self;
     fn sqrt(self) -> Self; fn sin_cos(self) -> (Self, Self); fn atan2(self, x: Self) -> Self;
     fn abs(self) -> Self; fn is_finite(self) -> bool;
 }
