@@ -330,6 +330,24 @@ fn loads_a_file_with_a_byte_order_mark() {
 }
 
 #[test]
+fn loads_a_data_csv_with_a_byte_order_mark() {
+    for (tag, file) in [
+        ("bom-imu", "mav0/imu0/data.csv"),
+        ("bom-cam", "mav0/cam0/data.csv"),
+        ("bom-truth", "mav0/mocap0/data.csv"),
+    ] {
+        let root = fixture(tag, &[0, 100, 200, 300]);
+        let plain = load_tum_vi(&root).unwrap();
+        let text = fs::read_to_string(root.join(file)).unwrap();
+        write(&root.join(file), format!("\u{feff}{text}"));
+        let marked = load_tum_vi(&root).unwrap_or_else(|e| panic!("{file}: {e:?}"));
+        assert_eq!(marked.imu.len(), 5, "{file}");
+        assert_eq!(format!("{marked:?}"), format!("{plain:?}"), "{file}");
+        let _ = fs::remove_dir_all(root);
+    }
+}
+
+#[test]
 fn rejects_a_duplicate_key_with_a_blank_before_the_colon() {
     let spaced = "  intrinsics : [1.0, 1.0, 1.0, 1.0]\n  intrinsics:";
     let tabbed = "  intrinsics\t: [1.0, 1.0, 1.0, 1.0]\n  intrinsics:";
