@@ -23,7 +23,7 @@ fn truth() -> Sim3<f64> {
 /// Twelve non-coplanar points scaled by `size`.
 fn cloud(size: f64) -> Vec<Vec3<f64>> {
     (0..12)
-        .map(|i| f64::from(i))
+        .map(f64::from)
         .map(|i| vec3(size * (i % 4.0), size * (i % 3.0), size * (i * i % 7.0)))
         .collect()
 }

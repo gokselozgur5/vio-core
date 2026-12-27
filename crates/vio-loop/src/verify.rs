@@ -3,7 +3,7 @@
 //! A proposal is accepted only when a similarity fitted to matched 3-D points
 //! has enough spread inliers. The visual score can reject, never accept.
 
-use vio_math::{Sim3, Vec3, VioError};
+use vio_math::{estimate_similarity, Sim3, Vec3, VioError};
 
 /// Thresholds of the loop gate.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -32,7 +32,11 @@ fn validate(
     weights: usize,
     config: LoopGateConfig,
 ) -> Result<(), VioError> {
-    let limits = [config.min_visual_score, config.max_residual, config.min_spread];
+    let limits = [
+        config.min_visual_score,
+        config.max_residual,
+        config.min_spread,
+    ];
     let points = source.iter().chain(target);
     let values = points.flat_map(|p| p.into_rows()).flatten();
     if !values.chain(limits).chain([score]).all(f64::is_finite) {
@@ -44,6 +48,53 @@ fn validate(
         return Err(VioError::InvalidParameter);
     }
     Ok(())
+}
+
+/// Writes the inlier mask of `fit` and returns the inlier count.
+fn mark(
+    fit: &Sim3<f64>,
+    source: &[Vec3<f64>],
+    target: &[Vec3<f64>],
+    weights: &mut [f64],
+    max_residual: f64,
+) -> usize {
+    let mut count = 0;
+    for ((p, q), weight) in source.iter().zip(target).zip(weights) {
+        let inlier = fit.act(p).is_ok_and(|moved| {
+            let (a, b) = (moved.into_rows(), q.into_rows());
+            let squared: f64 = (0..3)
+                .map(|k| (a[k][0] - b[k][0]) * (a[k][0] - b[k][0]))
+                .sum();
+            squared <= max_residual * max_residual
+        });
+        *weight = if inlier { 1.0 } else { 0.0 };
+        count += usize::from(inlier);
+    }
+    count
+}
+
+/// The three-point hypothesis with the most inliers; the first wins a tie.
+fn best_hypothesis(
+    source: &[Vec3<f64>],
+    target: &[Vec3<f64>],
+    weights: &mut [f64],
+    max_residual: f64,
+) -> Option<Sim3<f64>> {
+    let n = source.len();
+    let mut best = None;
+    let mut most = 0;
+    for i in 0..n {
+        let picks = [i, (i + n / 3) % n, (i + 2 * n / 3) % n];
+        let (from, to) = (picks.map(|k| source[k]), picks.map(|k| target[k]));
+        let Ok(fit) = estimate_similarity(&from, &to, &[1.0; 3]) else {
+            continue;
+        };
+        let count = mark(&fit, source, target, weights, max_residual);
+        if count > most {
+            (best, most) = (Some(fit), count);
+        }
+    }
+    best
 }
 
 /// Fits `target = S(source)` and writes 1 to `weights` for each inlier, else 0.
@@ -61,5 +112,11 @@ pub fn verify_loop(
     if visual_score < config.min_visual_score {
         return Err(LoopGateError::LowVisualScore);
     }
-    Err(LoopGateError::InsufficientSupport)
+    let unsupported = LoopGateError::InsufficientSupport;
+    let max = config.max_residual;
+    let best = best_hypothesis(source, target, weights, max).ok_or(unsupported)?;
+    if mark(&best, source, target, weights, max) < config.min_inliers {
+        return Err(unsupported);
+    }
+    Ok(best)
 }
