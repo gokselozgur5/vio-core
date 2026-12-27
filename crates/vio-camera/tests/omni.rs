@@ -137,3 +137,14 @@ fn partly_underflowed_norm_is_refused_in_f32() {
     let small = camera.project(&diagonal(1e-18)).unwrap();
     assert!((small[0] - expected[0]).abs() < 1e-3);
 }
+
+#[test]
+fn large_finite_point_projects_with_zero_alpha() {
+    let camera = OmniCamera::new([1.0, 1.0, 0.0, 0.0], 0.8).unwrap();
+    let large = point(6e153, 0.0, 6e153);
+    // Independently: 6 / (6 + 0.8 * sqrt(72)) = 0.469182.
+    let pixel = camera.project(&large).unwrap();
+    assert!((pixel[0] - 0.469182).abs() < 1e-6 && pixel[1] == 0.0);
+    let (with_jacobian, _) = camera.project_with_jacobian(&large).unwrap();
+    assert_eq!(with_jacobian, pixel);
+}
