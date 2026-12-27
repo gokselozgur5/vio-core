@@ -154,3 +154,17 @@ fn euroc_coefficients_have_no_turning_point() {
     let point = Vec3::from_rows([[3.0], [0.0], [1.0]]);
     assert!(lens.project(&camera, &point).is_ok());
 }
+
+#[test]
+fn point_jacobian_ignores_unused_calibration_columns() {
+    let camera = Pinhole::new(100.0_f32, 100.0, 0.0, 0.0).unwrap();
+    let model = PinholeRadTan::new(camera, RadTan::new([0.0; 4]).unwrap());
+    let point = Vec3::from_rows([[1e8], [0.0], [1.0]]);
+    let (pixel, jacobian) = model.project_with_jacobian(&point).unwrap();
+    assert_eq!(
+        (pixel, jacobian),
+        camera.project_with_jacobian(&point).unwrap()
+    );
+    let expected = [[100.0, 0.0, -1e10], [0.0, 100.0, 0.0]];
+    assert_eq!(jacobian.into_rows(), expected);
+}
