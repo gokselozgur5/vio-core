@@ -10,7 +10,7 @@ The core mathematical, camera, inertial, front-end, and optimization crates have
 
 The workspace crates exist as libraries with their own tests, but they are not yet joined into one estimator.
 
-- **Runs today:** `vio-cli replay` integrates IMU samples and writes one pose per frame timestamp. Image pixels are validated but do not affect the pose.
+- **Runs today:** `vio-cli replay` integrates IMU samples and writes one pose per frame timestamp. Image pixels are validated but do not affect the pose. `vio-cli evaluate` compares two trajectory files and writes ATE and RPE as CSV or JSON.
 - **Does not run yet:** the estimator loop from images and inertial samples to a corrected pose ([#253](https://github.com/gokselozgur5/vio-core/issues/253)).
 
 ## Quick Start
@@ -61,7 +61,7 @@ The optional `--image-period-ns N` checks both streams before replay.
 | `vio-backend` | Sliding-window Levenberg-Marquardt, robust losses, Schur elimination, FEJ marginalization | Library; analytic inertial Jacobians ([#672](https://github.com/gokselozgur5/vio-core/issues/672)) and window assembly ([#674](https://github.com/gokselozgur5/vio-core/issues/674)) are missing | None (`no_std` core) |
 | `vio-loop` | BRIEF descriptors, binary vocabulary tree, place retrieval | Library; wider descriptor ([#700](https://github.com/gokselozgur5/vio-core/issues/700)), geometric verification ([#72](https://github.com/gokselozgur5/vio-core/issues/72)) and `Sim(3)` pose graph ([#73](https://github.com/gokselozgur5/vio-core/issues/73)) are missing | None (`no_std` core) |
 | `vio-ffi` | C ABI for estimator lifecycle, initialization and input validation, with pointer and panic guards | Partial; does not run the estimator ([#253](https://github.com/gokselozgur5/vio-core/issues/253)), surface not frozen ([#90](https://github.com/gokselozgur5/vio-core/issues/90)), needs `std` ([#699](https://github.com/gokselozgur5/vio-core/issues/699)) | None |
-| `vio-cli` | `vio-cli replay` for inertial replay; dataset loaders and ATE/RPE evaluation as library functions | Partial; evaluation is not reachable from the binary ([#692](https://github.com/gokselozgur5/vio-core/issues/692)), dataset images are not decoded ([#695](https://github.com/gokselozgur5/vio-core/issues/695)) | `std` only |
+| `vio-cli` | `vio-cli replay` for inertial replay and `vio-cli evaluate ESTIMATE REFERENCE se3\|sim3 INTERVAL_NS [--json]` for ATE/RPE evaluation; dataset loaders as library functions | Partial; report comparison and the dataset audit are not reachable from the binary ([#692](https://github.com/gokselozgur5/vio-core/issues/692)), dataset images are not decoded ([#695](https://github.com/gokselozgur5/vio-core/issues/695)) | `std` only |
 
 A 3D trajectory viewer, `vio-viz`, is not in the workspace yet ([#79](https://github.com/gokselozgur5/vio-core/issues/79), [#80](https://github.com/gokselozgur5/vio-core/issues/80), [#81](https://github.com/gokselozgur5/vio-core/issues/81), [#82](https://github.com/gokselozgur5/vio-core/issues/82), [#83](https://github.com/gokselozgur5/vio-core/issues/83)).
 
