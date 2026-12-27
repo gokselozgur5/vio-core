@@ -28,6 +28,8 @@ jobs:
       - name: Audit public C symbols across build profiles
         run: cargo test --locked -p vio-ffi --test symbol_audit
       - run: cargo test --locked -p vio-ffi --features panic-injection --test isolation
+      - name: Run the default tests next to a panic-injection build
+        run: cargo test --locked -p vio-ffi
       - run: cargo check --locked -p vio-math --no-default-features --target thumbv7em-none-eabihf
       - name: Check normal dependencies
         run: |
