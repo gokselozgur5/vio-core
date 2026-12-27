@@ -89,6 +89,17 @@ fn accepts_a_rotation_within_the_gram_tolerance() {
 }
 
 #[test]
+fn rejects_a_rotation_past_the_gram_tolerance() {
+    // Gram error 2e-5 is just outside 1e-5.
+    let scaled = CAM.replace(
+        "data: [1, 0, 0, 0.1, 0, 1, 0, 0.2, 0, 0, 1,",
+        "data: [1.00001, 0, 0, 0.1, 0, 1.00001, 0, 0.2, 0, 0, 1.00001,",
+    );
+    assert_ne!(scaled, CAM);
+    assert_rejected("past-tolerance", &scaled);
+}
+
+#[test]
 fn rejects_a_list_that_belongs_to_a_nested_key() {
     let nested = CAM.replace("intrinsics: [", "intrinsics:\n  bad: [");
     assert_ne!(nested, CAM);
