@@ -184,6 +184,10 @@ fn optimized_artifact_matches_reviewed_allowlist() {
         "missing release library: {}",
         library.display()
     );
+    assert!(
+        !support::has_panic_hook(&library),
+        "the release library carries the panic hook"
+    );
     audit(&exported_names(&library)).expect("optimized exports must match the allowlist");
     let _ = fs::remove_dir_all(library.parent().unwrap().parent().unwrap());
 }
