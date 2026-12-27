@@ -27,6 +27,7 @@ jobs:
       - run: cargo test --locked --workspace
       - name: Audit public C symbols across build profiles
         run: cargo test --locked -p vio-ffi --test symbol_audit
+      - run: cargo test --locked -p vio-ffi --features panic-injection --test isolation
       - run: cargo check --locked -p vio-math --no-default-features --target thumbv7em-none-eabihf
       - name: Check normal dependencies
         run: |
