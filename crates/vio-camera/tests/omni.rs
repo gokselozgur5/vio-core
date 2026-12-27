@@ -41,6 +41,15 @@ fn domain_limits_return_errors() {
 }
 
 #[test]
+fn fold_limit_above_one_is_kept() {
+    assert!(camera(1.5).project(&point(1.0, 0.0, -0.85)).is_ok());
+    assert_eq!(
+        camera(1.5).project(&point(1.0, 0.0, -1.0)),
+        Err(VioError::InvalidProjection)
+    );
+}
+
+#[test]
 fn jacobian_matches_central_differences() {
     let p = [0.4, -0.3, 1.2];
     for xi in [0.8, 0.0] {
