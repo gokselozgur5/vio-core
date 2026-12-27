@@ -66,3 +66,30 @@ fn tolerance_below_the_bias_entry_converges_only_after_the_bias_moves() {
     assert_eq!(stop, LmStop::Converged);
     assert!(gradient.abs() <= 1e-5);
 }
+
+/// One trial on the bias quadratic with only the step tolerance armed.
+fn solve_one_step(step_tolerance: f64) -> (LmStop, Vec<LmTrial>) {
+    let (stop, trials, _) = solve(LmOptions {
+        gradient_tolerance: None,
+        step_tolerance: Some(step_tolerance),
+        max_trials: 1,
+        ..LmOptions::default()
+    });
+    (stop, trials)
+}
+
+#[test]
+fn step_tolerance_below_a_bias_only_step_does_not_stop_on_it() {
+    let (stop, trials) = solve_one_step(1e-5);
+    assert_eq!(stop, LmStop::TrialLimit);
+    assert_eq!(trials.len(), 1);
+    assert!(trials[0].accepted);
+}
+
+#[test]
+fn step_tolerance_above_a_bias_only_step_stops_after_it() {
+    let (stop, trials) = solve_one_step(1e-3);
+    assert_eq!(stop, LmStop::SmallStep);
+    assert_eq!(trials.len(), 1);
+    assert!(trials[0].accepted);
+}
