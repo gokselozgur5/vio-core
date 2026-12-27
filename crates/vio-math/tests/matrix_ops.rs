@@ -86,3 +86,46 @@ macro_rules! dot_tests {
 
 dot_tests!(dot_f32, f32);
 dot_tests!(dot_f64, f64);
+
+macro_rules! unit_tests {
+    ($module:ident, $scalar:ty) => {
+        mod $module {
+            use super::*;
+            use vio_math::Vec3;
+
+            #[test]
+            fn unit_handles_extreme_magnitudes() {
+                let vec = |x, y, z| Vec3::<$scalar>::from_rows([[x], [y], [z]]);
+                let close = |input: Vec3<$scalar>, expected: [$scalar; 3]| {
+                    let unit = input.checked_unit().unwrap();
+                    for (row, value) in expected.into_iter().enumerate() {
+                        assert!((unit[(row, 0)] - value).abs() <= 4.0 * <$scalar>::EPSILON);
+                    }
+                };
+                let diagonal = <$scalar>::sqrt(0.5);
+                close(vec(3.0, 0.0, -4.0), [0.6, 0.0, -0.8]);
+                close(
+                    vec(<$scalar>::MAX, <$scalar>::MAX, 0.0),
+                    [diagonal, diagonal, 0.0],
+                );
+                let tiny = <$scalar>::from_bits(1);
+                close(vec(tiny, 0.0, 0.0), [1.0, 0.0, 0.0]);
+                close(vec(-tiny, tiny, 0.0), [-diagonal, diagonal, 0.0]);
+            }
+
+            #[test]
+            fn unit_rejects_zero_and_non_finite() {
+                let vec = |x, y, z| Vec3::<$scalar>::from_rows([[x], [y], [z]]);
+                let zero = vec(0.0, -0.0, 0.0).checked_unit();
+                assert_eq!(zero, Err(VioError::InvalidParameter));
+                for bad in [<$scalar>::NAN, <$scalar>::INFINITY] {
+                    let unit = vec(1.0, bad, 0.0).checked_unit();
+                    assert_eq!(unit, Err(VioError::NonFiniteInput));
+                }
+            }
+        }
+    };
+}
+
+unit_tests!(unit_f32, f32);
+unit_tests!(unit_f64, f64);

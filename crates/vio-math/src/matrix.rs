@@ -231,6 +231,26 @@ macro_rules! impl_vec3_operations {
                 self.skew()?.checked_mul(rhs)
             }
 
+            /// Returns the vector of length one with the same direction.
+            ///
+            /// Scales by the largest magnitude first, so subnormal and very
+            /// large vectors work. Returns [`crate::VioError::NonFiniteInput`]
+            /// for a non-finite entry and
+            /// [`crate::VioError::InvalidParameter`] for the zero vector.
+            pub fn checked_unit(&self) -> Result<Self, crate::VioError> {
+                let [[x], [y], [z]] = self.rows;
+                if ![x, y, z].into_iter().all(<$scalar>::is_finite) {
+                    return Err(crate::VioError::NonFiniteInput);
+                }
+                let largest = x.abs().max(y.abs()).max(z.abs());
+                if largest == 0.0 {
+                    return Err(crate::VioError::InvalidParameter);
+                }
+                let scaled = Self::from_rows([[x / largest], [y / largest], [z / largest]]);
+                let norm = scaled.checked_norm()?;
+                Ok(Self::from_rows(scaled.rows.map(|[value]| [value / norm])))
+            }
+
             /// Returns the dot product of two column vectors.
             ///
             /// Returns [`crate::VioError::NonFiniteInput`] for a non-finite
