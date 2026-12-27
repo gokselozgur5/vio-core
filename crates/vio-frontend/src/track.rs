@@ -1,6 +1,8 @@
-//! Vectorized Lucas-Kanade patch accumulation with a scalar reference path.
+//! Vectorized Lucas-Kanade patch accumulation with a scalar reference path,
+//! and a tracking entry that reports [`TrackError`].
 
-use crate::patch::{sample_bilinear, sample_patch, PatchError, PatchSample};
+use crate::klt::KltError;
+use crate::patch::{PatchError, PatchSample};
 use crate::pyramid::GrayImage;
 
 /// Failure while accumulating a patch or refining a track.
@@ -66,19 +68,6 @@ pub fn accumulate_scalar(
 }
 
 const LANES: usize = 4;
-const RADIUS: usize = 4;
-const SIDE: usize = 2 * RADIUS + 1;
-const AREA: usize = SIDE * SIDE;
-
-fn conditioned_determinant(xx: f64, xy: f64, yy: f64) -> Result<f64, TrackError> {
-    let trace = xx + yy;
-    let det = xx * yy - xy * xy;
-    if det <= trace * (0.01 * trace).max(AREA as f64) {
-        return Err(TrackError::IllConditioned);
-    }
-    Ok(det)
-}
-
 /// Accumulates Lucas-Kanade normals in four-wide lanes with a scalar tail.
 pub fn accumulate(
     reference: &[PatchSample],
@@ -132,118 +121,20 @@ pub fn accumulate(
     Ok(acc)
 }
 
-fn sample_template(
-    reference: GrayImage<'_>,
-    (x, y): (f64, f64),
-) -> Result<[PatchSample; AREA], TrackError> {
-    let radius = RADIUS as f64;
-    let blank = PatchSample {
-        intensity: 0.0,
-        dx: 0.0,
-        dy: 0.0,
-    };
-    let mut template = [blank; AREA];
-    sample_patch(
-        reference,
-        (x - radius, y - radius),
-        (SIDE, SIDE),
-        &mut template,
-    )
-    .map_err(TrackError::Sampling)?;
-    let start = accumulate(&template, &template)?;
-    conditioned_determinant(start.xx, start.xy, start.yy)?;
-    Ok(template)
-}
-
-fn track_level(
-    reference: GrayImage<'_>,
-    target: GrayImage<'_>,
-    origin: (f64, f64),
-    (mut u, mut v): (f64, f64),
-    max_alternation: f64,
-) -> Result<(f64, f64), TrackError> {
-    let radius = RADIUS as f64;
-    let template = sample_template(reference, origin)?;
-    let blank = PatchSample {
-        intensity: 0.0,
-        dx: 0.0,
-        dy: 0.0,
-    };
-    let mut current = [blank; AREA];
-    let mut previous = (0.0, 0.0);
-    for _ in 0..24 {
-        for (index, sample) in current.iter_mut().enumerate() {
-            let i = (index % SIDE) as f64 - radius;
-            let j = (index / SIDE) as f64 - radius;
-            *sample = sample_bilinear(target, (u + i, v + j)).map_err(TrackError::Sampling)?;
-        }
-        let normal = accumulate(&template, &current)?;
-        let det = conditioned_determinant(normal.xx, normal.xy, normal.yy)?;
-        let du = (normal.yy * normal.bx - normal.xy * normal.by) / det;
-        let dv = (normal.xx * normal.by - normal.xy * normal.bx) / det;
-        let step = du * du + dv * dv;
-        if !step.is_finite() || step > 16.0 {
-            return Err(TrackError::Diverged);
-        }
-        // The gradients jump at pixel centers, so steps can alternate around one.
-        let (su, sv) = (du + previous.0, dv + previous.1);
-        let alternates = step <= max_alternation * max_alternation && su * su + sv * sv <= 1e-6;
-        if step <= 1e-6 || alternates {
-            if normal.squared_error > AREA as f64 * 400.0 {
-                return Err(TrackError::Diverged);
-            }
-            return Ok(if alternates {
-                (u + 0.5 * du, v + 0.5 * dv)
-            } else {
-                (u, v)
-            });
-        }
-        previous = (du, dv);
-        u += du;
-        v += dv;
-    }
-    Err(TrackError::Diverged)
-}
-
-/// Tracks a feature through paired octaves using vector patch accumulation.
+/// Tracks a feature through paired octaves with [`crate::klt::track`].
 ///
-/// The pyramid layout, window, step limits and right-update convention match
-/// [`crate::klt::track`]. Accumulation uses four-wide lanes with a scalar tail.
+/// Arguments, positions and convergence limits are those of that function; its
+/// errors are returned as the [`TrackError`] variants of the same meaning.
 pub fn track(
     reference: &[GrayImage<'_>],
     target: &[GrayImage<'_>],
-    (x, y): (f64, f64),
-    (u, v): (f64, f64),
+    origin: (f64, f64),
+    estimate: (f64, f64),
 ) -> Result<(f64, f64), TrackError> {
-    let levels = reference.len();
-    if levels == 0 || levels != target.len() || levels > usize::BITS as usize {
-        return Err(TrackError::InvalidPyramid);
-    }
-    let mut size = reference[0].size();
-    for (level, (reference, target)) in reference.iter().zip(target).enumerate() {
-        if reference.size() != size || target.size() != size {
-            return Err(TrackError::InvalidPyramid);
-        }
-        if size == (1, 1) && level + 1 < levels {
-            return Err(TrackError::InvalidPyramid);
-        }
-        size = (size.0.div_ceil(2), size.1.div_ceil(2));
-    }
-
-    let scale = (1usize << (levels - 1)) as f64;
-    let mut estimate = (u / scale, v / scale);
-    for level in (0..levels).rev() {
-        let scale = (1usize << level) as f64;
-        estimate = track_level(
-            reference[level],
-            target[level],
-            (x / scale, y / scale),
-            estimate,
-            if level == 0 { 0.1 } else { 0.25 },
-        )?;
-        if level > 0 {
-            estimate = (2.0 * estimate.0, 2.0 * estimate.1);
-        }
-    }
-    Ok(estimate)
+    crate::klt::track(reference, target, origin, estimate).map_err(|error| match error {
+        KltError::InvalidPyramid => TrackError::InvalidPyramid,
+        KltError::Sampling(error) => TrackError::Sampling(error),
+        KltError::IllConditioned => TrackError::IllConditioned,
+        KltError::Diverged => TrackError::Diverged,
+    })
 }
