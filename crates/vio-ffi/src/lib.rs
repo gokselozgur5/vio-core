@@ -3,6 +3,11 @@
 mod handle;
 pub use handle::VioEstimator;
 
+/// ```compile_fail
+/// use vio_ffi::arm_injected_panic;
+/// ```
+mod no_injection_hook {}
+
 mod inject;
 #[doc(hidden)]
 pub use inject::{arm_injected_panic, InjectSite};
