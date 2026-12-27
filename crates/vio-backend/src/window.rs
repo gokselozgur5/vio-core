@@ -1,6 +1,6 @@
 use vio_math::{EstimatorScalar, Scalar, VioError};
 
-use crate::{FrameHandle, NavigationState};
+use crate::{state::KEYFRAME_STATE_DIM, FrameHandle, NavigationState};
 
 /// Errors from fixed-capacity window operations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -104,7 +104,7 @@ impl<const N: usize> KeyframeWindow<N, f64> {
         frames: &[FrameHandle],
         dimension: usize,
     ) -> Result<(), WindowError> {
-        if frames.is_empty() || frames.len().checked_mul(15) != Some(dimension) {
+        if frames.is_empty() || frames.len().checked_mul(KEYFRAME_STATE_DIM) != Some(dimension) {
             return Err(WindowError::Numerical(VioError::InvalidParameter));
         }
         for (index, &frame) in frames.iter().enumerate() {
@@ -122,7 +122,7 @@ impl<const N: usize> KeyframeWindow<N, f64> {
         delta: &[f64],
     ) -> Result<Self, WindowError> {
         let mut candidate = self.clone();
-        for (&frame, increment) in frames.iter().zip(delta.as_chunks::<15>().0) {
+        for (&frame, increment) in frames.iter().zip(delta.as_chunks::<KEYFRAME_STATE_DIM>().0) {
             candidate.apply_increment(frame, increment)?;
         }
         Ok(candidate)

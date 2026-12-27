@@ -1,3 +1,4 @@
+use crate::state::KEYFRAME_STATE_DIM;
 use crate::KeyframeWindow as Window;
 use crate::{fej::reference_delta, FrameHandle, NavigationState, NormalEquations, WindowError};
 use vio_math::VioError;
@@ -27,7 +28,7 @@ impl<const N: usize, const K: usize> DensePrior<N, K> {
     fn offset<const W: usize>(&self, window: &Window<W, f64>) -> Result<[f64; N], WindowError> {
         let mut delta = [0.0; N];
         for ((block, &frame), reference) in delta
-            .as_chunks_mut::<15>()
+            .as_chunks_mut::<KEYFRAME_STATE_DIM>()
             .0
             .iter_mut()
             .zip(&self.frames)
@@ -66,14 +67,16 @@ impl<const W: usize> Window<W, f64> {
             .iter()
             .position(|&frame| frame == evicted)
             .ok_or(invalid)?;
-        if K.checked_mul(15) != Some(N) || N.checked_add(15) != Some(B) {
+        if K.checked_mul(KEYFRAME_STATE_DIM) != Some(N)
+            || N.checked_add(KEYFRAME_STATE_DIM) != Some(B)
+        {
             return Err(invalid);
         }
 
         let mut prior = DensePrior {
             frames: [evicted; K],
             references: [origin; K],
-            quadratic: crate::marginalize::eliminate(batch, start * 15)
+            quadratic: crate::marginalize::eliminate(batch, start * KEYFRAME_STATE_DIM)
                 .map_err(WindowError::Numerical)?,
         };
         for (i, &frame) in frames.iter().filter(|&&frame| frame != evicted).enumerate() {
@@ -147,9 +150,9 @@ impl<const N: usize, const K: usize> DensePrior<N, K> {
                 .iter()
                 .position(|&handle| handle == frame)
                 .ok_or(WindowError::Numerical(VioError::InvalidParameter))?;
-            *offset = index * 15;
+            *offset = index * KEYFRAME_STATE_DIM;
         }
-        let column = |i: usize| offsets[i / 15] + i % 15;
+        let column = |i: usize| offsets[i / KEYFRAME_STATE_DIM] + i % KEYFRAME_STATE_DIM;
         let mut next = batch.clone();
         next.cost += local.cost;
         for (i, row) in local.hessian.iter().enumerate() {
