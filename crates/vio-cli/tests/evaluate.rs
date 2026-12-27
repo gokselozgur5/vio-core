@@ -48,3 +48,20 @@ fn a_rigidly_moved_reference_leaves_no_error_and_unit_scale() {
     assert!(record.rpe_translation_rmse_m < 1e-9);
     assert!(record.rpe_rotation_rmse_rad < 1e-9);
 }
+
+#[test]
+fn unmatched_samples_are_counted_and_left_out() {
+    let estimated = track(1.0);
+    let mut reference = estimated[1..].to_vec();
+    let mut late = reference[2];
+    late.timestamp_ns = 10;
+    reference.push(late);
+    let record = evaluate_tracks("seq", &estimated, &reference, Alignment::Se3, 1).unwrap();
+    assert_eq!(
+        (record.matched, record.discarded, record.skipped),
+        (3, 2, 1)
+    );
+    assert!(record.ate_rmse_m < 1e-9, "{}", record.ate_rmse_m);
+    assert!(record.rpe_translation_rmse_m < 1e-9);
+    assert!(record.rpe_rotation_rmse_rad < 1e-9);
+}
