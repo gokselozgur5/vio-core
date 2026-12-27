@@ -273,6 +273,32 @@ where
 macro_rules! impl_integrate {
     ($scalar:ty) => {
         impl MotionIntegrator<$scalar> {
+            /// Accumulates motion over adjacent sample timestamps.
+            ///
+            /// Supply both boundaries. Each interval uses the measurements at
+            /// both of its ends, so the final sample contributes too. Consecutive
+            /// calls must share the boundary sample, identical in time and in
+            /// both measurements, unless the state is reset.
+            ///
+            /// Rotation uses the mean of the two corrected rates. Each corrected
+            /// specific force is rotated by the orientation at its own end, and
+            /// the mean of the two is held constant. The rule is second order.
+            /// Initial velocity and gravity are applied separately by the caller.
+            ///
+            /// Returns `InvalidImuSample` for fewer than two samples or a corrected
+            /// angular rate norm above 35 rad/s or acceleration norm above 160 m/s²
+            /// (both limits have a small allowance for rounding),
+            /// `NonMonotonicTimestamp` for unordered pairs, and `InvalidParameter`
+            /// for a mismatched boundary or interval overflow. On a continued
+            /// call, a non-finite first sample fails the shared-boundary
+            /// comparison and returns `InvalidParameter`. Otherwise, non-finite
+            /// measurements or arithmetic return `NonFiniteInput`. Covariance
+            /// conditioning can return `ConvergenceFailure`. Errors leave the
+            /// accumulator unchanged.
+            pub fn integrate(&mut self, samples: &[MotionSample<$scalar>]) -> Result<(), VioError> {
+                self.accumulate(samples, None).map(drop)
+            }
+
             // The corrected rate and force, and the number of clamped readings.
             // An inflation selects clamping of the raw reading over rejection.
             fn measure(
@@ -300,29 +326,11 @@ macro_rules! impl_integrate {
                 Ok((rate, force, clamped))
             }
 
-            /// Accumulates motion over adjacent sample timestamps.
-            ///
-            /// Supply both boundaries. Each interval uses the measurements at
-            /// both of its ends, so the final sample contributes too. Consecutive
-            /// calls must share the boundary sample, identical in time and in
-            /// both measurements, unless the state is reset.
-            ///
-            /// Rotation uses the mean of the two corrected rates. Each corrected
-            /// specific force is rotated by the orientation at its own end, and
-            /// the mean of the two is held constant. The rule is second order.
-            /// Initial velocity and gravity are applied separately by the caller.
-            ///
-            /// Returns `InvalidImuSample` for fewer than two samples or a corrected
-            /// angular rate norm above 35 rad/s or acceleration norm above 160 m/s²
-            /// (both limits have a small allowance for rounding),
-            /// `NonMonotonicTimestamp` for unordered pairs, and `InvalidParameter`
-            /// for a mismatched boundary or interval overflow. On a continued
-            /// call, a non-finite first sample fails the shared-boundary
-            /// comparison and returns `InvalidParameter`. Otherwise, non-finite
-            /// measurements or arithmetic return `NonFiniteInput`. Covariance
-            /// conditioning can return `ConvergenceFailure`. Errors leave the
-            /// accumulator unchanged.
-            pub fn integrate(&mut self, samples: &[MotionSample<$scalar>]) -> Result<(), VioError> {
+            fn accumulate(
+                &mut self,
+                samples: &[MotionSample<$scalar>],
+                inflation: Option<$scalar>,
+            ) -> Result<usize, VioError> {
                 if samples.len() < 2 {
                     return Err(VioError::InvalidImuSample);
                 }
@@ -344,11 +352,17 @@ macro_rules! impl_integrate {
                 let mut position_jacobian = self.position_gyro_bias_jacobian.into_rows();
                 let mut accel_velocity = self.velocity_accel_bias_jacobian.into_rows();
                 let mut accel_position = self.position_accel_bias_jacobian.into_rows();
-                for pair in samples.windows(2) {
+                let mut count = 0;
+                for (index, pair) in samples.windows(2).enumerate() {
                     let duration_ns = interval_ns(pair[0].timestamp_ns, pair[1].timestamp_ns)?;
                     let dt = duration_ns as $scalar / 1_000_000_000.0;
-                    let (start_rate, start_force) = self.corrected_measurement(&pair[0])?;
-                    let (end_rate, end_force) = self.corrected_measurement(&pair[1])?;
+                    let (start_rate, start_force, start_clamped) =
+                        self.measure(&pair[0], inflation)?;
+                    let (end_rate, end_force, end_clamped) = self.measure(&pair[1], inflation)?;
+                    if index == 0 && self.last.is_none() {
+                        count += start_clamped;
+                    }
+                    count += end_clamped;
                     let (start_rate, end_rate) = (start_rate.into_rows(), end_rate.into_rows());
                     let angle = Vec3::from_rows(core::array::from_fn(|i| {
                         [(0.5 * start_rate[i][0] + 0.5 * end_rate[i][0]) * dt]
@@ -421,7 +435,7 @@ macro_rules! impl_integrate {
                 self.velocity_accel_bias_jacobian = Matrix::from_rows(accel_velocity);
                 self.position_accel_bias_jacobian = Matrix::from_rows(accel_position);
                 self.last = samples.last().copied();
-                Ok(())
+                Ok(count)
             }
         }
     };
