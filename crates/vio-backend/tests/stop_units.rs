@@ -3,7 +3,6 @@ use vio_backend::{
 };
 use vio_math::{Se3, Vec3};
 
-const BIAS_COLUMN: usize = 9;
 /// First gyro bias column and first accelerometer bias column.
 const BIAS_COLUMNS: [usize; 2] = [9, 12];
 const BIAS_ERROR: f64 = 1e-4;
@@ -103,16 +102,20 @@ fn solve_one_step(column: usize, step_tolerance: f64) -> (LmStop, Vec<LmTrial>) 
 
 #[test]
 fn step_tolerance_below_a_bias_only_step_does_not_stop_on_it() {
-    let (stop, trials) = solve_one_step(BIAS_COLUMN, 1e-5);
-    assert_eq!(stop, LmStop::TrialLimit);
-    assert_eq!(trials.len(), 1);
-    assert!(trials[0].accepted);
+    for column in BIAS_COLUMNS {
+        let (stop, trials) = solve_one_step(column, 1e-5);
+        assert_eq!(stop, LmStop::TrialLimit, "column {column}");
+        assert_eq!(trials.len(), 1, "column {column}");
+        assert!(trials[0].accepted, "column {column}");
+    }
 }
 
 #[test]
 fn step_tolerance_above_a_bias_only_step_stops_after_it() {
-    let (stop, trials) = solve_one_step(BIAS_COLUMN, 1e-3);
-    assert_eq!(stop, LmStop::SmallStep);
-    assert_eq!(trials.len(), 1);
-    assert!(trials[0].accepted);
+    for column in BIAS_COLUMNS {
+        let (stop, trials) = solve_one_step(column, 1e-3);
+        assert_eq!(stop, LmStop::SmallStep, "column {column}");
+        assert_eq!(trials.len(), 1, "column {column}");
+        assert!(trials[0].accepted, "column {column}");
+    }
 }
