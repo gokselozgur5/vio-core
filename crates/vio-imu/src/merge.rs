@@ -106,7 +106,7 @@ macro_rules! impl_preintegrated {
             /// rotation one is Rb^T JRa + JRb, the velocity ones are
             /// Jva + Ra Jvb and the position ones Jpa + Jva dtb + Ra Jpb. The
             /// gyroscope velocity and position ones also subtract
-            /// Ra [vb] JRa and Ra [pb] JRa. Covariance is not composed. The
+            /// `Ra [vb] JRa` and `Ra [pb] JRa`. Covariance is not composed. The
             /// readings at the shared timestamp are not compared.
             ///
             /// Returns `Gap` or `Overlap` for spans that are not adjacent,
