@@ -189,3 +189,33 @@ fn default_options_stall_at_round_off_cost() {
     assert_eq!(stop, LmStop::Stalled, "{trials} trials at cost {cost}");
     assert_eq!(cost, full_cost);
 }
+
+#[test]
+fn large_first_cost_does_not_make_rejected_trials_negligible() {
+    let x1 = 1.0 / 1.001;
+    let mut window = KeyframeWindow::<1>::new();
+    let frame = window.insert(state()).unwrap();
+    let evaluate = |window: &KeyframeWindow<1>| {
+        let x = window.get(frame).unwrap().velocity.into_rows()[0][0];
+        let cost = if x == 0.0 {
+            1e20
+        } else if (x - x1).abs() < 1e-4 {
+            1.0 - (x - x1)
+        } else {
+            2.0
+        };
+        let mut equations = NormalEquations::<15> {
+            cost,
+            ..NormalEquations::default()
+        };
+        equations.gradient[6] = -1.0;
+        for (column, row) in equations.hessian.iter_mut().enumerate() {
+            row[column] = 1.0;
+        }
+        Ok(equations)
+    };
+    let (stop, cost) = window
+        .optimize_lm_report(&[frame], LmOptions::default(), evaluate, |_| {})
+        .unwrap();
+    assert!(cost < 1.0, "{stop:?} at cost {cost}");
+}
