@@ -2,6 +2,10 @@ use crate::state_scale::validate_scale;
 use crate::{FrameHandle, KeyframeWindow, LmError, LmOptions, LmStop, LmTrial, NormalEquations};
 use vio_math::VioError;
 
+/// Cost, as a fraction of the first cost, at or below which it is round-off:
+/// a relative residual of 1e-12, squared.
+const ROUND_OFF_COST_RATIO: f64 = 1e-24;
+
 impl<const W: usize> KeyframeWindow<W, f64> {
     /// Optimizes selected live frames, with 15 right-tangent columns per handle.
     /// The evaluator must return the same objective and column order on each call.
@@ -89,7 +93,9 @@ impl<const W: usize> KeyframeWindow<W, f64> {
                 options
                     .cost_tolerance
                     .map_or(predicted <= 0.0, |tolerance| {
-                        predicted <= (tolerance * equations.cost).max(f64::EPSILON * initial_cost)
+                        let floor = ROUND_OFF_COST_RATIO * initial_cost;
+                        predicted <= tolerance * equations.cost
+                            || (equations.cost <= floor && predicted <= floor)
                     })
             });
             if negligible && !trial.accepted {
