@@ -1,8 +1,8 @@
-use core::ops::{Add, Div, Mul, Sub};
+use core::ops::{Add, Div, Mul, Neg, Sub};
 
 use vio_math::{Matrix, Scalar, Vec3, VioError};
 
-use crate::{BearingJacobian, Pinhole, ProjectionJacobian};
+use crate::{BearingJacobian, CameraModel, Pinhole, ProjectionJacobian};
 
 /// Brown-Conrady distortion of normalized camera coordinates.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -204,5 +204,50 @@ where
             estimate[1] = estimate[1] - (a * ry - c * rx) / determinant;
         }
         Err(VioError::ConvergenceFailure)
+    }
+}
+
+/// Pinhole camera with radial-tangential distortion.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PinholeRadTan<T: Scalar> {
+    camera: Pinhole<T>,
+    distortion: RadTan<T>,
+}
+
+impl<T: Scalar> PinholeRadTan<T> {
+    /// Combines a pinhole calibration with its distortion.
+    pub fn new(camera: Pinhole<T>, distortion: RadTan<T>) -> Self {
+        Self { camera, distortion }
+    }
+}
+
+impl<T> CameraModel<T> for PinholeRadTan<T>
+where
+    T: Scalar
+        + Send
+        + Sync
+        + Add<Output = T>
+        + Sub<Output = T>
+        + Mul<Output = T>
+        + Div<Output = T>
+        + Neg<Output = T>,
+{
+    fn project(&self, p_cam: &Vec3<T>) -> Result<[T; 2], VioError> {
+        self.distortion.project(&self.camera, p_cam)
+    }
+
+    fn project_with_jacobian(
+        &self,
+        p_cam: &Vec3<T>,
+    ) -> Result<([T; 2], Matrix<T, 2, 3>), VioError> {
+        let result = self
+            .distortion
+            .project_with_intrinsics(&self.camera, p_cam)?;
+        Ok((result.pixel, result.point))
+    }
+
+    /// Returns a unit camera-frame ray.
+    fn unproject(&self, pixel: &[T; 2]) -> Result<Vec3<T>, VioError> {
+        self.distortion.unproject(&self.camera, pixel)
     }
 }

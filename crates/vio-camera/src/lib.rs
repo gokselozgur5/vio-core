@@ -8,7 +8,7 @@ mod pinhole;
 pub use pinhole::Pinhole;
 
 mod radtan;
-pub use radtan::RadTan;
+pub use radtan::{PinholeRadTan, RadTan};
 
 mod kb;
 pub use kb::KannalaBrandt;
