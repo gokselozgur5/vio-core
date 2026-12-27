@@ -16,7 +16,7 @@ pub(crate) fn sqrt(value: f64) -> f64 {
         (value, 1.0)
     };
     let mut root = f64::from_bits((value.to_bits() >> 1) + (0x3ff0_0000_0000_0000 >> 1));
-    for _ in 0..6 {
+    for _ in 0..4 {
         root = 0.5 * (root + value / root);
     }
     round_root(value, root) * scale
@@ -39,16 +39,20 @@ fn round_root(value: f64, mut root: f64) -> f64 {
 
 // Whether the square of the midpoint between a positive normal `root` and the
 // next double exceeds the positive normal `value`, in integer arithmetic.
+// Precondition: `root` is within a few units of the true root. The difference of
+// the two sides then fits in `i64`, so their low 64 bits give its exact sign.
 fn midpoint_above_exceeds(root: f64, value: f64) -> bool {
     let split = |x: f64| {
         let bits = x.to_bits();
         let mantissa = (bits & ((1 << 52) - 1)) | (1 << 52);
-        (u128::from(mantissa), (bits >> 52) as i32 - 1075)
+        (mantissa, (bits >> 52) as i32 - 1075)
     };
     let (root, root_exponent) = split(root);
     let (value, value_exponent) = split(value);
     let midpoint = 2 * root + 1;
-    midpoint * midpoint > value << (value_exponent - 2 * root_exponent + 2)
+    // The shift is below 64 and drops high bits of `value` on purpose.
+    let scaled = value << (value_exponent - 2 * root_exponent + 2);
+    (midpoint.wrapping_mul(midpoint).wrapping_sub(scaled) as i64) > 0
 }
 
 /// Computes the principal angle, including IEEE signed-zero and infinity cases.
