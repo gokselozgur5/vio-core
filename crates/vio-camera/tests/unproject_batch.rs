@@ -9,9 +9,9 @@ fn keeps_input_order_and_reports_each_invalid_pixel() {
 
     assert_eq!(camera.unproject_batch(&pixels, &mut rays), Ok(()));
 
-    assert_eq!(rays[0], camera.unproject(&pixels[0]));
+    assert_eq!(rays[0], CameraModel::unproject(&camera, &pixels[0]));
     assert_eq!(rays[1], Err(VioError::NonFiniteInput));
-    assert_eq!(rays[2], camera.unproject(&pixels[2]));
+    assert_eq!(rays[2], CameraModel::unproject(&camera, &pixels[2]));
 }
 
 #[test]
@@ -44,4 +44,16 @@ fn boundary_pixels_match_scalar_calls_and_spare_slots_stay_unchanged() {
     assert!(rays[1].is_ok() && rays[3].is_ok());
     assert_eq!(rays[2], Err(VioError::InvalidParameter));
     assert_eq!(rays[4], untouched);
+}
+
+#[test]
+fn pinhole_trait_returns_a_unit_ray() {
+    let camera = Pinhole::<f64>::new(100.0, 100.0, 0.0, 0.0).unwrap();
+
+    for pixel in [[100.0, 60.0], [-1e300, 1e300]] {
+        let ray = CameraModel::unproject(&camera, &pixel).unwrap();
+        let [[x], [y], [z]] = ray.into_rows();
+
+        assert!(((x * x + y * y + z * z).sqrt() - 1.0).abs() < 1e-12);
+    }
 }
