@@ -212,6 +212,59 @@ where
         }
     }
 
+    /// Bernstein coefficients on `t` in `[0, 1]`, times 280, of the determinant
+    /// of the distortion Jacobian at `t * (x, y)`, of degree 8 in `t`.
+    #[allow(dead_code)]
+    fn segment_determinant(&self, [x, y]: [T; 2]) -> [T; 9] {
+        let [k1, k2, p1, p2] = self.coefficients;
+        let two = T::ONE + T::ONE;
+        let three = two + T::ONE;
+        let four = two + two;
+        let eight = four + four;
+        let r2 = x * x + y * y;
+        let (a, b) = (k1 * r2, k2 * r2 * r2);
+        let m = p1 * y + p2 * x;
+        let tangential = four * four * m * m - four * r2 * (p1 * p1 + p2 * p2);
+        // Power coefficients, lowest degree first.
+        let mut d = [
+            T::ONE,
+            eight * m,
+            four * a + tangential,
+            (eight + four) * a * m,
+            three * a * a + (four + two) * b,
+            four * four * b * m,
+            eight * a * b,
+            T::ZERO,
+            (four + T::ONE) * b * b,
+        ];
+        // 280 / C(8, j): the Bernstein division as a multiplication, with all
+        // values scaled by 280, which keeps every sign.
+        let five = four + T::ONE;
+        let ten = five + five;
+        let thirty_five = ten + ten + ten + five;
+        let outer = thirty_five * eight;
+        let weights = [
+            outer,
+            thirty_five,
+            ten,
+            five,
+            four,
+            five,
+            ten,
+            thirty_five,
+            outer,
+        ];
+        for (value, weight) in d.iter_mut().zip(weights) {
+            *value = *value * weight;
+        }
+        for k in 1..=8 {
+            for i in (k..=8).rev() {
+                d[i] = d[i] + d[i - 1];
+            }
+        }
+        d
+    }
+
     /// Recovers a unit camera-frame bearing on the local inverse branch.
     /// Returns `InvalidProjection` when the solve ends at a point that
     /// [`Self::project`] refuses as past the radial limit or folded.
@@ -393,5 +446,29 @@ where
     /// Returns a unit camera-frame ray.
     fn unproject(&self, pixel: &[T; 2]) -> Result<Vec3<T>, VioError> {
         self.distortion.unproject(&self.camera, pixel)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::RadTan;
+
+    #[test]
+    fn segment_determinant_matches_the_jacobian() {
+        let lens = RadTan::new([-0.42, 0.081, 0.01, -0.003]).unwrap();
+        for y in [-1.0_f64, -1.2, -1.25, -1.5] {
+            for x in [0.0, 0.4] {
+                let d = lens.segment_determinant([x, y]);
+                // Bernstein value at t = 1 and, by the binomial sum, at t = 1/2.
+                let weights = [1.0, 8.0, 28.0, 56.0, 70.0, 56.0, 28.0, 8.0, 1.0];
+                let middle: f64 = d.iter().zip(weights).map(|(c, w)| c * w / 256.0).sum();
+                let (end, middle) = (d[8] / 280.0, middle / 280.0);
+                for (t, value) in [(1.0, end), (0.5, middle)] {
+                    let rows = lens.distortion_jacobian([t * x, t * y]).unwrap();
+                    let [[a, b], [c, e]] = rows.into_rows();
+                    assert!((value - (a * e - b * c)).abs() < 1e-12, "{x} {y} {t}");
+                }
+            }
+        }
     }
 }
