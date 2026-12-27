@@ -117,6 +117,41 @@ macro_rules! impl_checked_mul {
 impl_checked_mul!(f32);
 impl_checked_mul!(f64);
 
+macro_rules! impl_checked_elementwise {
+    ($scalar:ty) => {
+        impl<const R: usize, const C: usize> Matrix<$scalar, R, C> {
+            /// Adds two matrices of the same shape.
+            ///
+            /// Returns [`crate::VioError::NonFiniteInput`] for a non-finite
+            /// operand or result, including overflow.
+            pub fn checked_add(&self, rhs: &Self) -> Result<Self, crate::VioError> {
+                self.checked_zip(rhs, |left, right| left + right)
+            }
+
+            fn checked_zip(
+                &self,
+                rhs: &Self,
+                operation: impl Fn($scalar, $scalar) -> $scalar,
+            ) -> Result<Self, crate::VioError> {
+                let mut output = *self;
+                let pairs = output.rows.iter_mut().flatten();
+                for (entry, &other) in pairs.zip(rhs.rows.iter().flatten()) {
+                    let value = operation(*entry, other);
+                    // A non-finite operand always gives a non-finite sum.
+                    if !value.is_finite() {
+                        return Err(crate::VioError::NonFiniteInput);
+                    }
+                    *entry = value;
+                }
+                Ok(output)
+            }
+        }
+    };
+}
+
+impl_checked_elementwise!(f32);
+impl_checked_elementwise!(f64);
+
 impl<T, const R: usize> Matrix<T, R, 1>
 where
     T: Scalar + Add<Output = T> + Div<Output = T> + Mul<Output = T>,
