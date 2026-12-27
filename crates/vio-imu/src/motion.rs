@@ -273,6 +273,33 @@ where
 macro_rules! impl_integrate {
     ($scalar:ty) => {
         impl MotionIntegrator<$scalar> {
+            // The corrected rate and force, and the number of clamped readings.
+            // An inflation selects clamping of the raw reading over rejection.
+            fn measure(
+                &self,
+                sample: &MotionSample<$scalar>,
+                inflation: Option<$scalar>,
+            ) -> Result<(Vec3<$scalar>, Vec3<$scalar>, usize), VioError> {
+                if inflation.is_none() {
+                    let (rate, force) = self.corrected_measurement(sample)?;
+                    return Ok((rate, force, 0));
+                }
+                let mut clamped = 0;
+                let mut correct = |reading: Vec3<$scalar>, bias: Vec3<$scalar>, limit| {
+                    let mut reading = reading.into_rows().map(|[value]| value);
+                    #[allow(clippy::unnecessary_cast)]
+                    if let Some(limited) = clamp_norm(reading.map(|value| value as f64), limit)? {
+                        reading = limited.map(|value| value as $scalar);
+                        clamped += 1;
+                    }
+                    let bias = bias.into_rows();
+                    checked_vector(core::array::from_fn(|i| [reading[i] - bias[i][0]]))
+                };
+                let rate = correct(sample.angular_velocity, self.gyro_bias, MAX_ANGULAR_RATE)?;
+                let force = correct(sample.acceleration, self.accel_bias, MAX_ACCELERATION)?;
+                Ok((rate, force, clamped))
+            }
+
             /// Accumulates motion over adjacent sample timestamps.
             ///
             /// Supply both boundaries. Each interval uses the measurements at
