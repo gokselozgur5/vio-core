@@ -138,6 +138,9 @@ fn largest_eigenvalue(m: &[[f64; 3]; 3]) -> f64 {
 }
 
 /// The three-point hypothesis with the most inliers; the first wins a tie.
+///
+/// There are `2n` deterministic hypotheses, two stride pairs per point. An
+/// outlier pattern that touches all of them is still refused.
 fn best_hypothesis(
     source: &[Vec3<f64>],
     target: &[Vec3<f64>],
@@ -147,8 +150,9 @@ fn best_hypothesis(
     let n = source.len();
     let mut best = None;
     let mut most = 0;
-    for i in 0..n {
-        let picks = [i, (i + n / 3) % n, (i + 2 * n / 3) % n];
+    let strides = [[n / 3, 2 * n / 3 + 1], [1, 2]];
+    for (i, [a, b]) in (0..n).flat_map(|i| strides.map(|s| (i, s))) {
+        let picks = [i, (i + a) % n, (i + b) % n];
         let (from, to) = (picks.map(|k| source[k]), picks.map(|k| target[k]));
         let Ok(fit) = estimate_similarity(&from, &to, &[1.0; 3]) else {
             continue;
