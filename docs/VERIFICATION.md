@@ -68,3 +68,25 @@ When `git bisect` lands inside it, use `git bisect skip`, or skip the range up f
 ```sh
 git bisect skip a3297e6^..95ae25f^
 ```
+
+## 7. Covariance of a Span Split Between Two Samples
+
+`ImageSpan::split_at` interpolates the boundary as `b = (1 - w) s1 + w s2`.
+The integrator treats `b` as an independent sample with the full per-sample noise, but its variance is `(1 - w)^2 + w^2` of that and it is correlated with `s1` or `s2`.
+This correlation is not modelled.
+
+`crates/vio-imu/tests/split_cov.rs` adds noise to three original samples 10 ms apart, splits each replay, and divides the sample variance by the propagated variance (40000 replays, fixed seed, `f64`, `aarch64-apple-darwin`).
+A ratio above 1 means the reported variance is too small.
+
+| Split | Part | Rotation | Velocity | Position | Asserted |
+| --- | --- | --- | --- | --- | --- |
+| 15 ms (`w = 0.5`) | before | 1.172 to 1.186 | 1.174 to 1.184 | 1.055 to 1.065 | 1.179, 1.179, 1.058, each +/- 0.03 |
+| 15 ms (`w = 0.5`) | after | 1.241 to 1.262 | 1.234 to 1.247 | 1.234 to 1.247 | 1.25 +/- 0.03 |
+| 10 ms (on a sample) | both | 0.992 to 1.009 | 0.992 to 1.008 | 0.992 to 1.008 | 1 +/- 0.03 |
+
+Bound: to first order in the noise, and with independent samples, the true covariance of either part is at most twice the propagated one in every direction, so a standard deviation is understated by at most a factor of 1.41.
+For a part that is a single interval with decoupled axes, the variance ratio is `1 + (1 - w)^2` before the image and `1 + w^2` after it.
+The bound is derived, not measured; only `w = 0.5` was replayed.
+
+The two parts also share the noise of `s1` and `s2`.
+The covariance between the parts is neither modelled nor covered by this bound, so combining them as independent can be further off.
