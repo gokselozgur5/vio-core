@@ -9,9 +9,9 @@ flowchart TD
     MATH["vio-math (no_std Lie Groups & Dense Solvers)"]
     CAM["vio-camera (no_std Projection & Distortion Models)"]
     IMU["vio-imu (no_std Forster Pre-Integration)"]
-    FE["vio-frontend (FAST, Pyramidal KLT & Seeded RANSAC)"]
-    BE["vio-backend (Sliding-Window LM & FEJ Marginalization)"]
-    LOOP["vio-loop (Binary Vocabulary & Sim(3) Pose Graph)"]
+    FE["vio-frontend (no_std FAST, Pyramidal KLT & Seeded RANSAC)"]
+    BE["vio-backend (no_std Sliding-Window LM & FEJ Marginalization)"]
+    LOOP["vio-loop (no_std Binary Vocabulary & Sim(3) Pose Graph)"]
     FFI["vio-ffi (repr(C) Zero-Copy C-ABI)"]
     CLI["vio-cli (EuRoC/TUM-VI Runner & ATE/RPE Suite)"]
     VIZ["vio-viz (WASM/WebGPU 3D Trajectory Studio)"]
@@ -43,9 +43,9 @@ Solid arrows are dependencies in the manifests today and dashed arrows are plann
 | `crates/vio-math/src/` | `scalar.rs`, `matrix.rs`, `linalg.rs`, `so3.rs`, `se3.rs`, `sim3.rs`, `error.rs` | `#![no_std]` + `#![forbid(unsafe_code)]`; zero external runtime dependencies. |
 | `crates/vio-camera/src/` | `traits.rs`, `pinhole.rs`, `kb.rs`, `double_sphere.rs`, `rectify.rs` | `#![no_std]` + `#![forbid(unsafe_code)]`; depends only on `vio-math`. |
 | `crates/vio-imu/src/` | `interval.rs`, `motion.rs`, `boundary.rs`, `gap.rs`, `cov.rs` | `#![no_std]` + `#![forbid(unsafe_code)]`; depends only on `vio-math`. |
-| `crates/vio-frontend/src/` | `pyramid.rs`, `fast.rs`, `klt.rs`, `ransac.rs`, `track.rs`, `track_table.rs` | `#![forbid(unsafe_code)]`; deterministic `XorShift64` seed injected explicitly. |
-| `crates/vio-backend/src/` | `state.rs`, `inertial.rs`, `visual.rs`, `robust.rs`, `schur.rs`, `marginalize.rs`, `lm.rs` | `#![forbid(unsafe_code)]`; factors are flat files in `src/`, such as `inertial.rs` and `visual.rs`, and marginalization is in `marginalize.rs`. |
-| `crates/vio-loop/src/` | `descriptor.rs`, `retrieve.rs`, `temporal.rs`, `vocab.rs`; planned (#73): `pose_graph.rs` | `#![forbid(unsafe_code)]`; optional `v0.6.0` loop-closure extension crate. |
+| `crates/vio-frontend/src/` | `pyramid.rs`, `fast.rs`, `klt.rs`, `ransac.rs`, `track.rs`, `track_table.rs` | `#![no_std]` + `#![forbid(unsafe_code)]`; deterministic `XorShift64` seed injected explicitly. |
+| `crates/vio-backend/src/` | `state.rs`, `inertial.rs`, `visual.rs`, `robust.rs`, `schur.rs`, `marginalize.rs`, `lm.rs` | `#![no_std]` + `#![forbid(unsafe_code)]`; factors are flat files in `src/`, such as `inertial.rs` and `visual.rs`, and marginalization is in `marginalize.rs`. |
+| `crates/vio-loop/src/` | `descriptor.rs`, `retrieve.rs`, `temporal.rs`, `vocab.rs`; planned (#73): `pose_graph.rs` | `#![no_std]` + `#![forbid(unsafe_code)]`; optional `v0.6.0` loop-closure extension crate. |
 | `crates/vio-ffi/src/` | `types.rs`, `handle.rs`, `abi.rs` | Sole crate permitted to use `unsafe` (`#![deny(unsafe_op_in_unsafe_fn)]`). |
 | `crates/vio-cli/src/` & `crates/vio-viz/src/` | `euroc.rs`, `tum_vi.rs`, `metrics.rs`, `main.rs` / planned (#79-#83): `scene.rs`, `frustum.rs` | Offline dataset evaluation (`std`) and `v0.7.0` WebGPU visualization surfaces (`vio-viz` is planned, #79-#83). |
 
