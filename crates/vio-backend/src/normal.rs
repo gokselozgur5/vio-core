@@ -22,6 +22,8 @@ impl<const N: usize> Default for NormalEquations<N> {
 impl<const N: usize> NormalEquations<N> {
     /// Adds one whitened block with right-tangent Jacobians.
     /// Any numerical error leaves the equations intact.
+    /// It copies and scans the whole system, so its cost grows with the square
+    /// of `N`.
     pub fn add_block<const M: usize>(
         &mut self,
         loss: RobustLoss,
@@ -44,6 +46,47 @@ impl<const N: usize> NormalEquations<N> {
             return Err(VioError::NonFiniteInput);
         }
         *self = next;
+        Ok(())
+    }
+
+    /// Adds one block that touches only the state `columns`, where
+    /// `jacobian[m][k]` belongs to column `columns[k]`. Only those entries are
+    /// read and written, and any error leaves the equations intact.
+    pub fn add_block_at<const M: usize, const K: usize>(
+        &mut self,
+        loss: RobustLoss,
+        residual: &[f64; M],
+        columns: &[usize; K],
+        jacobian: &[[f64; K]; M],
+    ) -> Result<(), VioError> {
+        for (k, &column) in columns.iter().enumerate() {
+            if column >= N || columns[..k].contains(&column) {
+                return Err(VioError::InvalidParameter);
+            }
+        }
+        let (cost, residual, jacobian) = robustify(loss, residual, jacobian)?;
+        let cost = self.cost + cost;
+        let mut gradient = columns.map(|i| self.gradient[i]);
+        let mut hessian = columns.map(|i| columns.map(|j| self.hessian[i][j]));
+        for (r, row) in residual.into_iter().zip(jacobian) {
+            for ((g, h), a) in gradient.iter_mut().zip(&mut hessian).zip(row) {
+                *g += a * r;
+                for (entry, b) in h.iter_mut().zip(row) {
+                    *entry += a * b;
+                }
+            }
+        }
+        let mut entries = gradient.iter().chain(hessian.iter().flatten());
+        if !cost.is_finite() || !entries.all(|x| x.is_finite()) {
+            return Err(VioError::NonFiniteInput);
+        }
+        self.cost = cost;
+        for ((&i, g), row) in columns.iter().zip(gradient).zip(hessian) {
+            self.gradient[i] = g;
+            for (&j, entry) in columns.iter().zip(row) {
+                self.hessian[i][j] = entry;
+            }
+        }
         Ok(())
     }
 }
