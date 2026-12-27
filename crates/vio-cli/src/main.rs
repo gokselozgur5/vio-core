@@ -1,19 +1,19 @@
 #![forbid(unsafe_code)]
 use std::{error::Error, ffi::OsString, fs::File, io, io::BufReader, num::NonZeroU64};
 use std::{path::Path, process::ExitCode};
-use vio_cli::{evaluate_tracks, read_poses, write_metrics_csv};
+use vio_cli::{evaluate_tracks, read_poses, write_metrics_csv, write_metrics_json};
 use vio_cli::{parse_frame, parse_imu, replay, require_clean_streams, write_poses};
 use vio_cli::{Alignment, TimedPose};
 use vio_cli::{DatasetAuditError, DatasetAuditReport, Frame, RecordError};
 const USAGE: &str = concat!(
     "usage: vio-cli replay [--image-period-ns N] < INPUT\n",
-    "       vio-cli evaluate ESTIMATE REFERENCE se3|sim3 INTERVAL_NS\n",
+    "       vio-cli evaluate ESTIMATE REFERENCE se3|sim3 INTERVAL_NS [--json]\n",
     "imu T WX WY WZ AX AY AZ (ns, rad/s, m/s²)\n",
     "frame T WIDTH HEIGHT PIXEL... (ns, decimal grayscale bytes in row order)"
 );
 /// Summarizes the first trajectory file against the second on standard output.
 fn evaluate(args: &[OsString]) -> Result<(), Box<dyn Error>> {
-    let [estimate, reference, alignment, interval] = args else {
+    let [estimate, reference, alignment, interval, options @ ..] = args else {
         return Err(USAGE.into());
     };
     let alignment = match alignment.to_str() {
@@ -22,6 +22,11 @@ fn evaluate(args: &[OsString]) -> Result<(), Box<dyn Error>> {
         _ => return Err(USAGE.into()),
     };
     let interval = interval.to_str().and_then(|value| value.parse().ok());
+    let json = match options {
+        [] => false,
+        [option] if option == "--json" => true,
+        _ => return Err(USAGE.into()),
+    };
     let Some(interval_ns) = interval else {
         return Err(USAGE.into());
     };
@@ -36,7 +41,12 @@ fn evaluate(args: &[OsString]) -> Result<(), Box<dyn Error>> {
     )
     .map_err(|error| format!("{error:?}"))?;
     let mut output = io::stdout().lock();
-    write_metrics_csv(&mut output, &[record]).map_err(|error| format!("{error:?}"))?;
+    let write = if json {
+        write_metrics_json
+    } else {
+        write_metrics_csv
+    };
+    write(&mut output, &[record]).map_err(|error| format!("{error:?}"))?;
     io::Write::flush(&mut output)?;
     Ok(())
 }
