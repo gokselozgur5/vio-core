@@ -29,10 +29,11 @@ pub struct LmOptions {
     pub cost_tolerance: Option<f64>,
     /// Count of trials that ends the loop. A trial counts when its step was
     /// solved and rejected and its predicted reduction was at most
-    /// `cost_tolerance` of the current cost or the round-off floor, `f64::EPSILON`
-    /// of the first cost, or not positive when `cost_tolerance` is `None`. Any
-    /// other solved step resets the count; singular attempts neither count nor
-    /// reset it. On by default at 5.
+    /// `cost_tolerance` of the current cost, or at most the round-off floor while
+    /// the current cost is itself at or below it, or not positive when
+    /// `cost_tolerance` is `None`. The floor is 1e-24 of the first cost. Any other
+    /// solved step resets the count; singular attempts neither count nor reset it.
+    /// On by default at 5.
     pub max_rejected: Option<usize>,
 }
 
@@ -78,10 +79,10 @@ pub enum LmStop {
     /// there promised no larger reduction, or could not be solved.
     SmallDecrease,
     /// `max_rejected` solved steps in a row were rejected, each with a predicted
-    /// reduction of at most `cost_tolerance` of the current cost or `f64::EPSILON`
-    /// of the first cost, or not positive when `cost_tolerance` is `None`. The
-    /// state is the last accepted one;
-    /// unlike `SingularSystem`, each of those steps was solved.
+    /// reduction of at most `cost_tolerance` of the current cost, or of at most
+    /// 1e-24 of the first cost while the current cost is no larger than that, or
+    /// not positive when `cost_tolerance` is `None`. The state is the last
+    /// accepted one; unlike `SingularSystem`, each of those steps was solved.
     Stalled,
 }
 
