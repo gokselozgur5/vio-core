@@ -67,58 +67,12 @@ pub fn accumulate_scalar(
     Ok(acc)
 }
 
-const LANES: usize = 4;
-/// Accumulates Lucas-Kanade normals in four-wide lanes with a scalar tail.
+/// Forwards to [`accumulate_scalar`]; the name is kept for callers.
 pub fn accumulate(
     reference: &[PatchSample],
     current: &[PatchSample],
 ) -> Result<PatchNormal, TrackError> {
-    if reference.len() != current.len() {
-        return Err(TrackError::LengthMismatch);
-    }
-    if reference.len() < LANES {
-        return accumulate_scalar(reference, current);
-    }
-    let mut acc = PatchNormal {
-        xx: 0.0,
-        xy: 0.0,
-        yy: 0.0,
-        bx: 0.0,
-        by: 0.0,
-        squared_error: 0.0,
-    };
-    let mut index = 0;
-    while index + LANES <= reference.len() {
-        let mut residual = [0.0; LANES];
-        let mut dx = [0.0; LANES];
-        let mut dy = [0.0; LANES];
-        for lane in 0..LANES {
-            let a = finite_sample(reference[index + lane])?;
-            let b = finite_sample(current[index + lane])?;
-            residual[lane] = a.intensity - b.intensity;
-            dx[lane] = b.dx;
-            dy[lane] = b.dy;
-        }
-        for lane in 0..LANES {
-            acc.squared_error += residual[lane] * residual[lane];
-            acc.xx += dx[lane] * dx[lane];
-            acc.xy += dx[lane] * dy[lane];
-            acc.yy += dy[lane] * dy[lane];
-            acc.bx += dx[lane] * residual[lane];
-            acc.by += dy[lane] * residual[lane];
-        }
-        index += LANES;
-    }
-    if index < reference.len() {
-        let tail = accumulate_scalar(&reference[index..], &current[index..])?;
-        acc.xx += tail.xx;
-        acc.xy += tail.xy;
-        acc.yy += tail.yy;
-        acc.bx += tail.bx;
-        acc.by += tail.by;
-        acc.squared_error += tail.squared_error;
-    }
-    Ok(acc)
+    accumulate_scalar(reference, current)
 }
 
 /// Tracks a feature through paired octaves with [`crate::klt::track`].
