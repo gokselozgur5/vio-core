@@ -1,5 +1,6 @@
 use crate::abi::{check_pointer, guard};
 use crate::buffers::fits_span;
+#[cfg(feature = "panic-injection")]
 use crate::inject::{fire_if_armed, InjectSite};
 use crate::{VioGrayImageView, VioStatus};
 
@@ -22,6 +23,7 @@ pub unsafe extern "C" fn vio_gray_image_read(
         if let Err(status) = check_pointer(view).and_then(|()| check_pointer(out)) {
             return status;
         }
+        #[cfg(feature = "panic-injection")]
         fire_if_armed(InjectSite::GrayImageRead);
         // SAFETY: The checked descriptor is initialized and readable by contract.
         let view = unsafe { view.read() };

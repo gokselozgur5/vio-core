@@ -3,12 +3,15 @@
 mod handle;
 pub use handle::VioEstimator;
 
+#[cfg(not(feature = "panic-injection"))]
 /// ```compile_fail
 /// use vio_ffi::arm_injected_panic;
 /// ```
 mod no_injection_hook {}
 
+#[cfg(feature = "panic-injection")]
 mod inject;
+#[cfg(feature = "panic-injection")]
 #[doc(hidden)]
 pub use inject::{arm_injected_panic, InjectSite};
 
