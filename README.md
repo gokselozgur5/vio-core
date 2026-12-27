@@ -4,11 +4,44 @@ Deterministic, zero-dependency Visual-Inertial Odometry (VIO), `SE(3)` Lie algeb
 
 `vio-core` targets GNSS-denied monocular and stereo state estimation where reproducible floating-point execution, bounded memory layout, and auditable analytical Jacobians take priority over opaque external solvers.
 
-The core mathematical, camera, inertial, front-end, and optimization crates are specified with zero external C++, BLAS, LAPACK, or runtime crate dependencies.
+The core mathematical, camera, inertial, front-end, and optimization crates have zero external C++, BLAS, LAPACK, or runtime crate dependencies.
 
-> [!NOTE]
-> This repository currently defines the pre-implementation system architecture, manifold formulation, and verification invariants.
-> Workspace crates listed below are planned specification targets tracked across milestones `v0.1.0` through `v1.0.0`.
+## Status
+
+The workspace crates exist as libraries with their own tests, but they are not yet joined into one estimator.
+
+- **Runs today:** `vio-cli replay` integrates IMU samples and writes one pose per frame timestamp. Image pixels are validated but do not affect the pose.
+- **Does not run yet:** the estimator loop from images and inertial samples to a corrected pose ([#253](https://github.com/gokselozgur5/vio-core/issues/253)).
+
+## Quick Start
+
+Run the tests:
+
+```sh
+cargo test --locked --workspace
+```
+
+Replay a short trace. It is read from standard input, one record per line:
+
+- `imu T WX WY WZ AX AY AZ`: time in ns, angular rate in rad/s, specific force in m/s².
+- `frame T WIDTH HEIGHT PIXEL...`: time in ns, then decimal grayscale bytes in row order.
+
+```sh
+cargo run --locked -p vio-cli -- replay <<'END'
+frame 0 1 1 0
+imu 0 0 0 1.5707963267948966 2 0 9.81
+frame 500000000 1 1 1
+frame 1000000000 1 1 2
+imu 1000000000 0 0 1.5707963267948966 3 0 9.81
+frame 1000000000 1 1 3
+frame 2000000000 1 1 4
+imu 2000000000 1 0 -1.5707963267948966 0 0 9.81
+END
+```
+
+The output is CSV: the timestamp, the position in meters and the row-major body-to-world rotation matrix.
+Replay starts at zero velocity and zero biases, with gravity of -9.81 m/s² along world Z.
+The optional `--image-period-ns N` checks both streams before replay.
 
 ## Specification Documents
 
