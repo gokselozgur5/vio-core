@@ -20,6 +20,7 @@ pub use robust::robustify;
 
 mod depth;
 pub use depth::DepthNormalBlock;
+pub mod elim_adjacency;
 mod normal;
 mod schur;
 pub use normal::NormalEquations;
