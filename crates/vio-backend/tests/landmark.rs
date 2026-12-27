@@ -127,3 +127,20 @@ fn rejects_nonfinite_observations_and_pose_translations() {
         Err(VioError::NonFiniteInput)
     );
 }
+
+#[test]
+fn retract_moves_the_inverse_depth_and_keeps_the_ray() {
+    let landmark = InverseDepthLandmark::new(RAY, 0.25).unwrap();
+    let moved = landmark.retract(0.125).unwrap();
+    assert_eq!(moved.bearing_and_inverse_depth(), (RAY, 0.375));
+    assert_eq!(moved.retract(-0.125), Ok(landmark));
+    for step in [-0.25, -0.3] {
+        assert_eq!(landmark.retract(step), Err(VioError::InvalidParameter));
+    }
+    assert_eq!(landmark.bearing_and_inverse_depth(), (RAY, 0.25));
+    for step in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert_eq!(landmark.retract(step), Err(VioError::NonFiniteInput));
+    }
+    let largest = InverseDepthLandmark::new(RAY, f64::MAX).unwrap();
+    assert_eq!(largest.retract(f64::MAX), Err(VioError::NonFiniteInput));
+}
