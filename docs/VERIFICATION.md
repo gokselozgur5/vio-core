@@ -97,7 +97,9 @@ The covariance between the parts is neither modelled nor covered by this bound, 
 
 ## 8. Cost of the Software Elementary Functions
 
-`vio-math` computes `sqrt`, `sin_cos` and `atan2` in software, so every caller pays this cost, including the hot loops that section 5 measures for #302.
+`vio-math` computes `sqrt`, `sin_cos` and `atan2` in software, so every call through it pays this cost.
+`So3::exp`, which the IMU integration calls on every interval, uses `sqrt` and, above its small-angle threshold, `sin_cos`.
+`So3::compose`, which section 5 measures for #302, calls none of the three, so its cost there is separate.
 The `f64` functions against `std`, release profile, one run on a shared Apple M2 (`rustc 1.100.0`), independent calls with the results summed, best of 7 rounds of 1,000,000 calls.
 `sqrt` includes the final rounding correction.
 The ratio is the main figure; the times move with machine load, and calls chained on each other's results cost differently.
