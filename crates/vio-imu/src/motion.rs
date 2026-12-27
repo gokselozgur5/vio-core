@@ -299,6 +299,28 @@ macro_rules! impl_integrate {
                 self.accumulate(samples, None).map(drop)
             }
 
+            /// Like `integrate`, but clamps a saturated reading instead of
+            /// failing, and returns the number of clamped readings.
+            ///
+            /// A raw gyroscope or accelerometer reading above its limit, judged
+            /// before the bias is subtracted, is scaled back to the limit along
+            /// its direction. `inflation` is validated here. A boundary
+            /// sample shared with the previous call is not counted again.
+            ///
+            /// Returns `InvalidParameter` for an inflation that is below one or
+            /// not finite. The other errors are those of `integrate`, except
+            /// that the two limits do not cause `InvalidImuSample`.
+            pub fn integrate_saturating(
+                &mut self,
+                samples: &[MotionSample<$scalar>],
+                inflation: $scalar,
+            ) -> Result<usize, VioError> {
+                if !inflation.is_finite() || inflation < 1.0 {
+                    return Err(VioError::InvalidParameter);
+                }
+                self.accumulate(samples, Some(inflation))
+            }
+
             // The corrected rate and force, and the number of clamped readings.
             // An inflation selects clamping of the raw reading over rejection.
             fn measure(
