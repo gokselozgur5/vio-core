@@ -211,12 +211,30 @@ where
 
     /// Recovers normalized coordinates using at most 20 Newton updates.
     /// The solve starts at the distorted coordinates and finds a local root.
+    /// With `k1 > 0` and `k2 < 0`, a solve without a root inside the radial
+    /// limit is retried from inside the inflection radius. The first result,
+    /// error included, is returned when the retry finds no such root either.
     /// Returns `SingularMatrix` for an ill-conditioned Jacobian and
     /// `ConvergenceFailure` when the forward residual remains too large.
     pub fn undistort(&self, target: [T; 2]) -> Result<[T; 2], VioError> {
+        let inside = |root: [T; 2]| self.check_radial_limit(root).is_ok();
+        let first = self.solve(target, target);
+        if first.is_ok_and(inside) {
+            return first;
+        }
+        let Some(near) = self.initial_estimate(target) else {
+            return first;
+        };
+        match self.solve(target, near) {
+            Ok(root) if inside(root) => Ok(root),
+            _ => first,
+        }
+    }
+
+    fn solve(&self, target: [T; 2], start: [T; 2]) -> Result<[T; 2], VioError> {
         const MAX_UPDATES: usize = 20;
         let tolerance = (T::EPSILON + T::EPSILON) + (T::EPSILON + T::EPSILON);
-        let mut estimate = target;
+        let mut estimate = start;
         for updates in 0..=MAX_UPDATES {
             let [x, y] = self.distort(estimate)?;
             let residual = [x - target[0], y - target[1]];
@@ -250,6 +268,23 @@ where
             estimate[1] = estimate[1] - (a * ry - c * rx) / determinant;
         }
         Err(VioError::ConvergenceFailure)
+    }
+
+    fn initial_estimate(&self, [x, y]: [T; 2]) -> Option<[T; 2]> {
+        let [k1, k2, _, _] = self.coefficients;
+        if k1 <= T::ZERO || k2 >= T::ZERO {
+            return None;
+        }
+        let two = T::ONE + T::ONE;
+        let three = two + T::ONE;
+        let ten = three * three + T::ONE;
+        // Squared radius at the inflection of the distorted radius.
+        let inflection = T::ZERO - three * k1 / (ten * k2);
+        let r2 = x * x + y * y;
+        (r2 > inflection).then(|| {
+            let shrink = (inflection / r2).sqrt();
+            [x * shrink, y * shrink]
+        })
     }
 }
 
