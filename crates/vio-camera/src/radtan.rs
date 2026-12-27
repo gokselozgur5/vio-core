@@ -194,7 +194,8 @@ where
     /// Refuses a point at or past a fold of the tangential terms: the
     /// determinant of the Jacobian must be positive at the point and on the
     /// whole segment from the axis to it. A segment that cannot be decided
-    /// within the subdivision depth is refused.
+    /// within the subdivision depth is refused, unless the two parts of
+    /// [`Self::positive_split_at_one`] decide it.
     ///
     /// Gap: when the segment polynomial overflows, only the point is checked.
     fn check_fold(&self, point: [T; 2]) -> Result<(), VioError> {
@@ -214,10 +215,41 @@ where
             return Err(VioError::InvalidProjection);
         }
         let segment = self.segment_determinant(point);
-        if segment.into_iter().all(Scalar::is_finite) && !positive(segment, MAX_DEPTH) {
+        if segment.into_iter().all(Scalar::is_finite)
+            && !positive(segment, MAX_DEPTH)
+            && !self.positive_split_at_one(point)
+        {
             return Err(VioError::InvalidProjection);
         }
         Ok(())
+    }
+
+    /// Proves the determinant positive on the segment in two parts, split at
+    /// radius 1, for a point farther than that. The far part is decided in
+    /// `u = 1 / s`, with `s` the radius, so its length needs no halvings.
+    fn positive_split_at_one(&self, [x, y]: [T; 2]) -> bool {
+        let r = (x * x + y * y).sqrt();
+        if !r.is_finite() || r <= T::ONE {
+            return false;
+        }
+        let direction = [x / r, y / r];
+        let near = self.segment_determinant(direction);
+        // Reversed, the coefficients give `u^8 D(1 / u)`, of the sign of `D`.
+        let mut reversed = self.determinant_powers(direction);
+        reversed.reverse();
+        let mut d = bernstein(reversed);
+        // One de Casteljau pass keeps the part `[1 / r, 1]`.
+        let t = T::ONE / r;
+        let mut far = d;
+        for k in 1..=8 {
+            for i in 0..=8 - k {
+                d[i] = (T::ONE - t) * d[i] + t * d[i + 1];
+            }
+            far[8 - k] = d[8 - k];
+        }
+        [near, far]
+            .into_iter()
+            .all(|part| part.into_iter().all(Scalar::is_finite) && positive(part, MAX_DEPTH))
     }
 
     /// Bernstein coefficients on `t` in `[0, 1]`, times 280, of the determinant
