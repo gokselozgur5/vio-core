@@ -69,4 +69,7 @@ fn rejects_a_repeated_key_and_a_non_rigid_transform() {
     let start = CAM.find("data:").unwrap();
     let zeros = format!("{}data: [{}9, 9, 9, 9]\n", &CAM[..start], "0, ".repeat(12));
     assert_rejected("zeros", &zeros);
+    let last_row = CAM.replace("0, 0, 0, 1]", "0, 0, 0, 9]");
+    assert_ne!(last_row, CAM);
+    assert_rejected("last-row", &last_row);
 }
