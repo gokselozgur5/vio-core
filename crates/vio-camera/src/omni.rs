@@ -34,22 +34,6 @@ where
         })
     }
 
-    fn geometry(&self, point: &Vec3<T>) -> Result<(T, T, T, T), VioError> {
-        let [[x], [y], [z]] = point.into_rows();
-        if ![x, y, z].into_iter().all(Scalar::is_finite) {
-            return Err(VioError::NonFiniteInput);
-        }
-        let squared = x * x + y * y + z * z;
-        let d = checked_sqrt(squared)?;
-        let denom = z + self.xi * d;
-        // For `xi > 1` the image folds back at `z = -d / xi`.
-        let folded = self.xi > T::ONE && self.xi * z + d <= T::ZERO;
-        if squared * T::EPSILON == T::ZERO || denom <= T::ZERO || folded {
-            return Err(VioError::InvalidProjection);
-        }
-        Ok((x, y, d, denom))
-    }
-
     /// Projects a finite point inside the invertible field of view.
     pub fn project(&self, point: &Vec3<T>) -> Result<[T; 2], VioError> {
         self.model.project(point)
@@ -77,26 +61,7 @@ where
         &self,
         point: &Vec3<T>,
     ) -> Result<([T; 2], Matrix<T, 2, 3>), VioError> {
-        let pixel = self.project(point)?;
-        let (x, y, d, denom) = self.geometry(point)?;
-        let z = point.into_rows()[2][0];
-        let dk = [
-            self.xi * (x / d),
-            self.xi * (y / d),
-            self.xi * (z / d) + T::ONE,
-        ];
-        let [fx, fy, _, _] = self.intrinsics.intrinsics();
-        let denom2 = denom * denom;
-        let rows = [
-            [denom - x * dk[0], T::ZERO - x * dk[1], T::ZERO - x * dk[2]]
-                .map(|value| fx * value / denom2),
-            [T::ZERO - y * dk[0], denom - y * dk[1], T::ZERO - y * dk[2]]
-                .map(|value| fy * value / denom2),
-        ];
-        if !rows.into_iter().flatten().all(Scalar::is_finite) {
-            return Err(VioError::NonFiniteInput);
-        }
-        Ok((pixel, Matrix::from_rows(rows)))
+        self.model.project_with_jacobian(point)
     }
 }
 
