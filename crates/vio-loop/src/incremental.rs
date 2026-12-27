@@ -42,6 +42,18 @@ impl<const WORDS: usize, const SLOTS: usize> Index<WORDS, SLOTS> {
         Ok(())
     }
 
+    /// Removes a keyframe and its postings. A frame id that is not live is
+    /// `InvalidParameter`.
+    pub fn remove(&mut self, frame: u64) -> Result<(), VioError> {
+        let slot = self.slot(Some(frame));
+        let slot = slot.ok_or(VioError::InvalidParameter)?;
+        self.frames[slot] = None;
+        for posting in &mut self.postings {
+            posting[slot] = 0.0;
+        }
+        Ok(())
+    }
+
     fn slot(&self, frame: Option<u64>) -> Option<usize> {
         self.frames.iter().position(|&held| held == frame)
     }
