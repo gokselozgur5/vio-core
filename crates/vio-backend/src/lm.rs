@@ -25,8 +25,11 @@ pub struct LmOptions {
     /// Largest cost reduction of an accepted step, as a fraction of the cost
     /// before that step, treated as no longer falling. On by default at 1e-6.
     pub cost_tolerance: Option<f64>,
-    /// Consecutive rejected trials with a solved step that end the loop.
-    /// Singular attempts are not counted. On by default at 5.
+    /// Count of trials that ends the loop. A trial counts when its step was
+    /// solved and rejected and its predicted reduction was at most
+    /// `cost_tolerance` of the current cost, or not positive when
+    /// `cost_tolerance` is `None`. Any other solved step resets the count;
+    /// singular attempts neither count nor reset it. On by default at 5.
     pub max_rejected: Option<usize>,
 }
 
@@ -70,8 +73,10 @@ pub enum LmStop {
     /// An accepted step reduced the cost by at most `cost_tolerance` of it, and
     /// neither the gradient nor the step met its own tolerance.
     SmallDecrease,
-    /// `max_rejected` solved steps in a row were rejected. The state is the last
-    /// accepted one; unlike `SingularSystem`, each of those steps was solved.
+    /// `max_rejected` solved steps in a row were rejected, each with a predicted
+    /// reduction of at most `cost_tolerance` of the current cost, or not positive
+    /// when `cost_tolerance` is `None`. The state is the last accepted one;
+    /// unlike `SingularSystem`, each of those steps was solved.
     Stalled,
 }
 

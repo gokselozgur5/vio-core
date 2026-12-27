@@ -84,10 +84,13 @@ impl<const W: usize> KeyframeWindow<W, f64> {
             };
             observe(trial);
             damping = trial.next_damping;
-            if trial.accepted {
-                rejected = 0;
-            } else if solved {
+            let negligible = trial.predicted_reduction.is_some_and(|predicted| {
+                predicted <= options.cost_tolerance.unwrap_or(0.0) * equations.cost
+            });
+            if negligible && !trial.accepted {
                 rejected += 1;
+            } else if solved {
+                rejected = 0;
             }
             if trial.accepted && converged(&equations) {
                 return Ok((LmStop::Converged, equations.cost));
