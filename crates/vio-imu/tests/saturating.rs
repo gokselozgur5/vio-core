@@ -1,5 +1,5 @@
 use vio_imu::{ImuNoise, MotionIntegrator, MotionSample};
-use vio_math::{Vec3, VioError};
+use vio_math::{Matrix, Vec3, VioError};
 
 fn vector(values: [f64; 3]) -> Vec3<f64> {
     Vec3::from_rows(values.map(|value| [value]))
@@ -117,4 +117,23 @@ fn bad_inflation_and_bad_samples_stay_errors() {
     let result = motion.integrate_saturating(&samples, 4.0);
     assert_eq!(result, Err(VioError::NonMonotonicTimestamp));
     assert_eq!(motion.delta(), integrator().delta());
+}
+
+#[test]
+fn inflation_accepts_singular_f32_noise() {
+    // Two fully correlated gyroscope axes, which `ImuNoise::new` accepts.
+    let mut rows = [[0.0_f32; 6]; 6];
+    (rows[0][0], rows[0][1], rows[1][0], rows[1][1]) = (9.0, 3.0, 3.0, 1.0);
+    let noise = ImuNoise::<f32>::new(Matrix::from_rows(rows)).unwrap();
+    let zero = Vec3::<f32>::zeros();
+    let samples: [MotionSample<f32>; 5] = core::array::from_fn(|i| MotionSample {
+        timestamp_ns: i as i64 * 5_000_000,
+        angular_velocity: Vec3::from_rows([[if i == 2 { 36.0 } else { 1.0 }], [0.0], [0.0]]),
+        acceleration: Vec3::from_rows([[0.0], [0.0], [9.81]]),
+    });
+    for inflation in [1.0, 1.1, 4.0, 7.3] {
+        let mut motion = MotionIntegrator::<f32>::with_noise(zero, zero, noise).unwrap();
+        let result = motion.integrate_saturating(&samples, inflation);
+        assert_eq!(result, Ok(1), "inflation {inflation}");
+    }
 }
