@@ -278,3 +278,28 @@ fn clamp_spectrum(rows: [[f64; 9]; 9]) -> Result<[[f64; 9]; 9], VioError> {
     }
     Err(VioError::ConvergenceFailure)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_interval_leaves_the_spectrum_to_the_end_of_the_call() {
+        let mut prior = Matrix::<f64, 9, 9>::zeros().into_rows();
+        prior[0][0] = -1.0;
+        let identity = Matrix::<f64, 3, 3>::identity().into_rows();
+        let zero = [[0.0; 3]; 3];
+        let (next, _) = MotionCovariance(Matrix::from_rows(prior))
+            .propagate_interval(
+                &Matrix::zeros(),
+                [identity; 2],
+                [zero; 2],
+                identity,
+                identity,
+                0.005,
+                &ImuNoise::diagonal([0.0; 6]).unwrap(),
+            )
+            .unwrap();
+        assert_eq!(next.matrix().into_rows()[0][0], -1.0);
+    }
+}
