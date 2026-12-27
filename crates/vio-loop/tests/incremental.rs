@@ -1,5 +1,6 @@
 use vio_loop::incremental::Index;
 use vio_loop::retrieve::{rank, Candidate, Keyframe};
+use vio_math::VioError;
 
 const NONE: Candidate = Candidate {
     frame: u64::MAX,
@@ -24,4 +25,38 @@ fn matches_a_full_rebuild_of_the_live_keyframes() {
     assert_eq!(got, full);
     assert_eq!(got.map(|c| c.frame), [10, 40, 30, u64::MAX]);
     assert_eq!(got.map(|c| c.score), [1.0, 0.5, 0.0, -1.0]);
+}
+
+#[test]
+fn an_evicted_keyframe_is_not_proposed_through_its_old_slot() {
+    let query = [0.0, 0.0, 0.0, 1.0];
+    let mut index = Index::<4, 1>::new();
+    index.insert(10, &query).unwrap();
+    index.remove(10).unwrap();
+    index.insert(20, &[1.0, 0.0, 0.0, 0.0]).unwrap();
+    let mut out = [NONE; 4];
+    assert_eq!(index.rank(1000, &query, 0, &mut out), Ok(1));
+    let (frame, score) = (20, 0.0);
+    assert_eq!(out[0], Candidate { frame, score });
+}
+
+#[test]
+fn a_refused_call_leaves_the_index_unchanged() {
+    let one = [1.0, 0.0];
+    let mut index = Index::<2, 2>::new();
+    index.insert(1, &one).unwrap();
+    let invalid = Err(VioError::InvalidParameter);
+    assert_eq!(index.insert(1, &[0.0, 1.0]), invalid);
+    assert_eq!(index.insert(2, &[1.0]), invalid);
+    assert_eq!(index.insert(2, &[-1.0, 0.0]), invalid);
+    let not_finite = Err(VioError::NonFiniteInput);
+    assert_eq!(index.insert(2, &[f32::NAN, 0.0]), not_finite);
+    assert_eq!(index.remove(2), invalid);
+    let mut out = [NONE; 3];
+    assert_eq!(index.rank(9, &one, 0, &mut out), Ok(1));
+    index.insert(2, &one).unwrap();
+    assert_eq!(index.insert(3, &one), invalid);
+    assert_eq!(index.rank(9, &one, 0, &mut out), Ok(2));
+    assert_eq!(out.map(|c| c.frame), [1, 2, u64::MAX]);
+    assert_eq!(out.map(|c| c.score), [1.0, 1.0, -1.0]);
 }
