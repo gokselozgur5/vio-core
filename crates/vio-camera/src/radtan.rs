@@ -232,8 +232,7 @@ where
         let (a, b) = (k1 * r2, k2 * r2 * r2);
         let m = p1 * y + p2 * x;
         let tangential = four * four * m * m - four * r2 * (p1 * p1 + p2 * p2);
-        // Power coefficients, lowest degree first.
-        let mut d = [
+        bernstein([
             T::ONE,
             eight * m,
             four * a + tangential,
@@ -243,33 +242,7 @@ where
             eight * a * b,
             T::ZERO,
             (four + T::ONE) * b * b,
-        ];
-        // 280 / C(8, j): the Bernstein division as a multiplication, with all
-        // values scaled by 280, which keeps every sign.
-        let five = four + T::ONE;
-        let ten = five + five;
-        let thirty_five = ten + ten + ten + five;
-        let outer = thirty_five * eight;
-        let weights = [
-            outer,
-            thirty_five,
-            ten,
-            five,
-            four,
-            five,
-            ten,
-            thirty_five,
-            outer,
-        ];
-        for (value, weight) in d.iter_mut().zip(weights) {
-            *value = *value * weight;
-        }
-        for k in 1..=8 {
-            for i in (k..=8).rev() {
-                d[i] = d[i] + d[i - 1];
-            }
-        }
-        d
+        ])
     }
 
     /// Recovers a unit camera-frame bearing on the local inverse branch.
@@ -442,6 +415,43 @@ where
         }
         estimate
     }
+}
+
+/// Bernstein coefficients on `[0, 1]`, times 280, of the polynomial of degree 8
+/// with power coefficients `d`, lowest degree first.
+fn bernstein<T>(mut d: [T; 9]) -> [T; 9]
+where
+    T: Scalar + Add<Output = T> + Mul<Output = T>,
+{
+    let two = T::ONE + T::ONE;
+    let four = two + two;
+    let eight = four + four;
+    // 280 / C(8, j): the Bernstein division as a multiplication, with all
+    // values scaled by 280, which keeps every sign.
+    let five = four + T::ONE;
+    let ten = five + five;
+    let thirty_five = ten + ten + ten + five;
+    let outer = thirty_five * eight;
+    let weights = [
+        outer,
+        thirty_five,
+        ten,
+        five,
+        four,
+        five,
+        ten,
+        thirty_five,
+        outer,
+    ];
+    for (value, weight) in d.iter_mut().zip(weights) {
+        *value = *value * weight;
+    }
+    for k in 1..=8 {
+        for i in (k..=8).rev() {
+            d[i] = d[i] + d[i - 1];
+        }
+    }
+    d
 }
 
 /// Halvings of the segment before an undecided determinant is refused.
