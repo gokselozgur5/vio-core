@@ -85,3 +85,16 @@ fn rejects_a_repeat_that_is_not_adjacent() {
     assert_eq!(result, Err(VioError::InvalidParameter));
     assert_eq!(system, before);
 }
+
+#[test]
+fn reports_bad_columns_before_a_non_finite_residual() {
+    let loss = RobustLoss::Huber { scale: 10.0 };
+    let mut system = NormalEquations::<4>::default();
+    system
+        .add_block_at(loss, &[2.0], &[2, 0], &[[3.0, 5.0]])
+        .unwrap();
+    let before = system.clone();
+    let result = system.add_block_at(loss, &[f64::NAN], &[1, 1], &[[1.0, 1.0]]);
+    assert_eq!(result, Err(VioError::InvalidParameter));
+    assert_eq!(system, before);
+}
