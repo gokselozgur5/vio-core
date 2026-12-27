@@ -90,6 +90,16 @@ fn accepts_a_byte_order_mark_before_the_first_key() {
 }
 
 #[test]
+fn accepts_a_byte_order_mark_before_a_data_header() {
+    let root = fixture("bom-csv", CAM);
+    for file in ["imu0/data.csv", "cam0/data.csv"] {
+        write(&root.join("mav0").join(file), "\u{feff}#t\n");
+    }
+    load_euroc(&root).unwrap();
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
 fn loads_a_list_on_the_next_line_and_over_several_lines() {
     let split = "intrinsics:\n  [100.0, 110.0,\n   2.0, 1.5]";
     let cam0 = CAM.replace("intrinsics: [100.0, 110.0, 2.0, 1.5]", split);
