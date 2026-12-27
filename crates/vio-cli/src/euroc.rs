@@ -1,6 +1,10 @@
 use std::path::{Path, PathBuf};
 use vio_imu::MotionSample;
-use vio_math::VioError;
+use vio_math::{Matrix, So3, VioError};
+
+/// Largest accepted entry of `R R^T - I` in a `T_BS` rotation block. Wide enough
+/// for a calibration file written with at least six decimals.
+const ROTATION_TOLERANCE: f64 = 1e-5;
 
 /// A typed failure while reading an EuRoC directory.
 #[derive(Debug)]
@@ -334,28 +338,6 @@ fn matrix4(values: &[f64]) -> [[f64; 4]; 4] {
     ]
 }
 
-// Every entry of R*R^T - I and |det(R) - 1| is at most 1e-5.
-fn is_rotation(rows: &[[f64; 4]; 4]) -> bool {
-    let [a, b, c] = [0, 1, 2].map(|i| [rows[i][0], rows[i][1], rows[i][2]]);
-    let dot = |u: [f64; 3], v: [f64; 3]| u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
-    let det = dot(
-        a,
-        [
-            b[1] * c[2] - b[2] * c[1],
-            b[2] * c[0] - b[0] * c[2],
-            b[0] * c[1] - b[1] * c[0],
-        ],
-    );
-    let gram = [(a, a), (b, b), (c, c), (a, b), (a, c), (b, c)];
-    let ideal = [1.0, 1.0, 1.0, 0.0, 0.0, 0.0];
-    let close = |value: f64, target: f64| (value - target).abs() <= 1e-5;
-    close(det, 1.0)
-        && gram
-            .iter()
-            .zip(ideal)
-            .all(|(&(u, v), t)| close(dot(u, v), t))
-}
-
 fn load_t_bs(path: &Path, text: &str) -> Result<[[f64; 4]; 4], EurocError> {
     // `data` belongs to T_BS only when it is one of the lines indented under it.
     let data = yaml_value(text, 0, "T_BS")
@@ -366,11 +348,14 @@ fn load_t_bs(path: &Path, text: &str) -> Result<[[f64; 4]; 4], EurocError> {
             yaml_value(children, indent, "data").filter(|_| indent > 0)
         });
     let t_bs = matrix4(&yaml_numbers(path, data, 16)?);
-    if t_bs[3] != [0.0, 0.0, 0.0, 1.0] || !is_rotation(&t_bs) {
-        return Err(EurocError::InvalidCalibration {
-            path: path.to_path_buf(),
-            error: VioError::InvalidParameter,
-        });
+    let invalid = || EurocError::InvalidCalibration {
+        path: path.to_path_buf(),
+        error: VioError::InvalidParameter,
+    };
+    let block = [0, 1, 2].map(|i| [t_bs[i][0], t_bs[i][1], t_bs[i][2]]);
+    So3::from_measured(Matrix::from_rows(block), ROTATION_TOLERANCE).map_err(|_| invalid())?;
+    if t_bs[3] != [0.0, 0.0, 0.0, 1.0] {
+        return Err(invalid());
     }
     Ok(t_bs)
 }
