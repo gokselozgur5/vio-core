@@ -1,4 +1,4 @@
-use crate::{align_rigid, AlignError, TimedPose};
+use crate::{align_rigid, align_similarity, AlignError, TimedPose};
 use vio_math::{Sim3, Vec3};
 
 /// Why absolute trajectory error could not be computed.
@@ -19,6 +19,8 @@ pub enum AteAlignment {
     Unaligned,
     /// Fits a rotation and a translation.
     Rigid,
+    /// Fits a rotation, a translation and a scale.
+    Similarity,
 }
 
 /// RMSE, per-pose translation residuals, and unmatched sample count.
@@ -137,6 +139,9 @@ fn fit(
                 rot: fitted.rot,
                 trans: fitted.trans,
             })
+        }
+        AteAlignment::Similarity => {
+            align_similarity(&owned(estimated), &owned(reference)).map_err(AteError::Alignment)
         }
     }
 }
