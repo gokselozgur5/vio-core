@@ -3,7 +3,8 @@ use crate::{FrameHandle, KeyframeWindow, LmError, LmOptions, LmStop, LmTrial, No
 use vio_math::VioError;
 
 /// Cost, as a fraction of the first cost, at or below which it is round-off:
-/// a relative residual of 1e-12, squared.
+/// a relative residual of 1e-12, squared. A first cost below one counts as one:
+/// round-off of the residuals follows the observations, not the first cost.
 const ROUND_OFF_COST_RATIO: f64 = 1e-24;
 
 impl<const W: usize> KeyframeWindow<W, f64> {
@@ -93,7 +94,7 @@ impl<const W: usize> KeyframeWindow<W, f64> {
                 options
                     .cost_tolerance
                     .map_or(predicted <= 0.0, |tolerance| {
-                        let floor = ROUND_OFF_COST_RATIO * initial_cost;
+                        let floor = ROUND_OFF_COST_RATIO * initial_cost.max(1.0);
                         predicted <= tolerance * equations.cost
                             || (equations.cost <= floor && predicted <= floor)
                     })
