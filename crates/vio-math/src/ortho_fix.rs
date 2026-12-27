@@ -82,6 +82,31 @@ where
         + Div<Output = T>
         + Neg<Output = T>,
 {
+    /// Accepts an external matrix whose entries of `R R^T - I` are at most `tolerance`
+    /// in magnitude and whose determinant is positive, and restores it to a rotation.
+    ///
+    /// Returns `NonFiniteInput` for non-finite entries and `InvalidParameter` for a
+    /// bad tolerance or a matrix that is not accepted.
+    pub fn from_measured(matrix: Matrix<T, 3, 3>, tolerance: T) -> Result<Self, VioError> {
+        let rows = matrix.into_rows();
+        if !rows.iter().flatten().all(|entry| entry.is_finite()) {
+            return Err(VioError::NonFiniteInput);
+        }
+        if !tolerance.is_finite() || tolerance < T::ZERO {
+            return Err(VioError::InvalidParameter);
+        }
+        for (i, a) in rows.iter().enumerate() {
+            for (j, b) in rows.iter().enumerate() {
+                let expected = if i == j { T::ONE } else { T::ZERO };
+                let delta = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] - expected;
+                if !delta.is_finite() || delta.abs() > tolerance {
+                    return Err(VioError::InvalidParameter);
+                }
+            }
+        }
+        Self::normalize(Matrix::from_rows(rows))
+    }
+
     /// Restores a proper rotation from a drifted 3-by-3 matrix.
     ///
     /// A matrix with a negative determinant is rejected with `VioError::InvalidParameter`.
