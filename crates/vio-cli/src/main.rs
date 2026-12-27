@@ -24,7 +24,9 @@ fn run() -> Result<(), Box<dyn Error>> {
     let mut imu = Vec::new();
     let mut images = Vec::new();
     let mut imu_lines = Vec::new();
-    for (index, line) in input.lines().enumerate() {
+    // One leading byte order mark is not part of the first record.
+    let records = input.strip_prefix('\u{feff}').unwrap_or(&input);
+    for (index, line) in records.lines().enumerate() {
         let line = line.trim();
         if line.is_empty() {
             continue;
