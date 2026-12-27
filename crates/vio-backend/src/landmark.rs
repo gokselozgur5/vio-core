@@ -24,4 +24,22 @@ impl InverseDepthLandmark {
             inverse_depth,
         })
     }
+
+    /// Returns a landmark with the same ray and `increment` added to the inverse depth.
+    ///
+    /// Returns `VioError::NonFiniteInput` when the increment or the sum is not finite,
+    /// and `VioError::InvalidParameter` when the sum is not above zero.
+    pub fn retract(&self, increment: f64) -> Result<Self, VioError> {
+        let inverse_depth = self.inverse_depth + increment;
+        if !increment.is_finite() || !inverse_depth.is_finite() {
+            return Err(VioError::NonFiniteInput);
+        }
+        if inverse_depth <= 0.0 {
+            return Err(VioError::InvalidParameter);
+        }
+        Ok(Self {
+            ray: self.ray,
+            inverse_depth,
+        })
+    }
 }
