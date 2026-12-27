@@ -1,5 +1,5 @@
 use vio_loop::verify::{verify_loop, LoopGateConfig, LoopGateError};
-use vio_math::{Matrix, Sim3, So3, Vec3};
+use vio_math::{Matrix, Sim3, So3, Vec3, VioError};
 
 const CONFIG: LoopGateConfig = LoopGateConfig {
     min_visual_score: 0.5,
@@ -60,4 +60,27 @@ fn rejects_a_tight_cluster() {
     let source = cloud(0.01);
     let got = verify_loop(0.9, &source, &source, &mut [0.0; 12], CONFIG);
     assert_eq!(got, Err(LoopGateError::Clustered));
+}
+
+#[test]
+fn refuses_invalid_input_and_low_scores() {
+    let source = cloud(1.0);
+    let gate = |score, target: &[Vec3<f64>], config| {
+        verify_loop(score, &source, target, &mut [0.0; 12], config)
+    };
+    let invalid = |e| Err(LoopGateError::InvalidInput(e));
+    let weak = LoopGateConfig {
+        min_inliers: 3,
+        ..CONFIG
+    };
+    let mut broken = source.clone();
+    broken[0] = vec3(f64::NAN, 0.0, 0.0);
+    let low = gate(0.4, &source, CONFIG);
+    assert_eq!(low, Err(LoopGateError::LowVisualScore));
+    let bad = invalid(VioError::InvalidParameter);
+    assert_eq!(gate(0.9, &source[1..], CONFIG), bad);
+    assert_eq!(gate(0.9, &source, weak), bad);
+    let nan = invalid(VioError::NonFiniteInput);
+    assert_eq!(gate(0.9, &broken, CONFIG), nan);
+    assert_eq!(gate(f64::NAN, &source, CONFIG), nan);
 }
