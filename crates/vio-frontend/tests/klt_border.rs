@@ -106,6 +106,15 @@ fn does_not_retry_a_missed_backward_pass_that_skipped_no_level() {
     assert_eq!(result, Err(KltError::Diverged));
 }
 
+#[test]
+fn keeps_diverged_when_the_retry_after_a_skipped_level_fails() {
+    let (mut a, mut b) = (storage(), storage());
+    let reference = pyramid(&image(0.0), &mut a);
+    let target = pyramid(&image(7.0), &mut b);
+    let result = track_forward_backward(&reference, &target, (20.0, 244.0), (31.0, 238.0), 0.5);
+    assert_eq!(result, Err(KltError::Diverged));
+}
+
 /// The strongest FAST corner of each 40 pixel cell of the reference.
 fn corners(image: GrayImage<'_>) -> Vec<(f64, f64)> {
     let mut found = vec![
