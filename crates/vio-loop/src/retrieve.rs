@@ -79,15 +79,21 @@ pub(crate) fn total(histogram: &[f32]) -> Result<f32, VioError> {
 }
 
 fn similarity(a: &[f32], a_sum: f32, b: &[f32], b_sum: f32) -> f32 {
+    let pairs = a.iter().zip(b);
+    let apart = pairs.map(|(&a, &b)| term(a, a_sum, b, b_sum)).sum();
+    score(a_sum, b_sum, apart)
+}
+
+/// The distance one word adds between two sum-normalized histograms.
+pub(crate) fn term(a: f32, a_sum: f32, b: f32, b_sum: f32) -> f32 {
+    let (a, b) = (a / a_sum, b / b_sum);
+    (a - b).max(b - a)
+}
+
+/// The score of two histograms from their sums and summed [`term`]s.
+pub(crate) fn score(a_sum: f32, b_sum: f32, apart: f32) -> f32 {
     if a_sum == 0.0 || b_sum == 0.0 {
         return 0.0;
     }
-    let pairs = a.iter().zip(b);
-    let apart: f32 = pairs
-        .map(|(a, b)| {
-            let (a, b) = (a / a_sum, b / b_sum);
-            (a - b).max(b - a)
-        })
-        .sum();
     (1.0 - 0.5 * apart).clamp(0.0, 1.0)
 }
