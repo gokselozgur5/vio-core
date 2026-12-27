@@ -72,3 +72,28 @@ fn f32_normalize_accepts_exponential_rotation() {
     let restored = So3::normalize(rotation.matrix()).unwrap();
     So3::from_matrix(restored.matrix()).unwrap();
 }
+
+#[test]
+fn reflection_is_rejected_instead_of_flipped() {
+    let diagonal = Matrix::from_rows([[1.0_f64, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, -1.0]]);
+    assert_eq!(So3::normalize(diagonal), Err(VioError::InvalidParameter));
+
+    let rotation = So3::exp(&Vec3::from_rows([[0.3], [-0.5], [0.7]])).unwrap();
+    let mut mirrored = rotation.matrix().into_rows();
+    for row in &mut mirrored {
+        row[0] = -row[0];
+    }
+    let mirrored = Matrix::from_rows(mirrored);
+    assert_eq!(So3::normalize(mirrored), Err(VioError::InvalidParameter));
+}
+
+#[test]
+fn polar_projection_recovers_one_milli_drift() {
+    let rotation = So3::exp(&Vec3::from_rows([[0.3], [-0.5], [0.7]])).unwrap();
+    let mut drifted = rotation.matrix().into_rows();
+    drifted[0][1] += 1e-3;
+    let restored = So3::normalize(Matrix::from_rows(drifted)).unwrap();
+    let rows = restored.matrix().into_rows();
+    assert!(determinant(rows) > 0.0);
+    assert!(frobenius_gram_error(rows) < 1e-12);
+}
