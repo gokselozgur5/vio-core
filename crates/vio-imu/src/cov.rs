@@ -184,7 +184,7 @@ macro_rules! impl_covariance {
                         .checked_mul(&start.transpose())?,
                     end_noise.checked_mul(&end.transpose())?,
                 ];
-                Ok((Self::conditioned(&parts.map(Matrix::into_rows))?, end_noise))
+                Ok((Self::summed(&parts.map(Matrix::into_rows))?, end_noise))
             }
 
             /// Applies a discrete state transition and sampled noise Jacobian.
@@ -210,6 +210,11 @@ macro_rules! impl_covariance {
 
             // Sums the parts, then symmetrizes and clamps the spectrum.
             fn conditioned(parts: &[[[$scalar; 9]; 9]]) -> Result<Self, VioError> {
+                Self::summed(parts)?.clamped_beyond(0.0)
+            }
+
+            // Sums and symmetrizes the parts, leaving the spectrum as it is.
+            fn summed(parts: &[[[$scalar; 9]; 9]]) -> Result<Self, VioError> {
                 let rows: [[$scalar; 9]; 9] = core::array::from_fn(|i| {
                     core::array::from_fn(|j| {
                         let (i, j) = (i.min(j), i.max(j));
@@ -219,8 +224,23 @@ macro_rules! impl_covariance {
                             .sum()
                     })
                 });
-                let rows = clamp_spectrum(rows.map(|row| row.map(Into::into)))?
-                    .map(|row| row.map($narrow));
+                Self::finite(rows)
+            }
+
+            // Returns the covariance with its negative eigenvalues set to zero.
+            // Those within rounding of zero stay: rebuilding the matrix for them
+            // would make the result depend on how the samples were split.
+            pub(crate) fn clamped(&self) -> Result<Self, VioError> {
+                self.clamped_beyond(16.0 * f64::from(<$scalar>::EPSILON))
+            }
+
+            // The tolerance is relative to the largest entry.
+            fn clamped_beyond(&self, tolerance: f64) -> Result<Self, VioError> {
+                let rows = self.0.into_rows().map(|row| row.map(Into::into));
+                Self::finite(clamp_spectrum(rows, tolerance)?.map(|row| row.map($narrow)))
+            }
+
+            fn finite(rows: [[$scalar; 9]; 9]) -> Result<Self, VioError> {
                 if !rows.iter().flatten().all(|x| x.is_finite()) {
                     return Err(VioError::NonFiniteInput);
                 }
@@ -234,7 +254,7 @@ impl_covariance!(f32, |x| x as f32);
 impl_covariance!(f64, core::convert::identity);
 
 // Jacobi diagonalization of the symmetric covariance in normalized coordinates.
-fn clamp_spectrum(rows: [[f64; 9]; 9]) -> Result<[[f64; 9]; 9], VioError> {
+fn clamp_spectrum(rows: [[f64; 9]; 9], tolerance: f64) -> Result<[[f64; 9]; 9], VioError> {
     if !rows.iter().flatten().all(|x| x.is_finite()) {
         return Err(VioError::NonFiniteInput);
     }
@@ -253,7 +273,7 @@ fn clamp_spectrum(rows: [[f64; 9]; 9]) -> Result<[[f64; 9]; 9], VioError> {
         }
         if a[p][q].abs() <= f64::EPSILON {
             let eigenvalues = core::array::from_fn::<_, 9, _>(|i| a[i][i]);
-            if eigenvalues.iter().all(|&x| x >= 0.0) {
+            if eigenvalues.iter().all(|&x| x >= -tolerance) {
                 return Ok(rows);
             }
             return Ok(core::array::from_fn(|i| {
@@ -301,5 +321,6 @@ mod tests {
             )
             .unwrap();
         assert_eq!(next.matrix().into_rows()[0][0], -1.0);
+        assert_eq!(next.clamped().unwrap().matrix().into_rows()[0][0], 0.0);
     }
 }

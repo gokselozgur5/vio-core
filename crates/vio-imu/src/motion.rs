@@ -462,6 +462,12 @@ macro_rules! impl_integrate {
                     delta = Self::advance(delta, &increment, force, dt)?;
                 }
 
+                // Propagation keeps the matrix semidefinite up to rounding,
+                // so one clamp per call is enough.
+                if self.noise.is_some() {
+                    covariance = covariance.clamped()?;
+                }
+
                 self.delta = delta;
                 self.covariance = covariance;
                 self.shared = shared;
