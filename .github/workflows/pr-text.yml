@@ -15,11 +15,26 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Check that the script rejects a bad line
+      - name: Check the script on fixed lines
         run: |
-          status=0
-          printf '%s\n' 'This does not close #1.' | bash .github/scripts/closing-keywords.sh >/dev/null || status=$?
-          [[ $status -eq 1 ]]
+          check() {
+            local expected=$1 line status
+            shift
+            for line in "$@"; do
+              status=0
+              printf '%s\n' "$line" | bash .github/scripts/closing-keywords.sh >/dev/null || status=$?
+              if [[ $status -ne $expected ]]; then
+                echo "expected status $expected, got $status: $line"
+                exit 1
+              fi
+            done
+          }
+          check 1 'This does not close #1.' 'Not yet: _closes #1 _' \
+            'This does not close octo-org/octo-repo#1.' \
+            'This does not close https://github.com/octo-org/octo-repo/issues/1.' \
+            'This does not close GH-1.'
+          check 0 'Closes #1' 'Closes octo-org/octo-repo#1' \
+            'Closes https://github.com/octo-org/octo-repo/issues/1' 'Closes GH-1.'
       - name: Check the pull request description
         env:
           BODY: ${{ github.event.pull_request.body }}
