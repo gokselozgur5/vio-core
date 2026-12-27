@@ -12,7 +12,8 @@ pub struct LoopGateConfig {
     /// Largest inlier residual, in target units.
     pub max_residual: f64,
     pub min_inliers: usize,
-    /// Smallest RMS distance of inlier source points from their centroid.
+    /// Smallest RMS distance of the inliers from their centroid, required of
+    /// the source and of the target points.
     pub min_spread: f64,
 }
 
@@ -73,7 +74,7 @@ fn mark(
     count
 }
 
-/// Mean squared distance of the inlier source points from their centroid.
+/// Mean squared distance of the inlier points from their centroid.
 fn spread_squared(source: &[Vec3<f64>], weights: &[f64], count: usize) -> f64 {
     let n = count as f64;
     let inliers = || source.iter().zip(weights).filter(|(_, &w)| w > 0.0);
@@ -134,7 +135,9 @@ pub fn verify_loop(
     if count < config.min_inliers {
         return Err(unsupported);
     }
-    if spread_squared(source, weights, count) < config.min_spread * config.min_spread {
+    let least = config.min_spread * config.min_spread;
+    let spread = |points: &[Vec3<f64>]| spread_squared(points, weights, count);
+    if spread(source) < least || spread(target) < least {
         return Err(LoopGateError::Clustered);
     }
     Ok(fit)
