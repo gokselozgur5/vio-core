@@ -123,3 +123,17 @@ fn accepts_a_planar_cloud() {
     let fit = verify_loop(0.9, &source, &target, &mut [0.0; 12], CONFIG).unwrap();
     assert!((fit.scale - 1.5).abs() < 1e-9);
 }
+
+#[test]
+fn accepts_a_cloud_past_the_line_limit() {
+    let side = |i: u8, bit: u8| if i & bit == 0 { -3.5 } else { 3.5 };
+    let corners: Vec<_> = (0..8)
+        .map(|i| vec3(side(i, 1), side(i, 2), side(i, 4)))
+        .collect();
+    let config = LoopGateConfig {
+        max_residual: 1.0,
+        ..CONFIG
+    };
+    let fit = verify_loop(1.0, &corners, &corners, &mut [0.0; 8], config).unwrap();
+    assert!((fit.scale - 1.0).abs() < 1e-9);
+}
