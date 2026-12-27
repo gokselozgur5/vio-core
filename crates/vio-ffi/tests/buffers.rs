@@ -1,6 +1,8 @@
 #![forbid(unsafe_code)]
 #![cfg(all(not(miri), any(target_os = "linux", target_os = "macos")))]
 
+mod support;
+
 use std::{env, fs, path::PathBuf, process::Command};
 
 struct Scratch(PathBuf);
@@ -64,7 +66,9 @@ fn built_library() -> PathBuf {
     let libraries: Vec<_> = fs::read_dir(package)
         .unwrap()
         .map(|entry| entry.unwrap().path().join("out").join(&name))
-        .filter(is_file)
+        .filter(|path| {
+            is_file(path) && support::has_panic_hook(path) == cfg!(feature = "panic-injection")
+        })
         .collect();
     assert_eq!(
         libraries.len(),
