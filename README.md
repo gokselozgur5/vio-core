@@ -69,6 +69,8 @@ All pure-Rust estimation crates (`vio-math`, `vio-camera`, `vio-imu`, `vio-front
 
 ## Pipeline Architecture
 
+The diagram is the target design. The joined estimator loop is not built yet ([#253](https://github.com/gokselozgur5/vio-core/issues/253)).
+
 ```mermaid
 flowchart LR
     CAM["Camera Stream (20-60 Hz)"] --> FAST["Grid FAST + Pyramidal KLT"]
@@ -105,6 +107,8 @@ First-Estimates Jacobians (FEJ) freeze linearization points on marginalized vari
 
 ## Design Invariants & Verification Targets
 
+These are the targets that the design is held to.
+
 | Invariant | Specification Target | Verification Gate |
 | --- | --- | --- |
 | Analytical Jacobian accuracy | Central finite-difference discrepancy $\|J_{\text{analytic}} - J_{\text{fd}}\|_\infty < 10^{-6}$ including small-angle Taylor regimes | Manifold, IMU, and camera Jacobian test suites |
@@ -114,6 +118,9 @@ First-Estimates Jacobians (FEJ) freeze linearization points on marginalized vari
 | Zero external solver coupling | Self-contained Rust linear algebra and manifold primitives with zero C++, BLAS, LAPACK, or runtime crate dependencies | Dependency tree audit (`cargo tree --edges normal`) |
 
 ## Milestone Roadmap
+
+This is the delivery schedule, not the current state.
+Open work includes stereo factors ([#63](https://github.com/gokselozgur5/vio-core/issues/63)), extrinsic and clock-offset calibration ([#64](https://github.com/gokselozgur5/vio-core/issues/64), [#65](https://github.com/gokselozgur5/vio-core/issues/65)), pose-graph loop closure ([#73](https://github.com/gokselozgur5/vio-core/issues/73)), batch dataset metrics ([#78](https://github.com/gokselozgur5/vio-core/issues/78)) and the frozen C ABI ([#90](https://github.com/gokselozgur5/vio-core/issues/90)).
 
 | Milestone | Scope | Exit Gate |
 | --- | --- | --- |
