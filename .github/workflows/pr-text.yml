@@ -1,0 +1,26 @@
+name: PR text
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  closing-keywords:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check that the script rejects a bad line
+        run: |
+          status=0
+          printf '%s\n' 'This does not close #1.' | bash .github/scripts/closing-keywords.sh >/dev/null || status=$?
+          [[ $status -eq 1 ]]
+      - name: Check the pull request description
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: printf '%s\n' "$BODY" | bash .github/scripts/closing-keywords.sh
