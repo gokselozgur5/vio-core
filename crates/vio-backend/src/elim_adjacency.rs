@@ -44,4 +44,12 @@ impl<const N: usize, const L: usize> ElimAdjacency<N, L> {
     pub fn populated(&self, i: usize, j: usize) -> bool {
         self.fill.get(i).and_then(|row| row.get(j)) == Some(&true)
     }
+
+    /// Whether the landmark count and every coupling support are unchanged.
+    ///
+    /// Numeric values are not compared or validated.
+    pub fn is_current(&self, blocks: &[DepthNormalBlock<N>]) -> bool {
+        let mut pairs = self.supports.iter().zip(blocks);
+        blocks.len() == self.landmarks && pairs.all(|(mask, block)| *mask == support(block))
+    }
 }
