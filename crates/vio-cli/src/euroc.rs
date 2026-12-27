@@ -224,6 +224,8 @@ fn read_image(dir: &Path, filename: &str) -> Result<Vec<u8>, EurocError> {
 
 fn yaml_text(path: &Path) -> Result<String, EurocError> {
     let text = std::fs::read_to_string(path).map_err(|source| io_error(path, source))?;
+    // A byte order mark is not white space, so it would stay before the first key.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
     Ok(text.lines().map(uncommented).collect::<Vec<_>>().join("\n"))
 }
 
