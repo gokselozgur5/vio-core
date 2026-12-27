@@ -47,19 +47,27 @@ pub fn rank(
             continue;
         }
         let score = similarity(query, query_sum, histogram, sum);
-        let at = out[..len]
-            .partition_point(|c| c.score > score || (c.score == score && c.frame < frame));
-        if at < out.len() {
-            len = (len + 1).min(out.len());
-            out[at..len].rotate_right(1);
-            out[at] = Candidate { frame, score };
-        }
+        len = place(out, len, Candidate { frame, score });
     }
     Ok(len)
 }
 
+/// Inserts a candidate into the ranked `out[..len]` and returns the new length.
+pub(crate) fn place(out: &mut [Candidate], len: usize, new: Candidate) -> usize {
+    let Candidate { frame, score } = new;
+    let at =
+        out[..len].partition_point(|c| c.score > score || (c.score == score && c.frame < frame));
+    if at == out.len() {
+        return len;
+    }
+    let len = (len + 1).min(out.len());
+    out[at..len].rotate_right(1);
+    out[at] = new;
+    len
+}
+
 /// Sum of the weights of a valid histogram.
-fn total(histogram: &[f32]) -> Result<f32, VioError> {
+pub(crate) fn total(histogram: &[f32]) -> Result<f32, VioError> {
     if !histogram.iter().all(|weight| weight.is_finite()) {
         return Err(VioError::NonFiniteInput);
     }
