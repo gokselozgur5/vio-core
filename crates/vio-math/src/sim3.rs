@@ -78,7 +78,7 @@ where
         + Mul<Output = T>
         + Div<Output = T>,
 {
-    if sigma.abs() < T::from(1.0e-3_f32) {
+    if sigma.abs() < T::ONE / T::from(1_000.0_f32) {
         let mut power = T::ONE;
         let mut value = T::ONE / T::from(order + 1);
         let mut k = 1_u8;
