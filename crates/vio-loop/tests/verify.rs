@@ -84,3 +84,16 @@ fn refuses_invalid_input_and_low_scores() {
     assert_eq!(gate(0.9, &broken, CONFIG), nan);
     assert_eq!(gate(f64::NAN, &source, CONFIG), nan);
 }
+
+#[test]
+fn rejects_matches_onto_one_target_patch() {
+    let source = cloud(1.0);
+    let target: Vec<_> = (0..12)
+        .map(|i| {
+            let [[x], [y], [z]] = source[(i * 5 + 3) % 12].into_rows();
+            vec3(5.0 + 0.005 * x, 0.005 * y, 0.005 * z)
+        })
+        .collect();
+    let got = verify_loop(1.0, &source, &target, &mut [0.0; 12], CONFIG);
+    assert_eq!(got, Err(LoopGateError::Clustered));
+}
