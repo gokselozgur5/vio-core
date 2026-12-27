@@ -45,6 +45,26 @@ where
         })
     }
 
+    /// Unified model: `alpha` is zero and the field of view ends where that model folds.
+    pub(crate) fn unified(intrinsics: [T; 4], xi: T) -> Result<Self, VioError> {
+        let [fx, fy, cx, cy] = intrinsics;
+        let intrinsics = Pinhole::new(fx, fy, cx, cy)?;
+        if !xi.is_finite() {
+            return Err(VioError::NonFiniteInput);
+        }
+        if xi < T::ZERO {
+            return Err(VioError::InvalidParameter);
+        }
+        // For `xi > 1` the image folds back at `z = -d / xi`.
+        let w2 = if xi <= T::ONE { xi } else { T::ONE / xi };
+        Ok(Self {
+            intrinsics,
+            xi,
+            alpha: T::ZERO,
+            w2,
+        })
+    }
+
     fn geometry(&self, point: &Vec3<T>) -> Result<(T, T, T, T, T), VioError> {
         let [[x], [y], [z]] = point.into_rows();
         if ![x, y, z].into_iter().all(Scalar::is_finite) {
