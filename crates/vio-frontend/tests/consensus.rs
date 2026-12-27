@@ -88,3 +88,25 @@ fn seeded_noise_refit_lowers_the_summed_squared_residual() {
     assert_eq!((refined.inlier_count, mask), (12, [true; 12]));
     assert!(cost(&matches, &refined.model) < cost(&matches, &original.model));
 }
+
+#[test]
+fn symmetric_normals_refit_to_the_smallest_eigenvector() {
+    let matches = [
+        ([0.0, 0.0, 1.0], [1.0, -1.0, 0.0]),
+        ([0.0, 0.0, 1.0], [1.0, 1.0, 1.0]),
+        ([1.0, 0.0, 0.0], [2.0, 3.0, 0.0]),
+    ]
+    .map(|(source, destination)| BearingMatch {
+        source: ray(source),
+        destination: ray(destination),
+    });
+    let original = estimate(ray([1.0, -0.9, 0.0]), 3);
+    let mut mask = [true; 3];
+    let rotation = So3::identity();
+    let refined = refine_two_point(&matches, &rotation, 1.0, original, &mut mask).unwrap();
+    let half = 0.5_f64.sqrt();
+    for (value, expected) in refined.model.into_rows().iter().zip([half, -half, 0.0]) {
+        assert!((value[0] - expected).abs() < 1e-9, "{:?}", refined.model);
+    }
+    assert!(cost(&matches, &refined.model) < cost(&matches, &original.model));
+}
