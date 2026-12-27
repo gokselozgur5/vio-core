@@ -273,17 +273,16 @@ fn yaml_numbers(path: &Path, value: Option<&str>, count: usize) -> Result<Vec<f6
         path: path.to_path_buf(),
         error: VioError::InvalidParameter,
     })?;
-    let start = rest.find('[').ok_or(EurocError::InvalidCalibration {
-        path: path.to_path_buf(),
-        error: VioError::InvalidParameter,
-    })?;
-    let end = rest[start..]
-        .find(']')
-        .ok_or(EurocError::InvalidCalibration {
-            path: path.to_path_buf(),
-            error: VioError::InvalidParameter,
-        })?;
-    let body = &rest[start + 1..start + end];
+    // The list must stand directly after its key, not under a nested key.
+    let rest = rest.trim_start();
+    let end =
+        rest.find(']')
+            .filter(|_| rest.starts_with('['))
+            .ok_or(EurocError::InvalidCalibration {
+                path: path.to_path_buf(),
+                error: VioError::InvalidParameter,
+            })?;
+    let body = &rest[1..end];
     let mut values = Vec::new();
     for field in body.split(',') {
         let field = field.trim();
