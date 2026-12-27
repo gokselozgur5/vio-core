@@ -42,6 +42,17 @@ macro_rules! access_tests {
                     assert_eq!(one(1.0).checked_sub(&one(bad)), error);
                 }
             }
+
+            #[test]
+            fn scale_is_elementwise_and_checked() {
+                let m = Matrix::<$scalar, 1, 2>::from_rows([[1.0, -2.0]]);
+                assert_eq!(m.checked_scale(3.0).unwrap().into_rows(), [[3.0, -6.0]]);
+                let one = |value| Matrix::<$scalar, 1, 1>::from_rows([[value]]);
+                let error = Err(VioError::NonFiniteInput);
+                assert_eq!(one(<$scalar>::MAX).checked_scale(2.0), error);
+                assert_eq!(one(<$scalar>::NAN).checked_scale(0.0), error);
+                assert_eq!(one(0.0).checked_scale(<$scalar>::INFINITY), error);
+            }
         }
     };
 }
