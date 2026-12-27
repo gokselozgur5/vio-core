@@ -17,6 +17,18 @@ fn stream(spike: f64) -> [MotionSample; 21] {
     })
 }
 
+fn still(spiked: Option<usize>) -> [MotionSample; 5] {
+    core::array::from_fn(|i| MotionSample {
+        timestamp_ns: i as i64 * 5_000_000,
+        angular_velocity: vector([0.0; 3]),
+        acceleration: vector(if spiked == Some(i) {
+            [0.0, 0.0, 200.0]
+        } else {
+            [0.0, 0.0, 9.81]
+        }),
+    })
+}
+
 fn integrator() -> MotionIntegrator<f64> {
     let noise = ImuNoise::diagonal([1e-4, 1e-4, 1e-4, 1e-2, 1e-2, 1e-2]).unwrap();
     MotionIntegrator::with_noise(vector([0.0; 3]), vector([0.0; 3]), noise).unwrap()
@@ -135,5 +147,28 @@ fn inflation_accepts_singular_f32_noise() {
         let mut motion = MotionIntegrator::<f32>::with_noise(zero, zero, noise).unwrap();
         let result = motion.integrate_saturating(&samples, inflation);
         assert_eq!(result, Ok(1), "inflation {inflation}");
+    }
+}
+
+#[test]
+fn only_intervals_with_a_clamped_reading_are_inflated() {
+    // Without rotation each rotation variance is a sum over the noise factors.
+    for (spiked, count, variance) in [
+        (None, 0, 8.75e-9),
+        (Some(2), 1, 1.625e-8),
+        (Some(0), 1, 1.25e-8),
+        (Some(4), 1, 1.25e-8),
+    ] {
+        let mut motion = integrator();
+        let result = motion.integrate_saturating(&still(spiked), 4.0);
+        assert_eq!(result, Ok(count), "spike {spiked:?}");
+        let rows = motion.covariance().matrix().into_rows();
+        for (axis, row) in rows.iter().take(3).enumerate() {
+            let actual = row[axis];
+            assert!(
+                (actual - variance).abs() < 1e-15,
+                "spike {spiked:?}, axis {axis}: {actual}"
+            );
+        }
     }
 }
