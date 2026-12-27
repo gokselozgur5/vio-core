@@ -280,3 +280,23 @@ fn rejects_points_past_two_folds_of_the_tangential_terms() {
     let other = lens.undistort([0.0, -0.63009375]).unwrap();
     assert_near(other, [0.0, -0.98992], 1e-5);
 }
+
+#[test]
+fn unproject_recovers_a_regular_ray_beside_a_folded_root() {
+    let camera = Pinhole::new(100.0_f64, 100.0, 0.0, 0.0).unwrap();
+    let k = [
+        0.2698759563969777,
+        -0.10225885950225294,
+        0.003302863009963228,
+        -0.01565097015006553,
+    ];
+    let lens = RadTan::new(k).unwrap();
+    let [x, y] = [0.848215382325396_f64, 1.27818176545804];
+    let pixel = lens
+        .project(&camera, &Vec3::from_rows([[x], [y], [1.0]]))
+        .unwrap();
+    let actual = lens.undistort(pixel.map(|v| v / 100.0)).unwrap();
+    assert_near(actual, [x, y], 1e-8);
+    let [[rx], [ry], [rz]] = lens.unproject(&camera, &pixel).unwrap().into_rows();
+    assert_near([rx / rz, ry / rz], [x, y], 1e-8);
+}
