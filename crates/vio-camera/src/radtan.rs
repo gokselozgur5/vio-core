@@ -245,9 +245,10 @@ where
     /// start in three cases: `k1` and `k2` nonnegative and not both zero,
     /// halving the target while its radial image stays at or past the target;
     /// `k1 < 0` and `k2 > 0` without a radial limit, from twice the inflection
-    /// radius for targets past its image; `k1 > 0` and `k2 < 0`, from inside
+    /// radius for every nonzero target; `k1 > 0` and `k2 < 0`, from inside
     /// the inflection radius. The first result, error included, is returned
     /// when the retry finds no such root either.
+    /// A root that the tangential terms have folded is not refused here.
     /// Returns `SingularMatrix` for an ill-conditioned Jacobian and
     /// `ConvergenceFailure` when the forward residual remains too large.
     pub fn undistort(&self, target: [T; 2]) -> Result<[T; 2], VioError> {
@@ -316,8 +317,7 @@ where
         // Squared radius at the inflection of the distorted radius.
         let inflection = T::ZERO - three * k1 / (ten * k2);
         if k1 < T::ZERO && k2 > T::ZERO {
-            let factor = T::ONE + inflection * (k1 + inflection * k2);
-            let past = self.radial_limit().is_none() && inflection * factor * factor < r2;
+            let past = self.radial_limit().is_none() && r2 > T::ZERO;
             return past.then(|| {
                 let grow = (two * two * inflection / r2).sqrt();
                 [x * grow, y * grow]
