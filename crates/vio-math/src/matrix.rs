@@ -136,6 +136,14 @@ macro_rules! impl_checked_elementwise {
                 self.checked_zip(rhs, |left, right| left - right)
             }
 
+            /// Multiplies every entry by `factor`.
+            ///
+            /// Returns [`crate::VioError::NonFiniteInput`] for a non-finite
+            /// operand, factor or result, including overflow.
+            pub fn checked_scale(&self, factor: $scalar) -> Result<Self, crate::VioError> {
+                self.checked_zip(self, |entry, _| entry * factor)
+            }
+
             fn checked_zip(
                 &self,
                 rhs: &Self,
@@ -145,7 +153,7 @@ macro_rules! impl_checked_elementwise {
                 let pairs = output.rows.iter_mut().flatten();
                 for (entry, &other) in pairs.zip(rhs.rows.iter().flatten()) {
                     let value = operation(*entry, other);
-                    // A non-finite operand always gives a non-finite sum or difference.
+                    // A non-finite operand or factor always gives a non-finite value.
                     if !value.is_finite() {
                         return Err(crate::VioError::NonFiniteInput);
                     }
