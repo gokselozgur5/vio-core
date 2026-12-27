@@ -1,0 +1,42 @@
+#![forbid(unsafe_code)]
+use std::{fs, path::PathBuf, process::Command, process::Output};
+
+const HEADER: &str = "timestamp_ns,x_m,y_m,z_m,r00,r01,r02,r10,r11,r12,r20,r21,r22";
+
+fn track(name: &str, scale: f64) -> PathBuf {
+    let path = std::env::temp_dir().join(format!("vio-692-{}-{name}.csv", std::process::id()));
+    let points = [[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [1., 1., 1.]];
+    let mut text = format!("{HEADER}\n");
+    for (time, point) in points.iter().enumerate() {
+        let [x, y, z] = point.map(|value: f64| value * scale);
+        text += &format!("{time},{x},{y},{z},1,0,0,0,1,0,0,0,1\n");
+    }
+    fs::write(&path, text).unwrap();
+    path
+}
+
+fn evaluate(estimate: &PathBuf, reference: &PathBuf, extra: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_vio-cli"))
+        .arg("evaluate")
+        .args([estimate, reference])
+        .args(["sim3", "1"])
+        .args(extra)
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn the_first_file_is_the_estimate() {
+    let (est, reference) = (track("est", 1.), track("ref", 2.));
+    let output = evaluate(&est, &reference, &[]);
+    assert!(output.status.success(), "{output:?}");
+    let text = String::from_utf8(output.stdout).unwrap();
+    let mut lines = text.lines().map(|line| line.split(','));
+    let (names, values) = (lines.next().unwrap(), lines.next().unwrap());
+    let row: std::collections::HashMap<_, _> = names.zip(values).collect();
+    let number = |name: &str| row[name].parse::<f64>().unwrap();
+    assert_eq!(row["matched"], "4");
+    assert!((number("scale") - 2.).abs() < 1e-9);
+    assert!(number("ate_rmse_m") < 1e-9);
+    assert!(number("rpe_translation_rmse_m") < 1e-9);
+}
