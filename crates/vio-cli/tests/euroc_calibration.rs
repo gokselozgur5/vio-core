@@ -59,3 +59,14 @@ fn reads_each_value_from_its_own_key() {
         let _ = fs::remove_dir_all(root);
     }
 }
+
+#[test]
+fn rejects_a_repeated_key_and_a_non_rigid_transform() {
+    let twice = format!("{CAM}intrinsics: [1, 1, 1, 1]\n");
+    assert_rejected("twice", &twice);
+    let reflection = CAM.replace("data: [1,", "data: [-1,");
+    assert_rejected("reflection", &reflection);
+    let start = CAM.find("data:").unwrap();
+    let zeros = format!("{}data: [{}9, 9, 9, 9]\n", &CAM[..start], "0, ".repeat(12));
+    assert_rejected("zeros", &zeros);
+}
