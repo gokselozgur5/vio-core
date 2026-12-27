@@ -97,3 +97,18 @@ fn rejects_matches_onto_one_target_patch() {
     let got = verify_loop(1.0, &source, &target, &mut [0.0; 12], CONFIG);
     assert_eq!(got, Err(LoopGateError::Clustered));
 }
+
+#[test]
+fn rejects_nearly_collinear_inliers() {
+    let line = |k: f64| -> Vec<Vec3<f64>> {
+        (0..12)
+            .map(f64::from)
+            .map(|i| {
+                let (a, b) = (7.3 * i * k, 3.1 * i * k);
+                vec3(i, 0.001 * a.sin(), 0.001 * b.cos())
+            })
+            .collect()
+    };
+    let got = verify_loop(1.0, &line(1.0), &line(2.0), &mut [0.0; 12], CONFIG);
+    assert_eq!(got, Err(LoopGateError::InsufficientSupport));
+}
