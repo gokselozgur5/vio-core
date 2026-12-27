@@ -16,8 +16,36 @@ fn assert_accepted(raw: Matrix<f64, 3, 3>) {
     assert!(So3::from_matrix(rotation.matrix()).is_ok());
 }
 
+fn diagonal(a: f64, b: f64, c: f64) -> Matrix<f64, 3, 3> {
+    Matrix::from_rows([[a, 0.0, 0.0], [0.0, b, 0.0], [0.0, 0.0, c]])
+}
+
 #[test]
 fn accepts_rounded_rotations() {
     assert_accepted(rounded(|x| (x * 1e9).round() / 1e9));
     assert_accepted(rounded(|x| f64::from(x as f32)));
+}
+
+#[test]
+fn refuses_what_is_not_a_rotation() {
+    let refused = Err(VioError::InvalidParameter);
+    let skewed = diagonal(1.001, 1.0, 1.0);
+    assert_eq!(So3::from_measured(skewed, TOLERANCE), refused);
+    let reflection = diagonal(1.0, 1.0, -1.0);
+    assert_eq!(So3::from_measured(reflection, TOLERANCE), refused);
+}
+
+#[test]
+fn refuses_bad_entries_and_tolerances() {
+    let nan = diagonal(f64::NAN, 1.0, 1.0);
+    assert_eq!(
+        So3::from_measured(nan, TOLERANCE),
+        Err(VioError::NonFiniteInput)
+    );
+    for tolerance in [-1.0, f64::NAN, f64::INFINITY] {
+        assert_eq!(
+            So3::from_measured(diagonal(1.0, 1.0, 1.0), tolerance),
+            Err(VioError::InvalidParameter)
+        );
+    }
 }
