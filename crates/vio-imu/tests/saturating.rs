@@ -172,3 +172,18 @@ fn only_intervals_with_a_clamped_reading_are_inflated() {
         }
     }
 }
+
+#[test]
+fn split_position_does_not_change_the_result() {
+    let samples = still(Some(2));
+    let mut whole = integrator();
+    assert_eq!(whole.integrate_saturating(&samples, 4.0), Ok(1));
+    for k in 1..=3 {
+        let mut split = integrator();
+        let first = split.integrate_saturating(&samples[..=k], 4.0).unwrap();
+        let second = split.integrate_saturating(&samples[k..], 4.0).unwrap();
+        assert_eq!(first + second, 1, "split at {k}");
+        assert_eq!(split.delta(), whole.delta(), "split at {k}");
+        assert_eq!(split.covariance(), whole.covariance(), "split at {k}");
+    }
+}
