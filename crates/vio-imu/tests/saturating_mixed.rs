@@ -63,3 +63,17 @@ fn failed_strict_call_keeps_the_counted_boundary() {
     assert_eq!(motion.integrate(&bad), Err(VioError::NonFiniteInput));
     assert_eq!(motion.integrate_saturating(&s[1..3], 4.0), Ok(0));
 }
+
+#[test]
+fn failed_saturating_call_keeps_the_uncounted_boundary() {
+    let s = samples();
+    let mut bad = [s[1], s[2]];
+    bad[1].angular_velocity = vector([f64::NAN, 0.0, 0.0]);
+    let mut motion = integrator();
+    assert_eq!(motion.integrate(&s[..2]), Ok(()));
+    assert_eq!(
+        motion.integrate_saturating(&bad, 4.0),
+        Err(VioError::NonFiniteInput)
+    );
+    assert_eq!(motion.integrate_saturating(&s[1..3], 4.0), Ok(1));
+}
