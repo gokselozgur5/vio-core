@@ -51,7 +51,7 @@ fn both_tangents_match_centered_differences_on_a_tilted_axis() {
 
 #[test]
 fn centered_differences_cover_small_angles_and_near_pi() {
-    for angle in [0.0, 1e-10, 1e-9, 1e-8, 1e-7, 1e-6, 0.124, 0.126] {
+    for angle in [0.0, 1e-10, 1e-9, 1e-8, 1e-7, 1e-6, 0.031, 0.032] {
         assert_centered_difference(angle);
     }
     for offset in [-1e-5, -1e-7, 0.0, 1e-7, 1e-5] {
@@ -63,7 +63,7 @@ macro_rules! inverse_products {
     ($name:ident, $scalar:ty, $pi:expr, $tolerance:expr) => {
         #[test]
         fn $name() {
-            for angle in [0.0, 1e-10, 1e-7, 0.124, 0.126, 0.9, $pi - 1e-5] {
+            for angle in [0.0, 1e-10, 1e-7, 0.031, 0.032, 0.9, $pi - 1e-5] {
                 let phi = Vec3::<$scalar>::from_rows(
                     [2.0, -3.0, 6.0].map(|component| [angle * component / 7.0]),
                 );

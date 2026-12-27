@@ -1,6 +1,10 @@
 use crate::{Matrix, Scalar, So3, Vec3, VioError};
 use core::ops::{Add, Div, Mul, Neg, Sub};
 
+/// Below this angle (2^-5 rad) the Jacobians use their series, which there is
+/// as accurate as the closed form (REQ-014).
+const JACOBIAN_SERIES_BELOW: f32 = 0.03125;
+
 impl<T> So3<T>
 where
     T: Scalar
@@ -20,7 +24,7 @@ where
         let (angle, axis) = Self::angle_axis(rotation)?;
         let scalar = <T as From<f32>>::from;
         let half = angle * scalar(0.5);
-        if angle < scalar(0.125) {
+        if angle < scalar(JACOBIAN_SERIES_BELOW) {
             // Fourth-order coefficients in the unnormalized rotation vector.
             let q = angle * angle;
             let a = scalar(0.5) + q * (q / scalar(720.0) - T::ONE / scalar(24.0));
@@ -53,7 +57,7 @@ where
         let (angle, axis) = Self::angle_axis(rotation)?;
         let scalar = <T as From<f32>>::from;
         let half = angle * scalar(0.5);
-        if angle < scalar(0.125) {
+        if angle < scalar(JACOBIAN_SERIES_BELOW) {
             let q = angle * angle;
             let b = T::ONE / scalar(12.0) + q * (T::ONE / scalar(720.0) + q / scalar(30240.0));
             let vector = rotation.into_rows().map(|[component]| component);
