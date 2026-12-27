@@ -147,6 +147,17 @@ pub fn align_heading(
     if ![a, b, p, q].into_iter().all(f64::is_finite) {
         return Err(AlignError::NonFiniteInput);
     }
+    // A horizontal extent at the rounding level of the centroid is no heading.
+    let n = source.len() as f64;
+    let flat = |points: &[[f64; 3]], sum: f64| {
+        let m = points.iter().fold(0.0_f64, |m, point| {
+            m.max(point[0].abs()).max(point[1].abs())
+        });
+        sum <= 2.0 * n * (n * f64::EPSILON * m).powi(2)
+    };
+    if flat(&source, p) || flat(&target, q) {
+        return Err(AlignError::Unobservable);
+    }
     // Below the rounding level of the two sums the angle is noise.
     if a.hypot(b) <= f64::EPSILON * source.len() as f64 * (p + q) {
         return Err(AlignError::Unobservable);
