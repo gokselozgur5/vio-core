@@ -213,3 +213,17 @@ fn unproject_recovers_a_strongly_distorted_far_off_axis_point() {
         assert!((bz - 1.0 / norm).abs() <= 1e-12);
     }
 }
+
+#[test]
+fn unproject_recovers_a_point_beside_a_flat_inflection() {
+    let camera = Pinhole::new(100.0_f64, 100.0, 0.0, 0.0).unwrap();
+    let k = [-0.4777607098158895, 0.10389610254238293, 0.0, 0.0];
+    let lens = RadTan::new(k).unwrap();
+    let [x, y] = [0.01021609603069109_f64, -1.8956159355533768];
+    let point = Vec3::from_rows([[x], [y], [1.0]]);
+    let pixel = lens.project(&camera, &point).unwrap();
+    let [[bx], [by], [bz]] = lens.unproject(&camera, &pixel).unwrap().into_rows();
+    let norm = x.hypot(y).hypot(1.0);
+    assert_near([bx, by], [x / norm, y / norm], 1e-12);
+    assert!((bz - 1.0 / norm).abs() <= 1e-12);
+}
