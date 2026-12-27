@@ -83,3 +83,38 @@ fn split_calls_count_the_shared_reading_once() {
     assert_eq!(split.delta(), whole.delta());
     assert_eq!(split.covariance(), whole.covariance());
 }
+
+#[test]
+fn accelerometer_reading_is_clamped_along_its_direction() {
+    let spiked = |force| {
+        let mut samples = stream(1.0);
+        samples[10].acceleration = vector(force);
+        samples
+    };
+    let mut clamped = integrator();
+    let result = clamped.integrate_saturating(&spiked([300.0, 0.0, 400.0]), 1.0);
+    assert_eq!(result, Ok(1));
+    let mut limited = integrator();
+    limited.integrate(&spiked([96.0, 0.0, 128.0])).unwrap();
+    let limited_velocity = limited.delta().velocity.into_rows();
+    let clamped_velocity = clamped.delta().velocity.into_rows();
+    for ([left], [right]) in clamped_velocity.into_iter().zip(limited_velocity) {
+        assert!((left - right).abs() < 1e-12);
+    }
+}
+
+#[test]
+fn bad_inflation_and_bad_samples_stay_errors() {
+    let mut motion = integrator();
+    for inflation in [0.5, f64::NAN, f64::INFINITY] {
+        let result = motion.integrate_saturating(&stream(36.0), inflation);
+        assert_eq!(result, Err(VioError::InvalidParameter));
+    }
+    let result = motion.integrate_saturating(&stream(f64::NAN), 4.0);
+    assert_eq!(result, Err(VioError::NonFiniteInput));
+    let mut samples = stream(36.0);
+    samples[12].timestamp_ns = 0;
+    let result = motion.integrate_saturating(&samples, 4.0);
+    assert_eq!(result, Err(VioError::NonMonotonicTimestamp));
+    assert_eq!(motion.delta(), integrator().delta());
+}
