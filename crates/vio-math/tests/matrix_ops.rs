@@ -59,3 +59,30 @@ macro_rules! access_tests {
 
 access_tests!(access_f32, f32);
 access_tests!(access_f64, f64);
+
+macro_rules! dot_tests {
+    ($module:ident, $scalar:ty) => {
+        mod $module {
+            use super::*;
+            use vio_math::Vec3;
+
+            #[test]
+            fn dot_sums_products_and_is_checked() {
+                let vec = |x, y, z| Vec3::<$scalar>::from_rows([[x], [y], [z]]);
+                let lhs = vec(1.0, 2.0, 3.0);
+                assert_eq!(lhs.checked_dot(&vec(4.0, 5.0, 6.0)), Ok(32.0));
+                let error = Err(VioError::NonFiniteInput);
+                let nan = vec(<$scalar>::NAN, 0.0, 0.0);
+                assert_eq!(nan.checked_dot(&lhs), error);
+                assert_eq!(lhs.checked_dot(&nan), error);
+                let max = vec(<$scalar>::MAX, 0.0, 0.0);
+                assert_eq!(max.checked_dot(&vec(2.0, 0.0, 0.0)), error);
+                let half = vec(<$scalar>::MAX, <$scalar>::MAX, 0.0);
+                assert_eq!(half.checked_dot(&vec(1.0, 1.0, 0.0)), error);
+            }
+        }
+    };
+}
+
+dot_tests!(dot_f32, f32);
+dot_tests!(dot_f64, f64);

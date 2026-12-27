@@ -230,6 +230,20 @@ macro_rules! impl_vec3_operations {
             pub fn cross(&self, rhs: &Self) -> Result<Self, crate::VioError> {
                 self.skew()?.checked_mul(rhs)
             }
+
+            /// Returns the dot product of two column vectors.
+            ///
+            /// Returns [`crate::VioError::NonFiniteInput`] for a non-finite
+            /// operand, product or sum, including overflow.
+            pub fn checked_dot(&self, rhs: &Self) -> Result<$scalar, crate::VioError> {
+                let pairs = self.rows.iter().zip(&rhs.rows);
+                let dot = pairs.fold(0.0, |sum, (&[left], &[right])| sum + left * right);
+                // A non-finite operand or product keeps the sum non-finite.
+                if !dot.is_finite() {
+                    return Err(crate::VioError::NonFiniteInput);
+                }
+                Ok(dot)
+            }
         }
     };
 }
