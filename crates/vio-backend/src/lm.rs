@@ -9,8 +9,18 @@ pub struct LmOptions {
     /// Minimum gain ratio in [0, 1). Accepted trials must also reduce cost.
     pub min_gain_ratio: f64,
     /// Largest absolute gradient entry treated as converged. Disabled by default.
+    ///
+    /// Compared with the largest absolute entry of the whole unscaled gradient,
+    /// across rotation, position, velocity and bias columns alike. There is no
+    /// per-block tolerance, so choose it for the smallest-magnitude block that
+    /// has to settle.
     pub gradient_tolerance: Option<f64>,
     /// Largest absolute entry of an accepted step treated as small. Disabled by default.
+    ///
+    /// Compared with the largest absolute entry of the whole unscaled step,
+    /// across rotation, position, velocity and bias columns alike. There is no
+    /// per-block tolerance, so choose it for the smallest-magnitude block that
+    /// has to settle.
     pub step_tolerance: Option<f64>,
 }
 
