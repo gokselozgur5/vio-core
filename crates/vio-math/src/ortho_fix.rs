@@ -83,12 +83,18 @@ where
         + Neg<Output = T>,
 {
     /// Restores a proper rotation from a drifted 3-by-3 matrix.
+    ///
+    /// A matrix with a negative determinant is rejected with `VioError::InvalidParameter`.
     pub fn normalize(matrix: Matrix<T, 3, 3>) -> Result<Self, VioError> {
         let mut rows = matrix.into_rows();
         if !rows.iter().flatten().all(|entry| entry.is_finite()) {
             return Err(VioError::NonFiniteInput);
         }
         let _ = invert(rows)?;
+        // The averaging iteration keeps this sign, so no later step can turn a reflection proper.
+        if determinant(rows) < T::ZERO {
+            return Err(VioError::InvalidParameter);
+        }
         if let Ok(rotation) = So3::from_matrix(Matrix::from_rows(rows)) {
             return Ok(rotation);
         }
@@ -102,11 +108,6 @@ where
             }
             if So3::from_matrix(Matrix::from_rows(rows)).is_ok() {
                 break;
-            }
-        }
-        if finite(determinant(rows))? < T::ZERO {
-            for row in &mut rows {
-                row[2] = T::ZERO - row[2];
             }
         }
         let restored =
