@@ -19,7 +19,7 @@ pub(super) struct StreamState {
     last_frame_ns: Option<i64>,
     image_size: Option<(usize, usize)>,
     saw_frame: bool,
-    pending: Vec<FrameRecord>,
+    pending: VecDeque<FrameRecord>,
     poses: Vec<TimedPose>,
 }
 
@@ -40,7 +40,7 @@ impl StreamState {
             last_frame_ns: None,
             image_size: None,
             saw_frame: false,
-            pending: Vec::new(),
+            pending: VecDeque::new(),
             poses: Vec::new(),
         }
     }
@@ -131,7 +131,7 @@ impl StreamState {
         }
         self.last_frame_ns = Some(frame.timestamp_ns);
         self.saw_frame = true;
-        self.pending.push(record);
+        self.pending.push_back(record);
         self.emit_ready()
     }
 
@@ -139,7 +139,8 @@ impl StreamState {
         let Some(origin) = self.origin_ns else {
             return Ok(());
         };
-        if self.pending.iter().any(|record| {
+        // `push_frame` keeps frames in time order, so the front one is the oldest.
+        if self.pending.front().is_some_and(|record| {
             record
                 .as_frame()
                 .is_ok_and(|frame| frame.timestamp_ns < origin)
@@ -155,12 +156,12 @@ impl StreamState {
             ) else {
                 return Ok(());
             };
-            while self.pending.first().is_some_and(|record| {
+            while self.pending.front().is_some_and(|record| {
                 record
                     .as_frame()
                     .is_ok_and(|frame| frame.timestamp_ns <= end.timestamp_ns)
             }) {
-                let record = self.pending.remove(0);
+                let record = self.pending.pop_front().expect("front checked");
                 let frame = record.as_frame().expect("frame layout checked at parse");
                 if frame.timestamp_ns < start.timestamp_ns {
                     return Err(ReplayError::FrameOrder.into());
