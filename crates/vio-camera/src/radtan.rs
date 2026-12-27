@@ -313,17 +313,43 @@ where
     /// `ConvergenceFailure` when the forward residual remains too large.
     pub fn undistort(&self, target: [T; 2]) -> Result<[T; 2], VioError> {
         let inside = |root: [T; 2]| self.check_radial_limit(root).is_ok();
+        let regular = |root: [T; 2]| inside(root) && self.check_fold(root).is_ok();
         let first = self.solve(target, target);
-        if first.is_ok_and(inside) {
+        if first.is_ok_and(regular) {
             return first;
         }
-        let Some(near) = self.initial_estimate(target) else {
-            return first;
-        };
-        match self.solve(target, near) {
-            Ok(root) if inside(root) => Ok(root),
+        let retry = self
+            .initial_estimate(target)
+            .map(|near| self.solve(target, near));
+        if let Some(Ok(root)) = retry {
+            if regular(root) {
+                return Ok(root);
+            }
+        }
+        if let Some(root) = self.continuation(target).filter(|&root| regular(root)) {
+            return Ok(root);
+        }
+        match retry {
+            Some(Ok(root)) if !first.is_ok_and(inside) && inside(root) => Ok(root),
             _ => first,
         }
+    }
+
+    /// Follows the root from the axis while the target grows to `target`.
+    fn continuation(&self, [x, y]: [T; 2]) -> Option<[T; 2]> {
+        // An infinite target would pass the relative residual test of `solve`.
+        if ![x, y].into_iter().all(Scalar::is_finite) {
+            return None;
+        }
+        let two = T::ONE + T::ONE;
+        let four = two + two;
+        let step = T::ONE / (four * four);
+        let (mut s, mut estimate) = (T::ZERO, [T::ZERO; 2]);
+        for _ in 0..16 {
+            s = s + step;
+            estimate = self.solve([s * x, s * y], estimate).ok()?;
+        }
+        Some(estimate)
     }
 
     fn solve(&self, target: [T; 2], start: [T; 2]) -> Result<[T; 2], VioError> {
