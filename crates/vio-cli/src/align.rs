@@ -1,5 +1,5 @@
 use crate::TimedPose;
-use vio_math::{estimate_similarity, Se3, Sim3, Vec3, VioError};
+use vio_math::{estimate_similarity, Se3, Sim3, So3, Vec3, VioError};
 
 /// Why two pose tracks could not be aligned.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -80,20 +80,12 @@ fn correspondences(
     Ok((source, target))
 }
 
-/// Fits a rigid transform from estimated pose translations onto the reference.
-///
-/// Correspondences follow input order. Scale is held at one.
-pub fn align_rigid(
-    estimated: &[TimedPose],
-    reference: &[TimedPose],
+/// Completes `rot` with the translation that maps one centroid onto the other.
+fn transform_from_centroids(
+    rot: So3<f64>,
+    source_center: [f64; 3],
+    target_center: [f64; 3],
 ) -> Result<Se3<f64>, AlignError> {
-    let (source, target) = correspondences(estimated, reference)?;
-    let source_center = centroid(&source)?;
-    let target_center = centroid(&target)?;
-    if spread(&source, source_center) <= 0.0 || spread(&target, target_center) <= 0.0 {
-        return Err(AlignError::Unobservable);
-    }
-    let rot = align_similarity(estimated, reference)?.rot;
     let origin = rot.act(&Vec3::from_rows(source_center.map(|value| [value])))?;
     let [[x], [y], [z]] = origin.into_rows();
     let trans = Vec3::from_rows([
@@ -111,6 +103,23 @@ pub fn align_rigid(
     } else {
         Err(AlignError::NonFiniteInput)
     }
+}
+
+/// Fits a rigid transform from estimated pose translations onto the reference.
+///
+/// Correspondences follow input order. Scale is held at one.
+pub fn align_rigid(
+    estimated: &[TimedPose],
+    reference: &[TimedPose],
+) -> Result<Se3<f64>, AlignError> {
+    let (source, target) = correspondences(estimated, reference)?;
+    let source_center = centroid(&source)?;
+    let target_center = centroid(&target)?;
+    if spread(&source, source_center) <= 0.0 || spread(&target, target_center) <= 0.0 {
+        return Err(AlignError::Unobservable);
+    }
+    let rot = align_similarity(estimated, reference)?.rot;
+    transform_from_centroids(rot, source_center, target_center)
 }
 
 /// Fits a similarity transform from estimated pose translations onto the reference.
