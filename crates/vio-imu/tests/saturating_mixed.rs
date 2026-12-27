@@ -1,5 +1,5 @@
 use vio_imu::{MotionIntegrator, MotionSample};
-use vio_math::Vec3;
+use vio_math::{Vec3, VioError};
 
 fn vector(values: [f64; 3]) -> Vec3<f64> {
     Vec3::from_rows(values.map(|value| [value]))
@@ -51,4 +51,15 @@ fn strict_call_in_between_forgets_the_counted_boundary() {
     assert_eq!(motion.integrate_saturating(&s[..2], 4.0), Ok(1));
     assert_eq!(motion.integrate(&s[1..4]), Ok(()));
     assert_eq!(motion.integrate_saturating(&s[3..], 4.0), Ok(1));
+}
+
+#[test]
+fn failed_strict_call_keeps_the_counted_boundary() {
+    let s = samples();
+    let mut bad = [s[1], s[2]];
+    bad[1].angular_velocity = vector([f64::NAN, 0.0, 0.0]);
+    let mut motion = integrator();
+    assert_eq!(motion.integrate_saturating(&s[..2], 4.0), Ok(1));
+    assert_eq!(motion.integrate(&bad), Err(VioError::NonFiniteInput));
+    assert_eq!(motion.integrate_saturating(&s[1..3], 4.0), Ok(0));
 }
