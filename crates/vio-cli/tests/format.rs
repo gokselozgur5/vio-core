@@ -130,3 +130,21 @@ fn non_finite_translations_are_not_written() {
         assert!(bytes.is_empty());
     }
 }
+
+#[test]
+fn one_leading_byte_order_mark_is_ignored() {
+    let file = format!("timestamp_ns,{COLUMNS}\n1,0,0,0,1,0,0,0,1,0,0,0,1\n");
+    let marked = format!("\u{feff}{file}");
+    let poses = read_poses(marked.as_bytes()).unwrap();
+    assert_eq!(poses, read_poses(file.as_bytes()).unwrap());
+    assert_eq!((poses.len(), poses[0].timestamp_ns), (1, 1));
+
+    let twice = read_poses(format!("\u{feff}{marked}").as_bytes());
+    assert!(matches!(twice, Err(TrajectoryError::InvalidHeader)));
+
+    let later = read_poses(marked.replace("\n1,", "\n\u{feff}1,").as_bytes());
+    assert!(matches!(
+        later,
+        Err(TrajectoryError::InvalidRecord { line: 2 })
+    ));
+}
