@@ -29,3 +29,52 @@ pub enum StereoMatchError {
     RowMismatch,
     DisparityOutOfRange,
 }
+
+/// Tracks a left feature into the right image and applies the epipolar gate.
+///
+/// The search starts `predicted_disparity` pixels left of the feature. Values
+/// must be finite, limits non-negative and the disparity bounds ordered.
+pub fn match_stereo(
+    left: &[GrayImage<'_>],
+    right: &[GrayImage<'_>],
+    (x, y): (f64, f64),
+    predicted_disparity: f64,
+    config: StereoMatchConfig,
+) -> Result<StereoMatch, StereoMatchError> {
+    let StereoMatchConfig {
+        min_disparity,
+        max_disparity,
+        max_row_error,
+        max_return_distance,
+    } = config;
+    let limits = [
+        min_disparity,
+        max_disparity,
+        max_row_error,
+        max_return_distance,
+    ];
+    if ![x, y, predicted_disparity]
+        .iter()
+        .chain(&limits)
+        .all(|value| value.is_finite())
+    {
+        return Err(StereoMatchError::InvalidInput(VioError::NonFiniteInput));
+    }
+    if limits.iter().any(|&limit| limit < 0.0) || max_disparity < min_disparity {
+        return Err(StereoMatchError::InvalidInput(VioError::InvalidParameter));
+    }
+    let estimate = (x - predicted_disparity, y);
+    let (found, _) = track_forward_backward(left, right, (x, y), estimate, max_return_distance)
+        .map_err(StereoMatchError::Track)?;
+    if (found.1 - y).abs() > max_row_error {
+        return Err(StereoMatchError::RowMismatch);
+    }
+    let disparity = x - found.0;
+    if !(min_disparity..=max_disparity).contains(&disparity) {
+        return Err(StereoMatchError::DisparityOutOfRange);
+    }
+    Ok(StereoMatch {
+        right: found,
+        disparity,
+    })
+}
