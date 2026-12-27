@@ -4,8 +4,13 @@ use vio_math::{Matrix, Scalar, VioError};
 fn rotate<const N: usize>(a: &mut [[f64; N]; N], basis: &mut [[f64; N]; N], p: usize, q: usize) {
     let (pp, pq, qq) = (a[p][p], a[p][q], a[q][q]);
     let scale = pp.abs().max(pq.abs()).max(qq.abs());
-    let angle = 0.5 * Scalar::atan2(2.0 * (pq / scale), pp / scale - qq / scale);
-    let (s, c) = Scalar::sin_cos(angle);
+    // Tangent form of the rotation angle. The caller orders p and q, so d is
+    // not negative. Equal diagonals give t of magnitude exactly one.
+    let d = pp / scale - qq / scale;
+    let e = 2.0 * (pq / scale);
+    let t = e / (d + Scalar::sqrt(d * d + e * e));
+    let c = 1.0 / Scalar::sqrt(1.0 + t * t);
+    let s = t * c;
     let pair = |x, y| (c * x + s * y, c * y - s * x);
     for (i, vector) in basis.iter_mut().enumerate() {
         (vector[p], vector[q]) = pair(vector[p], vector[q]);
@@ -17,9 +22,8 @@ fn rotate<const N: usize>(a: &mut [[f64; N]; N], basis: &mut [[f64; N]; N], p: u
             a[q][i] = right;
         }
     }
-    // Equal diagonals give an exact shift magnitude of |pq|. Computing it
-    // through the trigonometric ratio can turn an exact zero mode positive.
-    let shift = if pp == qq { pq.abs() } else { (s / c) * pq };
+    // Using t directly keeps an exact zero mode from turning positive.
+    let shift = t * pq;
     a[p][p] = pp + shift;
     a[q][q] = qq - shift;
     a[p][q] = 0.0;
