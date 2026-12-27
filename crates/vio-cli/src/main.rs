@@ -1,14 +1,57 @@
 #![forbid(unsafe_code)]
-use std::{error::Error, io, num::NonZeroU64, process::ExitCode};
+use std::{error::Error, ffi::OsString, fs::File, io, io::BufReader, num::NonZeroU64};
+use std::{path::Path, process::ExitCode};
+use vio_cli::{evaluate_tracks, read_poses, write_metrics_csv};
 use vio_cli::{parse_frame, parse_imu, replay, require_clean_streams, write_poses};
+use vio_cli::{Alignment, TimedPose};
 use vio_cli::{DatasetAuditError, DatasetAuditReport, Frame, RecordError};
 const USAGE: &str = concat!(
     "usage: vio-cli replay [--image-period-ns N] < INPUT\n",
+    "       vio-cli evaluate ESTIMATE REFERENCE se3|sim3 INTERVAL_NS\n",
     "imu T WX WY WZ AX AY AZ (ns, rad/s, m/s²)\n",
     "frame T WIDTH HEIGHT PIXEL... (ns, decimal grayscale bytes in row order)"
 );
+/// Summarizes the first trajectory file against the second on standard output.
+fn evaluate(args: &[OsString]) -> Result<(), Box<dyn Error>> {
+    let [estimate, reference, alignment, interval] = args else {
+        return Err(USAGE.into());
+    };
+    let alignment = match alignment.to_str() {
+        Some("se3") => Alignment::Se3,
+        Some("sim3") => Alignment::Sim3,
+        _ => return Err(USAGE.into()),
+    };
+    let interval = interval.to_str().and_then(|value| value.parse().ok());
+    let Some(interval_ns) = interval else {
+        return Err(USAGE.into());
+    };
+    let (estimate, reference) = (Path::new(estimate), Path::new(reference));
+    let sequence = estimate.file_stem().unwrap_or_default().to_string_lossy();
+    let record = evaluate_tracks(
+        &sequence,
+        &read_track(estimate)?,
+        &read_track(reference)?,
+        alignment,
+        interval_ns,
+    )
+    .map_err(|error| format!("{error:?}"))?;
+    let mut output = io::stdout().lock();
+    write_metrics_csv(&mut output, &[record]).map_err(|error| format!("{error:?}"))?;
+    io::Write::flush(&mut output)?;
+    Ok(())
+}
+fn read_track(path: &Path) -> Result<Vec<TimedPose>, String> {
+    let context = |error: &dyn std::fmt::Display| format!("{}: {error}", path.display());
+    let file = File::open(path).map_err(|error| context(&error))?;
+    read_poses(BufReader::new(file)).map_err(|error| context(&error))
+}
 fn run() -> Result<(), Box<dyn Error>> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if let Some((command, rest)) = args.split_first() {
+        if command == "evaluate" {
+            return evaluate(rest);
+        }
+    }
     let period_ns = match args.as_slice() {
         [command] if command == "replay" => Some(None),
         [command, option, value] if command == "replay" && option == "--image-period-ns" => value
