@@ -89,6 +89,7 @@ fn malformed_pose_files_return_typed_errors() {
     let cut = &row[..row.len() - 1];
     let cut_header = &header[..header.len() - "r22".len()];
     let record = "InvalidRecord { line: 2 }";
+    let improper = "InvalidPose { line: 2, error: InvalidParameter }";
     for (name, input, error) in [
         ("empty input", Vec::new(), "InvalidHeader"),
         ("cut header", cut_header.into(), "InvalidHeader"),
@@ -104,6 +105,16 @@ fn malformed_pose_files_return_typed_errors() {
             "cut second row",
             file(&format!("{row}\n{cut}")),
             "InvalidRecord { line: 3 }",
+        ),
+        (
+            "reflected rotation",
+            file("1,0,0,0,1,0,0,0,1,0,0,0,-1"),
+            improper,
+        ),
+        (
+            "rotation scaled by two",
+            file("1,0,0,0,2,0,0,0,2,0,0,0,2"),
+            improper,
         ),
     ] {
         check(name, Some(error.to_string()), || {
