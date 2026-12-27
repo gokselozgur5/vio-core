@@ -46,6 +46,12 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Check the commit messages for closing keywords
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: git log --format=%B "$BASE..$HEAD" | bash .github/scripts/closing-keywords.sh
       - name: Test each commit of the pull request
         shell: bash
         env:
