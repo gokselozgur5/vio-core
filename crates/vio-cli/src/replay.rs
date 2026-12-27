@@ -19,48 +19,12 @@ pub(crate) fn delta_at_time(
         time if time == start.timestamp_ns => motion.delta(),
         _ => {
             let mut partial = motion.clone();
-            let boundary = interpolated(start, end, timestamp_ns);
-            partial.integrate(&[start, boundary])?;
+            let samples = [start, end];
+            let (before, _) = vio_imu::ImageSpan::new(&samples)?.split_at(timestamp_ns)?;
+            before.integrate(&mut partial)?;
             partial.delta()
         }
     })
-}
-
-// The measurement at a time inside an interval, on the line between its ends.
-fn interpolated(
-    start: vio_imu::MotionSample<f64>,
-    end: vio_imu::MotionSample<f64>,
-    timestamp_ns: i64,
-) -> vio_imu::MotionSample<f64> {
-    let part = (timestamp_ns - start.timestamp_ns) as f64;
-    let weight = part / (end.timestamp_ns - start.timestamp_ns) as f64;
-    let mix = |from: vio_math::Vec3<f64>, to: vio_math::Vec3<f64>| {
-        let (from, to) = (from.into_rows(), to.into_rows());
-        vio_math::Vec3::from_rows(core::array::from_fn(|i| {
-            // The weighted sum can round a held reading past a sensor limit.
-            if from[i][0] == to[i][0] {
-                [from[i][0]]
-            } else {
-                let (from, to) = (from[i][0], to[i][0]);
-                let value = (1.0 - weight) * from + weight * to;
-                let (low, high) = if from <= to { (from, to) } else { (to, from) };
-                // The sum rounds twice and can leave the interval.
-                // Plain comparisons let a NaN through to integrate.
-                [if value > high {
-                    high
-                } else if value < low {
-                    low
-                } else {
-                    value
-                }]
-            }
-        }))
-    };
-    vio_imu::MotionSample {
-        timestamp_ns,
-        angular_velocity: mix(start.angular_velocity, end.angular_velocity),
-        acceleration: mix(start.acceleration, end.acceleration),
-    }
 }
 
 pub(crate) fn pose_from_delta(
