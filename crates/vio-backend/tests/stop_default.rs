@@ -191,6 +191,17 @@ fn default_options_stall_at_round_off_cost() {
 }
 
 #[test]
+fn default_options_stall_at_round_off_cost_from_a_close_start() {
+    let mut offset = [0.0; 15];
+    offset[1] = 1e-5;
+    let options = LmOptions::default();
+    let (stop, trials, cost) = solve_noisy(options, offset, 0.0);
+    assert_eq!(stop, LmStop::Stalled, "{trials} trials at cost {cost}");
+    assert!(trials < options.max_trials, "{trials} trials");
+    assert!(cost <= 1e-24, "cost {cost}");
+}
+
+#[test]
 fn large_first_cost_does_not_make_rejected_trials_negligible() {
     let x1 = 1.0 / 1.001;
     let mut window = KeyframeWindow::<1>::new();
