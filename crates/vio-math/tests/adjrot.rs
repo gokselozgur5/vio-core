@@ -139,3 +139,64 @@ macro_rules! checked_inputs {
 
 checked_inputs!(checked_inputs_f32, f32, core::f32::consts::TAU);
 checked_inputs!(checked_inputs_f64, f64, core::f64::consts::TAU);
+
+type Entries = [[f64; 3]; 3];
+
+/// Left Jacobian from a long series below 0.3 rad and the closed form above.
+fn reference(phi: [f64; 3]) -> Entries {
+    let [x, y, z] = phi;
+    let t = x.hypot(y).hypot(z);
+    let (a, b) = if t < 0.3 {
+        let (mut a, mut b, mut term) = (0.0, 0.0, 0.5);
+        for k in 0..8 {
+            let n = f64::from(2 * k);
+            a += term;
+            b += term / (n + 3.0);
+            term *= -t * t / ((n + 3.0) * (n + 4.0));
+        }
+        (a, b)
+    } else {
+        let sin_half = (0.5 * t).sin();
+        (
+            2.0 * sin_half * sin_half / (t * t),
+            (t - t.sin()) / (t * t * t),
+        )
+    };
+    let skew = [[0.0, -z, y], [z, 0.0, -x], [-y, x, 0.0]];
+    std::array::from_fn(|i| {
+        std::array::from_fn(|j| {
+            let square: f64 = (0..3).map(|k| skew[i][k] * skew[k][j]).sum();
+            f64::from(u8::from(i == j)) + a * skew[i][j] + b * square
+        })
+    })
+}
+
+fn inverse(m: Entries) -> Entries {
+    let cofactor = |i: usize, j: usize| {
+        let [r, s] = [(i + 1) % 3, (i + 2) % 3];
+        let [c, d] = [(j + 1) % 3, (j + 2) % 3];
+        m[r][c] * m[s][d] - m[r][d] * m[s][c]
+    };
+    let det: f64 = (0..3).map(|j| m[0][j] * cofactor(0, j)).sum();
+    std::array::from_fn(|i| std::array::from_fn(|j| cofactor(j, i) / det))
+}
+
+#[test]
+fn jacobians_stay_within_rounding_of_a_long_series() {
+    let sweep = (0..=2000).map(|i| 1e-9 * 5e8_f64.powf(f64::from(i) / 2000.0));
+    for angle in sweep.chain([0.031249, 0.03125, 0.1249, 0.1251, 0.5]) {
+        let phi = [2.0, -3.0, 6.0].map(|component| angle * component / 7.0);
+        let rotation = Vec3::from_rows(phi.map(|component| [component]));
+        let expected = reference(phi);
+        for (actual, expected) in [
+            (So3::left_jacobian(&rotation), expected),
+            (So3::left_jacobian_inverse(&rotation), inverse(expected)),
+        ] {
+            let rows = actual.unwrap().into_rows();
+            for (actual, expected) in rows.iter().flatten().zip(expected.iter().flatten()) {
+                let error = (actual - expected).abs();
+                assert!(error <= 1e-14, "angle {angle:e}, error {error:e}");
+            }
+        }
+    }
+}
