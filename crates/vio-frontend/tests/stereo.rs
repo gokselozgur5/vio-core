@@ -69,3 +69,29 @@ fn rejects_covered_and_unsupported_features() {
         Err(StereoMatchError::Track(KltError::Sampling(_)))
     ));
 }
+
+#[test]
+fn keeps_bounds_inclusive_and_refuses_bad_values() {
+    let at = (33.2, 31.4);
+    let (left, right) = (rasterize(texture), rasterize(|x, y| texture(x + 4.35, y)));
+    let (mut a, mut b) = (Vec::new(), Vec::new());
+    let (left, right) = (pyramid(&left, &mut a), pyramid(&right, &mut b));
+    let run = |predicted, config| match_stereo(&left, &right, at, predicted, config);
+    let found = run(4.0, CONFIG).unwrap();
+    let mut config = CONFIG;
+    config.min_disparity = found.disparity;
+    config.max_disparity = found.disparity;
+    config.max_row_error = (found.right.1 - at.1).abs();
+    assert_eq!(run(4.0, config), Ok(found));
+    for (min, max) in [(0.0, 4.0), (5.0, 8.0)] {
+        (config.min_disparity, config.max_disparity) = (min, max);
+        assert_eq!(run(4.0, config), Err(StereoMatchError::DisparityOutOfRange));
+    }
+    let invalid = |error| Err(StereoMatchError::InvalidInput(error));
+    (config.min_disparity, config.max_disparity) = (5.0, 4.0);
+    assert_eq!(run(4.0, config), invalid(VioError::InvalidParameter));
+    config = CONFIG;
+    config.max_row_error = -1.0;
+    assert_eq!(run(4.0, config), invalid(VioError::InvalidParameter));
+    assert_eq!(run(f64::NAN, CONFIG), invalid(VioError::NonFiniteInput));
+}
