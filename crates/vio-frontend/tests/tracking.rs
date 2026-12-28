@@ -71,7 +71,7 @@ fn leaves_the_table_untouched_on_an_argument_error() {
 }
 
 #[test]
-fn removes_a_covered_track_that_the_forward_pass_accepts() {
+fn removes_a_covered_track_at_a_tight_and_a_loose_limit() {
     let before = rasterize(|x, y| {
         let local_x = if x < 34.0 { x - 21.0 } else { x - 45.0 };
         (35.0 + local_x.powi(2) + (y - 32.0).powi(2)).min(230.0)
@@ -96,6 +96,7 @@ fn removes_a_covered_track_that_the_forward_pass_accepts() {
     let (x, y) = table.get(visible).unwrap().position();
     assert!((x - 47.0).hypot(y - 32.0) < 0.01);
 
-    // The covered patch returns more than one pixel off, within a loose limit.
-    assert_eq!(advance_tracks(&mut loose, &reference, &target, 2.0), Ok(2));
+    // The forward pass rejects the covered patch, so a loose limit drops it too.
+    assert_eq!(advance_tracks(&mut loose, &reference, &target, 2.0), Ok(1));
+    assert!(loose.get(covered).is_none());
 }
