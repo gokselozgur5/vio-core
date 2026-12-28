@@ -1,4 +1,5 @@
 use crate::TimedPose;
+use std::fmt;
 use vio_math::{estimate_similarity, Se3, Sim3, So3, Vec3, VioError};
 
 /// Why two pose tracks could not be aligned.
@@ -10,6 +11,20 @@ pub enum AlignError {
     Unobservable,
     Rotation(VioError),
 }
+
+impl fmt::Display for AlignError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::LengthMismatch => f.write_str("the tracks differ in length"),
+            Self::TooFewPoses => f.write_str("too few poses to align"),
+            Self::NonFiniteInput => f.write_str("non-finite input"),
+            Self::Unobservable => f.write_str("the alignment is not observable"),
+            Self::Rotation(error) => write!(f, "rotation failed: {error:?}"),
+        }
+    }
+}
+
+impl std::error::Error for AlignError {}
 
 impl From<VioError> for AlignError {
     fn from(error: VioError) -> Self {
