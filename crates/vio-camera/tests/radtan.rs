@@ -395,3 +395,29 @@ fn unproject_accepts_a_root_where_distorted_terms_cancel() {
         assert!((c - 1.0 / norm).abs() <= 1e-12);
     }
 }
+
+#[test]
+fn unproject_recovers_rays_almost_perpendicular_to_the_axis() {
+    fn check<T>(one: T, k: [T; 4], y: T, expected: [T; 3], tolerance: T)
+    where
+        T: vio_math::Scalar + std::fmt::Debug + PartialOrd + std::ops::Sub<Output = T>,
+        T: std::ops::Add<Output = T> + std::ops::Mul<Output = T> + std::ops::Div<Output = T>,
+    {
+        let camera = Pinhole::new(one, one, T::ZERO, T::ZERO).unwrap();
+        let lens = RadTan::new(k).unwrap();
+        let point = Vec3::from_rows([[T::ZERO], [y], [one]]);
+        let pixel = lens.project(&camera, &point).unwrap();
+        let ray = lens.unproject(&camera, &pixel).expect("root").into_rows();
+        for ([actual], expected) in ray.into_iter().zip(expected) {
+            assert!((actual - expected).abs() <= tolerance, "{y:?}: {actual:?}");
+        }
+    }
+    for k in [[-0.28_f32, 0.074, 0.0, 0.0], [0.1, 0.01, 0.0, 0.0]] {
+        for y in [2e4_f32, 1e5] {
+            check(1.0, k, y, [0.0, 1.0, 1.0 / y], 1e-6);
+        }
+    }
+    for k in [[-0.28_f64, 0.074, 0.0, 0.0], [0.1, 0.01, 0.0, 0.0]] {
+        check(1.0, k, 1e12, [0.0, 1.0, 1e-12], 1e-14);
+    }
+}
