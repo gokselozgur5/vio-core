@@ -77,6 +77,14 @@ macro_rules! impl_scalar {
 impl_scalar!(f32);
 impl_scalar!(f64);
 
+/// Returns a finite value unchanged, rejecting NaN and infinity.
+pub(crate) fn finite<T: Scalar>(value: T) -> Result<T, crate::VioError> {
+    value
+        .is_finite()
+        .then_some(value)
+        .ok_or(crate::VioError::NonFiniteInput)
+}
+
 /// Computes a square root, rejecting non-finite input and negative radicands.
 pub fn checked_sqrt<T: Scalar>(value: T) -> Result<T, crate::VioError> {
     if !value.is_finite() {

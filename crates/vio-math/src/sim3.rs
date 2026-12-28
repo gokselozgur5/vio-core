@@ -1,3 +1,4 @@
+use crate::scalar::finite;
 use crate::so3::checked_apply;
 use crate::{Matrix, Scalar, So3, Vec3, VioError};
 use core::ops::{Add, Div, Mul, Neg, Sub};
@@ -47,13 +48,6 @@ macro_rules! impl_scale_ops {
 
 impl_scale_ops!(f32);
 impl_scale_ops!(f64);
-
-fn finite<T: Scalar>(value: T) -> Result<T, VioError> {
-    value
-        .is_finite()
-        .then_some(value)
-        .ok_or(VioError::NonFiniteInput)
-}
 
 fn scale_gain<T>(sigma: T) -> Result<T, VioError>
 where

@@ -1,3 +1,4 @@
+use crate::scalar::finite;
 use crate::{checked_sqrt, Matrix, Scalar, VioError};
 use core::ops::{Add, Div, Mul, Sub};
 
@@ -122,11 +123,4 @@ where
     pub fn lower(&self) -> &Matrix<T, N, N> {
         &self.0
     }
-}
-
-fn finite<T: Scalar>(value: T) -> Result<T, VioError> {
-    value
-        .is_finite()
-        .then_some(value)
-        .ok_or(VioError::NonFiniteInput)
 }

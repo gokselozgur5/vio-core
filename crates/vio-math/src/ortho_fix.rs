@@ -1,12 +1,6 @@
+use crate::scalar::finite;
 use crate::{Matrix, Scalar, So3, VioError};
 use core::ops::{Add, Div, Mul, Neg, Sub};
-
-fn finite<T: Scalar>(value: T) -> Result<T, VioError> {
-    value
-        .is_finite()
-        .then_some(value)
-        .ok_or(VioError::NonFiniteInput)
-}
 
 fn determinant<T: Scalar + Add<Output = T> + Sub<Output = T> + Mul<Output = T>>(
     r: [[T; 3]; 3],
