@@ -78,14 +78,22 @@ fn rejects_an_oversized_update_and_a_stationary_photometric_mismatch() {
 }
 
 #[test]
-fn rejects_windows_without_complete_bilinear_support() {
-    let pixels = rasterize(texture);
-    let pyramid = [GrayImage::new(&pixels, SIZE, SIDE).unwrap()];
+fn tracks_windows_across_the_border_and_refuses_outside_centers() {
+    let (dx, dy) = (1.35, -0.65);
+    let before = rasterize(texture);
+    let after = rasterize(|x, y| texture(x - dx, y - dy));
+    let reference = [GrayImage::new(&before, SIZE, SIDE).unwrap()];
+    let target = [GrayImage::new(&after, SIZE, SIDE).unwrap()];
     let center = (33.5, 33.5);
-    for border in [(3.99, center.1), (center.0, (SIDE - 5) as f64)] {
-        for (reference, target) in [(border, center), (center, border)] {
+    for at in [(3.99, center.1), (center.0, (SIDE - 5) as f64)] {
+        let (x, y) = track(&reference, &target, at, at).unwrap();
+        assert!((x - (at.0 + dx)).abs() < 0.12, "{at:?}: x={x}");
+        assert!((y - (at.1 + dy)).abs() < 0.12, "{at:?}: y={y}");
+    }
+    for outside in [(-0.5, center.1), (center.0, SIDE as f64 - 0.5)] {
+        for (from, to) in [(outside, center), (center, outside)] {
             assert_eq!(
-                track(&pyramid, &pyramid, reference, target),
+                track(&reference, &target, from, to),
                 Err(KltError::Sampling(PatchError::IncompleteSupport))
             );
         }
