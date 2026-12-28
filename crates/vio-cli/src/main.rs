@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
-use std::{error::Error, ffi::OsString, fs::File, io, io::BufReader, num::NonZeroU64};
+use std::{error::Error, ffi::OsString, fs::File, io, io::BufReader, io::Write, num::NonZeroU64};
 use std::{path::Path, process::ExitCode};
+use vio_cli::{compare_reports, read_metrics_csv, SequenceMetrics};
 use vio_cli::{evaluate_tracks, read_poses, write_metrics_csv, write_metrics_json};
 use vio_cli::{parse_frame, parse_imu, replay, require_clean_streams, write_poses};
 use vio_cli::{Alignment, TimedPose};
@@ -10,6 +11,7 @@ const USAGE: &str = concat!(
     "imu T WX WY WZ AX AY AZ (ns, rad/s, m/s²)\n",
     "frame T WIDTH HEIGHT PIXEL... (ns, decimal grayscale bytes in row order)\n",
     "       vio-cli evaluate ESTIMATE REFERENCE se3|sim3 INTERVAL_NS [--json]\n",
+    "       vio-cli compare BASELINE CANDIDATE (CSV metrics as written by evaluate)\n",
     "ESTIMATE and REFERENCE are CSV files as written by replay"
 );
 /// Summarizes the first trajectory file against the second on standard output.
@@ -56,11 +58,49 @@ fn read_track(path: &Path) -> Result<Vec<TimedPose>, String> {
     let file = File::open(path).map_err(|error| context(&error))?;
     read_poses(BufReader::new(file)).map_err(|error| context(&error))
 }
+/// Prints what changed from the first metrics file to the second.
+fn compare(args: &[OsString]) -> Result<(), Box<dyn Error>> {
+    let [baseline, candidate] = args else {
+        return Err(USAGE.into());
+    };
+    let baseline = read_report(Path::new(baseline))?;
+    let report = compare_reports(&baseline, &read_report(Path::new(candidate))?)?;
+    let mut output = io::stdout().lock();
+    for change in &report.changes {
+        writeln!(
+            output,
+            "{:?} ate_rmse_m={} rpe_translation_rmse_m={} rpe_rotation_rmse_rad={}",
+            change.sequence,
+            change.ate_rmse_m,
+            change.rpe_translation_rmse_m,
+            change.rpe_rotation_rmse_rad
+        )?;
+    }
+    for (names, status) in [
+        (&report.only_in_baseline, "only_in_baseline"),
+        (&report.only_in_candidate, "only_in_candidate"),
+        (&report.not_comparable, "not_comparable"),
+    ] {
+        for name in names {
+            writeln!(output, "{name:?} {status}")?;
+        }
+    }
+    output.flush()?;
+    Ok(())
+}
+fn read_report(path: &Path) -> Result<Vec<SequenceMetrics>, String> {
+    let name = path.display();
+    let text = std::fs::read_to_string(path).map_err(|error| format!("{name}: {error}"))?;
+    read_metrics_csv(&text).map_err(|error| format!("{name}: {error:?}"))
+}
 fn run() -> Result<(), Box<dyn Error>> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     if let Some((command, rest)) = args.split_first() {
         if command == "evaluate" {
             return evaluate(rest);
+        }
+        if command == "compare" {
+            return compare(rest);
         }
     }
     let period_ns = match args.as_slice() {
