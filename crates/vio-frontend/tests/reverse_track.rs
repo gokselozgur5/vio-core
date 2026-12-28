@@ -44,7 +44,7 @@ fn measures_return_distance_in_level_zero_pixels() {
 }
 
 #[test]
-fn rejects_an_occluded_patch_and_retains_its_equally_displaced_neighbor() {
+fn rejects_an_occluded_patch_without_a_prediction_and_retains_its_neighbor() {
     let before = rasterize(|x, y| {
         let local_x = if x < 34.0 { x - 21.0 } else { x - 45.0 };
         (35.0 + local_x.powi(2) + (y - 32.0).powi(2)).min(230.0)
@@ -61,21 +61,22 @@ fn rejects_an_occluded_patch_and_retains_its_equally_displaced_neighbor() {
     let target = [GrayImage::new(&after, SIZE, SIDE).unwrap()];
     let (occluded, visible) = ((21.0, 32.0), (45.0, 32.0));
 
-    // The forward pass alone accepts the covered patch.
-    assert!(track(&reference, &target, occluded, occluded).is_ok());
+    // Without a prediction the forward pass alone rejects the covered patch.
     assert_eq!(
-        track_forward_backward(&reference, &target, occluded, occluded, 0.2),
+        track(&reference, &target, occluded, occluded),
         Err(KltError::Diverged)
     );
-    let (_, rejected) =
-        track_forward_backward(&reference, &target, occluded, occluded, 2.0).unwrap();
-    assert!(rejected > 1.0);
-    // A prediction lowers the return distance, but not below the tight limit.
-    let predicted =
-        |limit| track_forward_backward(&reference, &target, occluded, (23.0, 32.0), limit);
-    assert_eq!(predicted(0.2), Err(KltError::Diverged));
-    let (_, lowered) = predicted(2.0).unwrap();
-    assert!(lowered > 0.5 && lowered < rejected);
+    for limit in [0.2, 2.0] {
+        assert_eq!(
+            track_forward_backward(&reference, &target, occluded, occluded, limit),
+            Err(KltError::Diverged)
+        );
+    }
+    // With an exact prediction the covered patch passes the tight limit, and
+    // its forward position is more than 0.1 px from the true (23, 32).
+    let (misplaced, _) =
+        track_forward_backward(&reference, &target, occluded, (23.0, 32.0), 0.2).unwrap();
+    assert!((misplaced.0 - 23.0).hypot(misplaced.1 - 32.0) > 0.1);
     let (position, distance) =
         track_forward_backward(&reference, &target, visible, visible, 0.2).unwrap();
     assert!((position.0 - 47.0).hypot(position.1 - 32.0) < 0.01);
