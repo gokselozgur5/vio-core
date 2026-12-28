@@ -7,9 +7,10 @@ use vio_cli::{Alignment, TimedPose};
 use vio_cli::{DatasetAuditError, DatasetAuditReport, Frame, RecordError};
 const USAGE: &str = concat!(
     "usage: vio-cli replay [--image-period-ns N] < INPUT\n",
-    "       vio-cli evaluate ESTIMATE REFERENCE se3|sim3 INTERVAL_NS [--json]\n",
     "imu T WX WY WZ AX AY AZ (ns, rad/s, m/s²)\n",
-    "frame T WIDTH HEIGHT PIXEL... (ns, decimal grayscale bytes in row order)"
+    "frame T WIDTH HEIGHT PIXEL... (ns, decimal grayscale bytes in row order)\n",
+    "       vio-cli evaluate ESTIMATE REFERENCE se3|sim3 INTERVAL_NS [--json]\n",
+    "ESTIMATE and REFERENCE are CSV files as written by replay"
 );
 /// Summarizes the first trajectory file against the second on standard output.
 fn evaluate(args: &[OsString]) -> Result<(), Box<dyn Error>> {
