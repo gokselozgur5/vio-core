@@ -468,16 +468,24 @@ where
     /// Halves the target while the radial image of the half is not smaller
     /// than the target, so the result stays on the far side of the root.
     fn halved_start(&self, [x, y]: [T; 2]) -> [T; 2] {
-        const MAX_HALVINGS: usize = 128;
+        const MAX_HALVINGS: usize = 1024;
         let [k1, k2, _, _] = self.coefficients;
         let half_of_one = T::ONE / (T::ONE + T::ONE);
-        let target_r2 = x * x + y * y;
+        // Scaled, so the square of a large radius does not overflow.
+        let radius = |[x, y]: [T; 2]| {
+            let (x, y) = (x.abs(), y.abs());
+            let largest = if x > y { x } else { y };
+            let largest = if largest > T::ONE { largest } else { T::ONE };
+            let (x, y) = (x / largest, y / largest);
+            largest * (x * x + y * y).sqrt()
+        };
+        let target_radius = radius([x, y]);
         let mut estimate = [x, y];
         for _ in 0..MAX_HALVINGS {
             let half = estimate.map(|value| half_of_one * value);
             let r2 = half[0] * half[0] + half[1] * half[1];
             let factor = T::ONE + r2 * (k1 + r2 * k2);
-            if r2 * factor * factor < target_r2 {
+            if radius(half) * factor.abs() < target_radius {
                 break;
             }
             estimate = half;
