@@ -123,3 +123,24 @@ fn csv_reads_back_and_refuses_another_unit() {
         Err(MetricsError::InvalidValue)
     ));
 }
+
+#[test]
+fn csv_reads_back_a_quoted_name_and_refuses_a_broken_one() {
+    let mut record = sample();
+    record.sequence = "a,b\n\"c\"".to_string();
+    let mut csv = Vec::new();
+    write_metrics_csv(&mut csv, std::slice::from_ref(&record)).unwrap();
+    let csv = String::from_utf8(csv).unwrap();
+    assert_eq!(read_metrics_csv(&csv).unwrap(), [record]);
+    for broken in [
+        csv.trim_end().to_string(),
+        csv.replace("\"\"\",", "\"\"\"x,"),
+        csv.replace("\"\"\",", "\"\","),
+        csv.replace(",1\n", ",1,\n"),
+    ] {
+        assert!(matches!(
+            read_metrics_csv(&broken),
+            Err(MetricsError::InvalidValue)
+        ));
+    }
+}
