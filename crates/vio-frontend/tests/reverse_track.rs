@@ -220,21 +220,24 @@ fn rejects_alternation_above_the_step_or_intensity_limit() {
 }
 
 #[test]
-fn rejects_wide_alternation_at_a_coarse_level() {
-    // Only the coarse target level is offset, so level zero cannot reject it.
-    let pixels = blob(32.0);
-    let brighter = pixels.map(|pixel| pixel + 15);
-    let mut storage = vec![0; pyramid_len(SIZE, 2).unwrap()];
-    let mut brighter_storage = storage.clone();
-    let level = |pixels, storage| {
-        let base = GrayImage::new(pixels, SIZE, SIDE).unwrap();
-        build_pyramid(base, 2, storage).unwrap().collect::<Vec<_>>()
-    };
-    let reference = level(&pixels, &mut storage);
-    let brighter = level(&brighter, &mut brighter_storage);
-    let target = [reference[0], brighter[1]];
-    let at = (32.0, 32.0);
-    assert_eq!(track(&reference, &target, at, at), Err(KltError::Diverged));
+fn does_not_take_the_midpoint_of_a_wide_alternation_at_a_coarse_level() {
+    // Both levels double the contrast about their own centre. At level one the
+    // start is 0.25 px off, so the steps alternate by 0.5 px and the start
+    // itself is the last estimate. Level zero then starts 0.5 px off and
+    // alternates by 1 px. The midpoint would have ended at the true position.
+    let fine = blob(32.0);
+    let coarse: [u8; 34 * 34] = core::array::from_fn(|i| {
+        let (x, y) = ((i % 34) as f64, (i / 34) as f64);
+        (35.0 + (x - 16.0).powi(2) + (y - 16.0).powi(2)).min(230.0) as u8
+    });
+    let (fine_after, coarse_after) = (fine.map(doubled), coarse.map(doubled));
+    let level = |pixels, side| GrayImage::new(pixels, (side, side), side).unwrap();
+    let reference = [level(&fine[..], SIDE), level(&coarse[..], 34)];
+    let target = [level(&fine_after[..], SIDE), level(&coarse_after[..], 34)];
+    assert_eq!(
+        track(&reference, &target, (32.0, 32.0), (32.5, 32.0)),
+        Err(KltError::Diverged)
+    );
 }
 
 #[test]
