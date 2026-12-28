@@ -1,6 +1,6 @@
 use vio_frontend::patch::{
-    sample_bilinear, sample_intensity, sample_patch, sample_reflected_intensity, PatchError,
-    PatchSample,
+    sample_bilinear, sample_intensity, sample_patch, sample_reflected, sample_reflected_intensity,
+    PatchError, PatchSample,
 };
 use vio_frontend::pyramid::GrayImage;
 
@@ -159,4 +159,23 @@ fn reflects_intensity_about_the_edge_pixels() {
         assert_eq!(at(beyond.0, beyond.1), refused, "{beyond:?}");
     }
     assert_eq!(at(f64::NAN, 0.0), Err(PatchError::NonFiniteOrigin));
+}
+
+#[test]
+fn keeps_a_zero_derivative_along_a_one_pixel_axis() {
+    let pixels = [5, 9, 20];
+    for size in [(1, 3), (3, 1)] {
+        let image = GrayImage::new(&pixels, size, size.0).unwrap();
+        for along in [-3.5, 0.0, 1.0, 7.5] {
+            let at = if size.0 == 1 {
+                (2.5, along)
+            } else {
+                (along, 2.5)
+            };
+            let sample = sample_reflected(image, at).unwrap();
+            let across = if size.0 == 1 { sample.dx } else { sample.dy };
+            assert_eq!(across, 0.0, "{size:?} {at:?}");
+            assert_eq!(sample_reflected_intensity(image, at), Ok(sample.intensity));
+        }
+    }
 }

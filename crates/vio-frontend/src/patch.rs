@@ -98,6 +98,24 @@ pub fn sample_reflected_intensity(image: GrayImage<'_>, at: (f64, f64)) -> Resul
     Ok((1.0 - v) * (a + u * (b - a)) + v * (c + u * (d - c)))
 }
 
+/// Like [`sample_bilinear`] for a position on or beyond the image border.
+///
+/// The intensity is that of [`sample_reflected_intensity`]. A pixel beyond the
+/// image contributes a zero derivative.
+pub fn sample_reflected(image: GrayImage<'_>, at: (f64, f64)) -> Result<PatchSample, PatchError> {
+    let (corners, (u, v)) = reflected_cell(image, at)?;
+    let blend = |[a, b, c, d]: [f64; 4]| (1.0 - v) * (a + u * (b - a)) + v * (c + u * (d - c));
+    let slopes = corners.map(|(at, inside)| match inside {
+        true => central(image, at),
+        false => (0.0, 0.0),
+    });
+    Ok(PatchSample {
+        intensity: blend(corners.map(|((x, y), _)| f64::from(image.row(y).unwrap()[x]))),
+        dx: blend(slopes.map(|slope| slope.0)),
+        dy: blend(slopes.map(|slope| slope.1)),
+    })
+}
+
 fn interpolate(image: GrayImage<'_>, (x, y): (usize, usize), (u, v): (f64, f64)) -> PatchSample {
     let top = image.row(y).unwrap();
     let bottom = image.row(y + 1).unwrap();
@@ -119,8 +137,12 @@ fn central(image: GrayImage<'_>, (x, y): (usize, usize)) -> (f64, f64) {
     let at = |x: usize, y: usize| f64::from(image.row(y).unwrap()[x]);
     let near = |i: usize, n: usize| {
         (
-            if i == 0 { 1 } else { i - 1 },
-            (i + 1).min(n - 1) - usize::from(i + 1 == n),
+            if i == 0 { 1.min(n - 1) } else { i - 1 },
+            if i + 1 == n {
+                i.saturating_sub(1)
+            } else {
+                i + 1
+            },
         )
     };
     let ((left, right), (up, down)) = (near(x, width), near(y, height));
