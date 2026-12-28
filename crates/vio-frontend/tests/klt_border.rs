@@ -111,7 +111,7 @@ fn keeps_diverged_when_the_retry_after_a_skipped_level_fails() {
     let (mut a, mut b) = (storage(), storage());
     let reference = pyramid(&image(0.0), &mut a);
     let target = pyramid(&image(7.0), &mut b);
-    let result = track_forward_backward(&reference, &target, (220.0, 460.0), (220.0, 472.0), 0.5);
+    let result = track_forward_backward(&reference, &target, (14.0, 120.0), (14.0, 144.0), 0.5);
     assert_eq!(result, Err(KltError::Diverged));
 }
 
