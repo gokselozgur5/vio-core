@@ -153,13 +153,14 @@ fn keeps_a_fast_border_track_when_the_retry_from_the_forward_endpoint_diverges()
 
 #[test]
 fn converges_when_steps_alternate_around_a_pixel_center() {
-    for (start, end) in [(32.0, 32.25), (24.0, 22.25)] {
-        let (before, after) = (blob(start), blob(end));
+    // Doubled contrast makes a start 0.04 px off alternate by 0.08 px.
+    for center in [32.0, 24.0] {
+        let (before, after) = (blob(center), blob(center).map(doubled));
         let reference = [GrayImage::new(&before, SIZE, SIDE).unwrap()];
         let target = [GrayImage::new(&after, SIZE, SIDE).unwrap()];
-        let at = (start, 32.0);
-        let position = track(&reference, &target, at, at).unwrap();
-        assert!((position.0 - end).hypot(position.1 - 32.0) < 0.02);
+        let (at, start) = ((center, 32.0), (center + 0.04, 32.0));
+        let position = track(&reference, &target, at, start).unwrap();
+        assert!((position.0 - center).hypot(position.1 - 32.0) < 0.02);
     }
 }
 
