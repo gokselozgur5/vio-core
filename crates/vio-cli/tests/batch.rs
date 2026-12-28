@@ -1,7 +1,10 @@
 #![forbid(unsafe_code)]
 
 use std::collections::BTreeMap;
-use vio_cli::{evaluate_tracks, Alignment, AteError, EvaluateError, SequenceMetrics, TimedPose};
+use vio_cli::{
+    compare_reports, evaluate_tracks, Alignment, AteError, EvaluateError, SequenceMetrics,
+    TimedPose,
+};
 use vio_math::{Se3, So3, Vec3};
 
 const PATH: [[f64; 3]; 4] = [[0.0; 3], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [1.0, 1.0, 1.0]];
@@ -72,4 +75,17 @@ fn order_does_not_matter_and_a_failed_sequence_has_no_record() {
     let records = batch(&FIXTURES);
     assert_eq!(records, batch(&reversed));
     assert_eq!(records.keys().collect::<Vec<_>>(), ["double", "same"]);
+}
+
+#[test]
+fn a_missing_sequence_is_reported_as_missing_not_as_zero_error() {
+    let candidate: Vec<_> = batch(&FIXTURES).into_values().collect();
+    let mut baseline = candidate.clone();
+    let mut disjoint = evaluate("disjoint", 1.0, 0).unwrap();
+    disjoint.ate_rmse_m = 0.5;
+    baseline.push(disjoint);
+    let report = compare_reports(&baseline, &candidate).unwrap();
+    assert_eq!(report.only_in_baseline, ["disjoint"]);
+    let compared: Vec<_> = report.changes.iter().map(|c| &c.sequence).collect();
+    assert_eq!(compared, ["double", "same"]);
 }
