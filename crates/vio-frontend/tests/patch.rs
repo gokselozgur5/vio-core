@@ -1,5 +1,6 @@
 use vio_frontend::patch::{
-    sample_bilinear, sample_intensity, sample_patch, PatchError, PatchSample,
+    sample_bilinear, sample_intensity, sample_patch, sample_reflected_intensity, PatchError,
+    PatchSample,
 };
 use vio_frontend::pyramid::GrayImage;
 
@@ -137,4 +138,25 @@ fn samples_intensity_alone_with_the_support_of_bilinear_sampling() {
             "{at:?}"
         );
     }
+}
+
+#[test]
+fn reflects_intensity_about_the_edge_pixels() {
+    let pixels = [0, 3, 6, 9, 7, 10, 13, 16, 28, 31, 34, 37];
+    let image = GrayImage::new(&pixels, (4, 3), 4).unwrap();
+    let at = |x, y| sample_reflected_intensity(image, (x, y));
+    // Index -1 reads pixel 1, index 4 of four reads 2 and index 3 of three 1.
+    assert_eq!(at(-1.0, 0.0), Ok(3.0));
+    assert_eq!(at(-0.5, 0.0), Ok(1.5));
+    assert_eq!(at(4.0, 0.0), Ok(6.0));
+    assert_eq!(at(0.0, 3.0), Ok(7.0));
+    // The periods are six along x and four along y.
+    assert_eq!(at(6003.0, -4000.0), Ok(9.0));
+    assert_eq!(at(-6003.0, 4001.0), Ok(16.0));
+    assert!(at(9.9e8, -9.9e8).is_ok());
+    for beyond in [(1.1e9, 0.0), (0.0, -1.1e9)] {
+        let refused = Err(PatchError::IncompleteSupport);
+        assert_eq!(at(beyond.0, beyond.1), refused, "{beyond:?}");
+    }
+    assert_eq!(at(f64::NAN, 0.0), Err(PatchError::NonFiniteOrigin));
 }
