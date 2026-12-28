@@ -5,7 +5,7 @@ use vio_ffi::{
 };
 
 const ZERO_SAMPLE: VioImuSample = VioImuSample {
-    timestamp_seconds: 0.,
+    timestamp_ns: 0,
     gyro_rad_per_sec: [0.; 3],
     accel_m_per_sec2: [0.; 3],
 };
@@ -34,12 +34,12 @@ const LEFT: Recording = Recording {
     },
     samples: [
         VioImuSample {
-            timestamp_seconds: 1.0,
+            timestamp_ns: 1_000_000_000,
             gyro_rad_per_sec: [0.1, 0.2, 0.3],
             accel_m_per_sec2: [0.4, 0.5, 9.81],
         },
         VioImuSample {
-            timestamp_seconds: 2.0,
+            timestamp_ns: 2_000_000_000,
             gyro_rad_per_sec: [0.0, 0.1, 0.0],
             accel_m_per_sec2: [0.0, 0.0, 9.81],
         },
@@ -57,12 +57,12 @@ const RIGHT: Recording = Recording {
     },
     samples: [
         VioImuSample {
-            timestamp_seconds: 3.0,
+            timestamp_ns: 3_000_000_000,
             gyro_rad_per_sec: [1.0, 0.0, 0.0],
             accel_m_per_sec2: [0.0, 1.0, 9.81],
         },
         VioImuSample {
-            timestamp_seconds: 4.5,
+            timestamp_ns: 4_500_000_000,
             gyro_rad_per_sec: [0.0, 0.0, 1.0],
             accel_m_per_sec2: [1.0, 0.0, 9.81],
         },
@@ -167,10 +167,10 @@ fn serial_handles_initialize_independently() {
     let left = options([1., 2., 3.]);
     let right = options([4., 5., 6.]);
     assert_eq!(LEFT.options.position, left.position);
-    assert_eq!(LEFT.samples[0].timestamp_seconds, 1.0);
+    assert_eq!(LEFT.samples[0].timestamp_ns, 1_000_000_000);
     assert_eq!(LEFT.pixels, [10, 20, 30, 40]);
     assert_eq!(RIGHT.options.position, right.position);
-    assert_eq!(RIGHT.samples[1].timestamp_seconds, 4.5);
+    assert_eq!(RIGHT.samples[1].timestamp_ns, 4_500_000_000);
     assert_eq!(RIGHT.pixels, [50, 60, 70, 80]);
     let left_trace = process(&LEFT);
     assert_eq!(first_mismatch(&left_trace, &expected(&LEFT)), None);
@@ -192,12 +192,12 @@ fn serial_recordings_match_independent_expected() {
         statuses: [VioStatus::Ok; 10],
         samples: [
             VioImuSample {
-                timestamp_seconds: 1.0,
+                timestamp_ns: 1_000_000_000,
                 gyro_rad_per_sec: [0.1, 0.2, 0.3],
                 accel_m_per_sec2: [0.4, 0.5, 9.81],
             },
             VioImuSample {
-                timestamp_seconds: 2.0,
+                timestamp_ns: 2_000_000_000,
                 gyro_rad_per_sec: [0.0, 0.1, 0.0],
                 accel_m_per_sec2: [0.0, 0.0, 9.81],
             },
@@ -211,12 +211,12 @@ fn serial_recordings_match_independent_expected() {
         statuses: [VioStatus::Ok; 10],
         samples: [
             VioImuSample {
-                timestamp_seconds: 3.0,
+                timestamp_ns: 3_000_000_000,
                 gyro_rad_per_sec: [1.0, 0.0, 0.0],
                 accel_m_per_sec2: [0.0, 1.0, 9.81],
             },
             VioImuSample {
-                timestamp_seconds: 4.5,
+                timestamp_ns: 4_500_000_000,
                 gyro_rad_per_sec: [0.0, 0.0, 1.0],
                 accel_m_per_sec2: [1.0, 0.0, 9.81],
             },

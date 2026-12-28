@@ -22,7 +22,7 @@ fn unwind_host_injects_failures_and_returns_stable_status() {
         row_stride_bytes: 1,
     };
     let sample = VioImuSample {
-        timestamp_seconds: 1.,
+        timestamp_ns: 1_000_000_000,
         gyro_rad_per_sec: [0.; 3],
         accel_m_per_sec2: [0.; 3],
     };

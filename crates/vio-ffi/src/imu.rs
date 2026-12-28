@@ -58,7 +58,7 @@ mod tests {
     use std::mem::MaybeUninit;
 
     const SAMPLE: VioImuSample = VioImuSample {
-        timestamp_seconds: 1.25,
+        timestamp_ns: 1_250_000_000,
         gyro_rad_per_sec: [1., 2., 3.],
         accel_m_per_sec2: [4., 5., 6.],
     };
@@ -76,7 +76,7 @@ mod tests {
             first: SAMPLE,
             gap: MaybeUninit::uninit(),
             last: VioImuSample {
-                timestamp_seconds: 4.5,
+                timestamp_ns: 4_500_000_000,
                 gyro_rad_per_sec: [7., 8., 9.],
                 accel_m_per_sec2: [10., 11., 12.],
             },

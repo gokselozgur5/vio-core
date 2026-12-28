@@ -24,7 +24,7 @@ enum {
  * status to be observable. Targets built with panic=abort terminate the
  * process on panic and never return VIO_PANIC. */
 
-#define VIO_ABI_VERSION UINT32_C(1)
+#define VIO_ABI_VERSION UINT32_C(2)
 
 /* Query the loaded library or check the caller's revision before creating a
  * handle. The query returns zero on a caught unwind. The check returns VIO_OK
@@ -64,7 +64,7 @@ typedef struct {
 } VioGrayImageView;
 
 typedef struct {
-    double timestamp_seconds;
+    int64_t timestamp_ns;
     double gyro_rad_per_sec[3];
     double accel_m_per_sec2[3];
 } VioImuSample;
@@ -85,7 +85,7 @@ typedef struct {
 VioStatus vio_gray_image_read(const VioGrayImageView *view, size_t x, size_t y, uint8_t *out);
 
 /* The sample stride must be at least sizeof(VioImuSample) and a multiple of
- * its alignment. The returned sample's timestamp and measurements must be finite. */
+ * its alignment. The returned sample's measurements must be finite. */
 VioStatus vio_imu_read(const VioImuView *view, size_t index, VioImuSample *out);
 
 /* required is writable and disjoint from out. Length includes the NUL.

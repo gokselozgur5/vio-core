@@ -67,7 +67,7 @@ pub struct VioGrayImageView {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct VioImuSample {
-    pub timestamp_seconds: f64,
+    pub timestamp_ns: i64,
     pub gyro_rad_per_sec: [f64; 3],
     pub accel_m_per_sec2: [f64; 3],
 }
@@ -83,10 +83,9 @@ pub struct VioImuView {
 }
 
 impl VioImuSample {
-    /// Returns whether the timestamp and all measurement components are finite.
+    /// Returns whether all measurement components are finite.
     pub fn is_finite(&self) -> bool {
-        self.timestamp_seconds.is_finite()
-            && self.gyro_rad_per_sec.iter().all(|value| value.is_finite())
+        self.gyro_rad_per_sec.iter().all(|value| value.is_finite())
             && self.accel_m_per_sec2.iter().all(|value| value.is_finite())
     }
 }

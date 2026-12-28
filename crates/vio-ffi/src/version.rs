@@ -1,6 +1,6 @@
 use crate::VioStatus;
 
-const ABI_VERSION: u32 = 1;
+const ABI_VERSION: u32 = 2;
 
 /// Returns the supported ABI revision without creating an estimator.
 /// A caught unwind returns zero, which is never a supported revision.
