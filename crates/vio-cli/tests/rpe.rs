@@ -62,3 +62,13 @@ fn rejects_a_zero_interval_and_skips_missing_measurements() {
     assert_eq!(report.rotation_residuals, vec![0.0]);
     assert_eq!(report.skipped, 2);
 }
+
+#[test]
+fn rejects_a_negative_interval() {
+    let track = [0, 1, 2, 3].map(|ns| pose(ns, [ns as f64, 0.0, 0.0], [0.0; 3]));
+    assert_eq!(
+        relative_pose_error(&track, &track, -1),
+        Err(RpeError::ZeroInterval)
+    );
+    assert!(relative_pose_error(&track, &track, 1).is_ok());
+}

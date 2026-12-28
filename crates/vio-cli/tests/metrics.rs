@@ -98,3 +98,13 @@ fn every_document_ends_with_exactly_one_line_break() {
     assert!(json.ends_with(b"]\n") && !json.ends_with(b"\n\n"));
     assert_eq!(empty, b"[]\n");
 }
+
+#[test]
+fn rejects_a_negative_rpe_interval() {
+    let mut record = sample();
+    record.rpe_interval_ns = -1;
+    assert!(matches!(
+        vio_cli::validate_metrics(&record),
+        Err(MetricsError::InvalidValue)
+    ));
+}
