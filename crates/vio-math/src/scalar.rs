@@ -1,7 +1,10 @@
+use core::ops::{Add, Div, Mul, Neg, Sub};
+
 mod private {
-    pub trait Sealed {}
-    impl Sealed for f32 {}
-    impl Sealed for f64 {}
+    pub trait Sealed {
+        fn widen(self) -> f64;
+        fn narrow(value: f64) -> Self;
+    }
 }
 
 /// An IEEE-754 scalar supported by the math primitives.
@@ -14,6 +17,26 @@ mod private {
 /// #[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
 /// struct External(f64);
 ///
+/// impl core::ops::Add for External {
+///     type Output = Self;
+///     fn add(self, rhs: Self) -> Self { Self(self.0 + rhs.0) }
+/// }
+/// impl core::ops::Sub for External {
+///     type Output = Self;
+///     fn sub(self, rhs: Self) -> Self { Self(self.0 - rhs.0) }
+/// }
+/// impl core::ops::Mul for External {
+///     type Output = Self;
+///     fn mul(self, rhs: Self) -> Self { Self(self.0 * rhs.0) }
+/// }
+/// impl core::ops::Div for External {
+///     type Output = Self;
+///     fn div(self, rhs: Self) -> Self { Self(self.0 / rhs.0) }
+/// }
+/// impl core::ops::Neg for External {
+///     type Output = Self;
+///     fn neg(self) -> Self { Self(-self.0) }
+/// }
 /// impl Scalar for External {
 ///     const ZERO: Self = Self(0.0);
 ///     const ONE: Self = Self(1.0);
@@ -28,7 +51,18 @@ mod private {
 ///     fn is_finite(self) -> bool { self.0.is_finite() }
 /// }
 /// ```
-pub trait Scalar: private::Sealed + Copy + PartialOrd + core::fmt::Debug + 'static {
+pub trait Scalar:
+    private::Sealed
+    + Copy
+    + PartialOrd
+    + core::fmt::Debug
+    + Add<Output = Self>
+    + Sub<Output = Self>
+    + Mul<Output = Self>
+    + Div<Output = Self>
+    + Neg<Output = Self>
+    + 'static
+{
     const ZERO: Self;
     const ONE: Self;
     const EPSILON: Self;
@@ -45,6 +79,16 @@ pub type EstimatorScalar = f64;
 
 macro_rules! impl_scalar {
     ($scalar:ty) => {
+        impl private::Sealed for $scalar {
+            fn widen(self) -> f64 {
+                f64::from(self)
+            }
+
+            fn narrow(value: f64) -> Self {
+                value as Self
+            }
+        }
+
         impl Scalar for $scalar {
             const ZERO: Self = 0.0;
             const ONE: Self = 1.0;
@@ -113,4 +157,19 @@ pub fn checked_atan2<T: Scalar>(y: T, x: T) -> Result<T, crate::VioError> {
         return Err(crate::VioError::InvalidParameter);
     }
     Ok(y.atan2(x))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Scalar;
+
+    fn expression<T: Scalar>(a: T, b: T, c: T, d: T) -> T {
+        -(a + b) * c / d
+    }
+
+    #[test]
+    fn scalar_bound_alone_offers_closed_arithmetic() {
+        assert_eq!(expression(1.0_f32, 2.0, 4.0, 8.0), -1.5);
+        assert_eq!(expression(1.0_f64, 2.0, 4.0, 8.0), -1.5);
+    }
 }
