@@ -58,7 +58,7 @@ fn rejects_a_vertical_shift_the_tracker_accepts() {
 }
 
 #[test]
-fn rejects_covered_and_unsupported_features() {
+fn rejects_covered_features_and_centers_outside_the_image() {
     let left = rasterize(texture);
     let covered = rasterize(|_, _| 60.0);
     let (mut a, mut b) = (Vec::new(), Vec::new());
@@ -67,8 +67,10 @@ fn rejects_covered_and_unsupported_features() {
         match_stereo(&left, &covered, (33.2, 31.4), 4.0, CONFIG),
         Err(StereoMatchError::Track(KltError::Diverged))
     );
+    let near = match_stereo(&left, &left, (2.0, 31.4), 0.0, CONFIG).unwrap();
+    assert!((near.right.0 - 2.0).hypot(near.right.1 - 31.4) < 0.1);
     assert!(matches!(
-        match_stereo(&left, &left, (2.0, 31.4), 0.0, CONFIG),
+        match_stereo(&left, &left, (-0.5, 31.4), 0.0, CONFIG),
         Err(StereoMatchError::Track(KltError::Sampling(_)))
     ));
 }
