@@ -80,14 +80,21 @@ fn returns_from_a_coarsest_level_narrower_than_a_window() {
             .map(|i| texture((i % 64) as f64 - dx, (i / 64) as f64).round() as u8)
             .collect()
     };
-    let (still, moved) = (render(0.0), render(10.0));
+    // The reference is flat from column 20 on, around the forward match.
+    let (mut still, moved) = (render(0.0), render(42.0));
+    for (i, pixel) in still.iter_mut().enumerate() {
+        if i % 64 >= 20 {
+            *pixel = 128;
+        }
+    }
     let len = pyramid_len(size, 4).unwrap();
     let (mut a, mut b) = (vec![0; len], vec![0; len]);
     let build = |pixels, out| build_pyramid(GrayImage::new(pixels, size, 64).unwrap(), 4, out);
     let reference: Vec<_> = build(&still, &mut a).unwrap().collect();
     let target: Vec<_> = build(&moved, &mut b).unwrap().collect();
-    // The estimate overshoots, so both earlier backward starts fail and reach the clamp.
-    let result = track_forward_backward(&reference, &target, (5.0, 40.0), (23.0, 40.0), 0.5);
+    // The predicted backward start, x = -0.5, is outside and the retry fails
+    // too, so the third start is built for the narrow level.
+    let result = track_forward_backward(&reference, &target, (3.0, 40.0), (48.5, 40.0), 0.5);
     assert!(result.is_err(), "{result:?}");
 }
 
