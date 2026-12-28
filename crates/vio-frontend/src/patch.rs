@@ -21,8 +21,11 @@ pub struct PatchSample {
 /// Samples intensity and its spatial derivatives in units per pixel.
 ///
 /// Integer coordinates are pixel centers, with x rightward and y downward.
-/// At integer coordinates the cell to the right and below defines the
-/// derivatives. All four pixels must be present even if a weight is zero.
+/// The derivatives are the bilinear blend, with the weights of the intensity,
+/// of the central differences at the four pixels of the cell. A neighbor
+/// beyond the image is the one reflected about the edge pixel, so the
+/// derivative across an edge is zero there. All four pixels of the cell must
+/// be present even if a weight is zero.
 pub fn sample_bilinear(
     image: GrayImage<'_>,
     (x, y): (f64, f64),
