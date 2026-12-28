@@ -144,3 +144,23 @@ fn csv_reads_back_a_quoted_name_and_refuses_a_broken_one() {
         ));
     }
 }
+
+#[test]
+fn csv_refuses_a_bare_quote_or_carriage_return() {
+    let mut csv = Vec::new();
+    write_metrics_csv(&mut csv, &[sample()]).unwrap();
+    let csv = String::from_utf8(csv).unwrap();
+    for name in ["s\"t", "s\rt"] {
+        let damaged = csv.replace("MH_01", name);
+        assert!(matches!(
+            read_metrics_csv(&damaged),
+            Err(MetricsError::InvalidValue)
+        ));
+        let mut record = sample();
+        record.sequence = name.to_string();
+        let mut quoted = Vec::new();
+        write_metrics_csv(&mut quoted, std::slice::from_ref(&record)).unwrap();
+        let quoted = String::from_utf8(quoted).unwrap();
+        assert_eq!(read_metrics_csv(&quoted).unwrap(), [record]);
+    }
+}
