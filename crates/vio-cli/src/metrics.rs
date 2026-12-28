@@ -125,6 +125,50 @@ fn csv_document(records: &[SequenceMetrics]) -> Result<String, MetricsError> {
     Ok(out)
 }
 
+fn csv_number<T: std::str::FromStr>(text: &str) -> Result<T, MetricsError> {
+    text.parse().map_err(|_| MetricsError::InvalidValue)
+}
+
+fn csv_record(fields: &[&str]) -> Result<SequenceMetrics, MetricsError> {
+    let [sequence, matched, discarded, skipped, alignment, scale, "m", "rad", ate, rpe_m, rpe_rad, interval] =
+        fields
+    else {
+        return Err(MetricsError::InvalidValue);
+    };
+    let record = SequenceMetrics {
+        sequence: sequence.to_string(),
+        matched: csv_number(matched)?,
+        discarded: csv_number(discarded)?,
+        skipped: csv_number(skipped)?,
+        alignment: match *alignment {
+            "se3" => Alignment::Se3,
+            "sim3" => Alignment::Sim3,
+            _ => return Err(MetricsError::InvalidValue),
+        },
+        scale: csv_number(scale)?,
+        ate_rmse_m: csv_number(ate)?,
+        rpe_translation_rmse_m: csv_number(rpe_m)?,
+        rpe_rotation_rmse_rad: csv_number(rpe_rad)?,
+        rpe_interval_ns: csv_number(interval)?,
+    };
+    validate_metrics(&record)?;
+    Ok(record)
+}
+
+/// Reads a document written by `write_metrics_csv` and validates every record.
+pub fn read_metrics_csv(text: &str) -> Result<Vec<SequenceMetrics>, MetricsError> {
+    let body = text
+        .strip_prefix(CSV_HEADER)
+        .and_then(|rest| rest.strip_prefix('\n'))
+        .ok_or(MetricsError::InvalidValue)?;
+    body.split_inclusive('\n')
+        .map(|line| {
+            let line = line.strip_suffix('\n').ok_or(MetricsError::InvalidValue)?;
+            csv_record(&line.split(',').collect::<Vec<_>>())
+        })
+        .collect()
+}
+
 fn json_string(value: &str) -> String {
     let mut out = String::from("\"");
     for ch in value.chars() {

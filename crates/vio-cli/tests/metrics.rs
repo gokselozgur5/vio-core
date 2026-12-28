@@ -1,7 +1,10 @@
 #![forbid(unsafe_code)]
 
 use std::io::{self, Write};
-use vio_cli::{write_metrics_csv, write_metrics_json, Alignment, MetricsError, SequenceMetrics};
+use vio_cli::{
+    read_metrics_csv, write_metrics_csv, write_metrics_json, Alignment, MetricsError,
+    SequenceMetrics,
+};
 
 fn sample() -> SequenceMetrics {
     SequenceMetrics {
@@ -105,6 +108,18 @@ fn rejects_a_negative_rpe_interval() {
     record.rpe_interval_ns = -1;
     assert!(matches!(
         vio_cli::validate_metrics(&record),
+        Err(MetricsError::InvalidValue)
+    ));
+}
+
+#[test]
+fn csv_reads_back_and_refuses_another_unit() {
+    let mut csv = Vec::new();
+    write_metrics_csv(&mut csv, &[sample()]).unwrap();
+    let csv = String::from_utf8(csv).unwrap();
+    assert_eq!(read_metrics_csv(&csv).unwrap(), [sample()]);
+    assert!(matches!(
+        read_metrics_csv(&csv.replace(",m,", ",mm,")),
         Err(MetricsError::InvalidValue)
     ));
 }
