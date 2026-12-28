@@ -39,8 +39,8 @@ macro_rules! impl_triangulate {
                 if max_gap < 0.0 {
                     return Err(VioError::InvalidParameter);
                 }
-                let first = Self::unit(&self.first)?;
-                let second = Self::unit(&rotation.act(&self.second)?)?;
+                let first = self.first.checked_unit()?;
+                let second = rotation.act(&self.second.checked_unit()?)?.checked_unit()?;
                 let normal = first.cross(&second)?;
                 let [[x], [y], [z]] = normal.into_rows();
                 let sine_squared = x * x + y * y + z * z;
@@ -70,14 +70,6 @@ macro_rules! impl_triangulate {
                     first_depth,
                     second_depth,
                 })
-            }
-
-            fn unit(ray: &Vec3<$scalar>) -> Result<Vec3<$scalar>, VioError> {
-                let length = ray.checked_norm()?;
-                if length == 0.0 {
-                    return Err(VioError::InvalidParameter);
-                }
-                Ok(Vec3::from_rows(ray.into_rows().map(|[v]| [v / length])))
             }
         }
     };
