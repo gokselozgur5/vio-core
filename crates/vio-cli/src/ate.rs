@@ -1,4 +1,5 @@
 use crate::{align_heading, align_rigid, align_similarity, AlignError, TimedPose};
+use std::fmt;
 use vio_math::{Sim3, Vec3};
 
 /// Why absolute trajectory error could not be computed.
@@ -10,6 +11,19 @@ pub enum AteError {
     /// The matched positions do not determine the requested alignment.
     Alignment(AlignError),
 }
+
+impl fmt::Display for AteError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::EmptyMatch => f.write_str("no timestamps match"),
+            Self::NonFiniteInput => f.write_str("non-finite input"),
+            Self::NonMonotonicTimestamp => f.write_str("timestamps do not increase"),
+            Self::Alignment(error) => write!(f, "alignment failed: {error}"),
+        }
+    }
+}
+
+impl std::error::Error for AteError {}
 
 /// How the estimate is moved into the reference frame before the residuals.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
