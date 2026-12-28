@@ -164,22 +164,6 @@ fn converges_when_steps_alternate_around_a_pixel_center() {
     }
 }
 
-#[test]
-fn keeps_a_tiny_blob_when_coarse_steps_alternate() {
-    let tiny = |cx: f64| {
-        rasterize(|x, y| 30.0 + 180.0 * (-((x - cx).powi(2) + (y - 32.0).powi(2)) / 6.0).exp())
-    };
-    for end in [25.5, 22.0] {
-        let (before, after) = (tiny(24.0), tiny(end));
-        let (mut before_levels, mut after_levels) = (Vec::new(), Vec::new());
-        let reference = pyramid(&before, &mut before_levels);
-        let target = pyramid(&after, &mut after_levels);
-        let at = (24.0, 32.0);
-        let position = track(&reference, &target, at, at).unwrap();
-        assert!((position.0 - end).hypot(position.1 - 32.0) < 0.02);
-    }
-}
-
 /// Doubles the contrast of a bowl whose values start at 35. Against the bowl,
 /// every step is then -2 times the error, so a start off by e alternates by 2e.
 fn doubled(pixel: u8) -> u8 {
@@ -222,12 +206,9 @@ fn rejects_alternation_above_the_step_or_intensity_limit() {
     }
 }
 
-#[test]
-fn does_not_take_the_midpoint_of_a_wide_alternation_at_a_coarse_level() {
-    // Both levels double the contrast about their own centre. At level one the
-    // start is 0.25 px off, so the steps alternate by 0.5 px and the start
-    // itself is the last estimate. Level zero then starts 0.5 px off and
-    // alternates by 1 px. The midpoint would have ended at the true position.
+/// Tracks (32, 32) through two levels that each double the contrast about their
+/// own centre, so the start is off by half as much at level one.
+fn track_doubled_levels(start: f64) -> Result<(f64, f64), KltError> {
     let fine = blob(32.0);
     let coarse: [u8; 34 * 34] = core::array::from_fn(|i| {
         let (x, y) = ((i % 34) as f64, (i / 34) as f64);
@@ -237,10 +218,23 @@ fn does_not_take_the_midpoint_of_a_wide_alternation_at_a_coarse_level() {
     let level = |pixels, side| GrayImage::new(pixels, (side, side), side).unwrap();
     let reference = [level(&fine[..], SIDE), level(&coarse[..], 34)];
     let target = [level(&fine_after[..], SIDE), level(&coarse_after[..], 34)];
-    assert_eq!(
-        track(&reference, &target, (32.0, 32.0), (32.5, 32.0)),
-        Err(KltError::Diverged)
-    );
+    track(&reference, &target, (32.0, 32.0), (start, 32.0))
+}
+
+#[test]
+fn takes_the_midpoint_of_a_narrow_alternation_at_a_coarse_level() {
+    // At level one the steps alternate by 0.2 px, within its bound of 0.25 px.
+    let position = track_doubled_levels(32.2).unwrap();
+    assert!((position.0 - 32.0).hypot(position.1 - 32.0) < 0.02);
+}
+
+#[test]
+fn does_not_take_the_midpoint_of_a_wide_alternation_at_a_coarse_level() {
+    // At level one the start is 0.25 px off, so the steps alternate by 0.5 px
+    // and the start itself is the last estimate. Level zero then starts 0.5 px
+    // off and alternates by 1 px. The midpoint would have ended at the true
+    // position.
+    assert_eq!(track_doubled_levels(32.5), Err(KltError::Diverged));
 }
 
 #[test]
