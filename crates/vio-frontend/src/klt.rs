@@ -1,4 +1,4 @@
-use crate::patch::{sample_bilinear, sample_patch, PatchError, PatchSample};
+use crate::patch::{sample_intensity, sample_patch, PatchError, PatchSample};
 use crate::pyramid::GrayImage;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,25 +51,21 @@ fn track_level(
         xy += sample.dx * sample.dy;
         yy += sample.dy * sample.dy;
     }
-    conditioned_determinant(xx, xy, yy)?;
+    let det = conditioned_determinant(xx, xy, yy)?;
 
     let mut previous = (0.0, 0.0);
     for _ in 0..24 {
-        let (mut xx, mut xy, mut yy, mut bx, mut by) = (0.0, 0.0, 0.0, 0.0, 0.0);
+        let (mut bx, mut by) = (0.0, 0.0);
         let mut squared_error = 0.0;
         for (index, a) in template.iter().enumerate() {
             let i = (index % SIDE) as f64 - radius;
             let j = (index / SIDE) as f64 - radius;
-            let b = sample_bilinear(target, (u + i, v + j)).map_err(KltError::Sampling)?;
-            let residual = a.intensity - b.intensity;
+            let b = sample_intensity(target, (u + i, v + j)).map_err(KltError::Sampling)?;
+            let residual = a.intensity - b;
             squared_error += residual * residual;
-            xx += b.dx * b.dx;
-            xy += b.dx * b.dy;
-            yy += b.dy * b.dy;
-            bx += b.dx * residual;
-            by += b.dy * residual;
+            bx += a.dx * residual;
+            by += a.dy * residual;
         }
-        let det = conditioned_determinant(xx, xy, yy)?;
         let du = (yy * bx - xy * by) / det;
         let dv = (xx * by - xy * bx) / det;
         let step = du * du + dv * dv;
