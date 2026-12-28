@@ -25,7 +25,9 @@ pub struct LmOptions {
     /// Largest cost reduction of an accepted step, as a fraction of the cost
     /// before that step, treated as no longer falling. It does not stop the loop
     /// while the undamped step at the accepted state predicts a reduction above
-    /// this fraction of the cost. On by default at 1e-6.
+    /// this fraction of the cost. A singular Hessian is solved for that step
+    /// with a damping of 1e-9 times its largest scaled diagonal entry. On by
+    /// default at 1e-6.
     pub cost_tolerance: Option<f64>,
     /// Count of trials that ends the loop. A trial counts when its step was
     /// solved and rejected and its predicted reduction was at most
@@ -76,7 +78,8 @@ pub enum LmStop {
     SmallStep,
     /// An accepted step reduced the cost by at most `cost_tolerance` of it, and
     /// neither the gradient nor the step met its own tolerance. The undamped step
-    /// there promised no larger reduction, or could not be solved.
+    /// there, lightly damped if the Hessian is singular, promised no larger
+    /// reduction, or could not be solved.
     SmallDecrease,
     /// `max_rejected` solved steps in a row were rejected, each with a predicted
     /// reduction of at most `cost_tolerance` of the current cost, or of at most
