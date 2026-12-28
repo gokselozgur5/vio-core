@@ -122,3 +122,18 @@ fn reconstructs_points_in_single_precision() {
     let rejected = narrow.triangulate(&So3::identity(), &single([1.0, 0.0, 0.0]), 1.0);
     assert_eq!(rejected, Err(VioError::SingularMatrix));
 }
+
+#[test]
+fn ignores_the_length_of_a_huge_ray() {
+    let pair = RayPair {
+        first: vector([1.5e308, 0.0, 1.5e308]),
+        second: vector([0.0, 0.0, 1.5e308]),
+    };
+    let centre = vector([1.0, 0.0, 0.0]);
+    let found = pair.triangulate(&So3::identity(), &centre, 1e-9).unwrap();
+    for ([actual], expected) in found.point.into_rows().into_iter().zip([1.0, 0.0, 1.0]) {
+        close(actual, expected);
+    }
+    close(found.first_depth, core::f64::consts::SQRT_2);
+    close(found.second_depth, 1.0);
+}
