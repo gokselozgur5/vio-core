@@ -330,7 +330,9 @@ where
     /// inside the radial limit, else the retry root if it is inside, else the
     /// first result, error included. A folded root is therefore not refused here.
     /// Returns `SingularMatrix` for an ill-conditioned Jacobian and
-    /// `ConvergenceFailure` when the forward residual remains too large.
+    /// `ConvergenceFailure` when the forward residual remains too large. The
+    /// residual of each coordinate is measured against the larger of the target
+    /// and the sum of the absolute distortion terms at the root.
     pub fn undistort(&self, target: [T; 2]) -> Result<[T; 2], VioError> {
         let inside = |root: [T; 2]| self.check_radial_limit(root).is_ok();
         let regular = |root: [T; 2]| inside(root) && self.check_fold(root).is_ok();
@@ -372,6 +374,19 @@ where
         Some(estimate)
     }
 
+    /// Sums of the absolute terms of [`Self::distort`], which bound its rounding.
+    fn magnitude(&self, [x, y]: [T; 2]) -> [T; 2] {
+        let [k1, k2, p1, p2] = self.coefficients.map(Scalar::abs);
+        let (x, y) = (x.abs(), y.abs());
+        let two = T::ONE + T::ONE;
+        let r2 = x * x + y * y;
+        let radial = T::ONE + r2 * (k1 + r2 * k2);
+        [
+            x * radial + two * p1 * x * y + p2 * (r2 + two * x * x),
+            y * radial + p1 * (r2 + two * y * y) + two * p2 * x * y,
+        ]
+    }
+
     fn solve(&self, target: [T; 2], start: [T; 2]) -> Result<[T; 2], VioError> {
         const MAX_UPDATES: usize = 20;
         let tolerance = (T::EPSILON + T::EPSILON) + (T::EPSILON + T::EPSILON);
@@ -396,8 +411,16 @@ where
             }
             if residual
                 .into_iter()
+                .zip(self.magnitude(estimate))
                 .zip(target)
-                .all(|(error, value)| error.abs() <= tolerance * (T::ONE + value.abs()))
+                .all(|((error, size), value)| {
+                    let size = if size > value.abs() {
+                        size
+                    } else {
+                        value.abs()
+                    };
+                    error.abs() <= tolerance * (T::ONE + size)
+                })
             {
                 return Ok(estimate);
             }
