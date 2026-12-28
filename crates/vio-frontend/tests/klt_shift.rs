@@ -110,6 +110,24 @@ fn interior() -> Vec<Point> {
         .collect()
 }
 
+/// Points 6 and 10 pixels from the border whose shifted position stays 5 pixels inside.
+fn band(shift: Point) -> Vec<Point> {
+    let mut points = Vec::new();
+    for d in [6, 10] {
+        for x in (30..SIZE.0 - 30).step_by(24) {
+            points.extend([(x, d), (x, SIZE.1 - 1 - d)]);
+        }
+        for y in (30..SIZE.1 - 30).step_by(24) {
+            points.extend([(d, y), (SIZE.0 - 1 - d, y)]);
+        }
+    }
+    let inside = |v: f64, n: usize| v >= 5.0 && v <= (n - 6) as f64;
+    let points = points.into_iter().map(|(x, y)| (x as f64, y as f64));
+    points
+        .filter(|p| inside(p.0 + shift.0, SIZE.0) && inside(p.1 + shift.1, SIZE.1))
+        .collect()
+}
+
 #[test]
 fn follows_shifts_wider_than_the_window() {
     // (shift, least within one pixel, most accepted elsewhere), of 448 points.
@@ -128,5 +146,17 @@ fn follows_a_small_shift_into_a_blurred_frame() {
     for shift in [(0.25, 0.1), (2.5, 1.0)] {
         let (near, far) = tracked(&interior(), shift, true);
         assert!(near >= 445 && far == 0, "{shift:?}: {near} near, {far} far");
+    }
+}
+
+#[test]
+fn follows_points_whose_window_crosses_the_border() {
+    // (shift, least within one pixel), of 123 points; at most two elsewhere.
+    for (shift, least) in [((7.25, -3.0), 115), ((11.0, 2.5), 105)] {
+        let (near, far) = tracked(&band(shift), shift, false);
+        assert!(
+            near >= least && far <= 2,
+            "{shift:?}: {near} near, {far} far"
+        );
     }
 }
