@@ -355,3 +355,17 @@ fn rejects_a_fold_inside_radius_one_in_the_split_proof() {
     let outcome = lens.project(&camera, &ray);
     assert_eq!(outcome, Err(VioError::InvalidProjection));
 }
+
+#[test]
+fn accepts_a_far_ray_when_the_segment_polynomial_overflows_without_k2() {
+    let camera = Pinhole::new(1.0_f32, 1.0, 0.0, 0.0).unwrap();
+    let lens = RadTan::new([0.1_f32, 0.0, 0.001, 0.0]).unwrap();
+    for y in [2e11_f32, 5e11, 1e12] {
+        let ray = Vec3::from_rows([[0.0], [y], [1.0]]);
+        assert!(lens.project(&camera, &ray).is_ok(), "{y}");
+    }
+    let camera = Pinhole::new(1.0_f64, 1.0, 0.0, 0.0).unwrap();
+    let lens = RadTan::new([0.1, 0.0, 0.001, 0.0]).unwrap();
+    let ray = Vec3::from_rows([[0.0], [1e88], [1.0]]);
+    assert!(lens.project(&camera, &ray).is_ok());
+}
