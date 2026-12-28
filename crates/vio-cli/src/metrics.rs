@@ -32,7 +32,7 @@ pub struct SequenceMetrics {
     pub rpe_interval_ns: i64,
 }
 
-/// Why a metrics record could not be serialized.
+/// Why a metrics record could not be written or read.
 #[derive(Debug)]
 pub enum MetricsError {
     EmptySequence,
@@ -148,6 +148,10 @@ fn csv_next(text: &str) -> Option<(String, bool, &str)> {
     }
     let end = rest.find([',', '\n'])?;
     if quoted.is_some() && end != 0 {
+        return None;
+    }
+    // `csv_field` quotes these, so a bare one means the row was damaged.
+    if quoted.is_none() && rest[..end].contains(['"', '\r']) {
         return None;
     }
     field.push_str(&rest[..end]);
