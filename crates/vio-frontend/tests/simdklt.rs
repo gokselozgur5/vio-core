@@ -242,16 +242,18 @@ fn vector_track_converges_when_steps_alternate() {
                 .round() as u8
         })
     };
-    for (from, to) in [(32.0, 32.25), (24.0, 22.25)] {
-        let (pixels, shifted) = (scene(from), scene(to));
+    // Doubled contrast makes a start 0.04 px off alternate by 0.08 px.
+    for center in [32.0, 24.0] {
+        let pixels = scene(center);
+        let shifted = pixels.map(|pixel| pixel.saturating_mul(2) - 48);
         let reference = GrayImage::new(&pixels, (SIDE, SIDE), SIDE).unwrap();
         let target = GrayImage::new(&shifted, (SIDE, SIDE), SIDE).unwrap();
-        let center = (from, 32.0);
-        let vector = track(&[reference], &[target], center, center).unwrap();
-        let scalar = klt::track(&[reference], &[target], center, center).unwrap();
+        let (at, start) = ((center, 32.0), (center + 0.04, 32.0));
+        let vector = track(&[reference], &[target], at, start).unwrap();
+        let scalar = klt::track(&[reference], &[target], at, start).unwrap();
         assert!((vector.0 - scalar.0).abs() < 1e-6, "x={}", vector.0);
         assert!((vector.1 - scalar.1).abs() < 1e-6, "y={}", vector.1);
-        assert!((vector.0 - to).abs() < 0.02, "x={}", vector.0);
+        assert!((vector.0 - center).abs() < 0.02, "x={}", vector.0);
         assert!((vector.1 - 32.0).abs() < 0.02, "y={}", vector.1);
     }
 
