@@ -22,5 +22,6 @@ pub mod stereo;
 pub mod stereo_pairs;
 pub mod track;
 pub mod track_table;
+pub mod tracking;
 pub mod triangulate;
 pub mod twopoint;
