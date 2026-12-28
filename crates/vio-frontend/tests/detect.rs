@@ -1,10 +1,10 @@
 #![forbid(unsafe_code)]
 
-use vio_frontend::fast::FastCorner;
-use vio_frontend::grid::FeatureGrid;
+use vio_frontend::fast::{FastCorner, FastError};
+use vio_frontend::grid::{FeatureGrid, GridError};
 use vio_frontend::pyramid::GrayImage;
 use vio_frontend::track_table::{TrackId, TrackTable};
-use vio_frontend::tracking::{advance_tracks, detect_tracks};
+use vio_frontend::tracking::{advance_tracks, detect_tracks, DetectionError};
 
 const SIDE: usize = 67;
 const NONE: FastCorner = FastCorner {
@@ -60,4 +60,29 @@ fn fills_free_cells_over_several_frames() {
     let fresh = ids(&table).into_iter().filter(|id| !survivors.contains(id));
     assert!(fresh.clone().all(|id| !first.contains(&id)));
     assert_eq!(fresh.count(), refilled);
+}
+
+#[test]
+fn reports_short_buffers_and_stops_on_a_full_table() {
+    let clear = squares(false);
+    let clear = image(&clear);
+    let grid = FeatureGrid::new(clear, (16, 16)).unwrap();
+    let (mut corners, mut selected) = ([NONE; 128], [NONE; 32]);
+    let mut table = TrackTable::<2>::new();
+    let result = detect_tracks(
+        &mut table,
+        clear,
+        &grid,
+        20,
+        &mut corners[..1],
+        &mut selected,
+    );
+    let short = DetectionError::Fast(FastError::OutputTooShort);
+    assert_eq!(result, Err(short));
+    let result = detect_tracks(&mut table, clear, &grid, 20, &mut corners, &mut []);
+    let short = DetectionError::Grid(GridError::OutputTooShort);
+    assert_eq!(result, Err(short));
+    assert_eq!(table.tracks().count(), 0);
+    let result = detect_tracks(&mut table, clear, &grid, 20, &mut corners, &mut selected);
+    assert_eq!(result, Ok(2));
 }
