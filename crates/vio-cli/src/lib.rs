@@ -36,8 +36,8 @@ pub use events::{validate_timeline, Frame, ReplayError};
 pub use gap_interp::interpolate_ground_truth;
 pub use input::{parse_frame, parse_imu, FrameRecord, RecordError};
 pub use metrics::{
-    validate_metrics, write_metrics_csv, write_metrics_json, Alignment, MetricsError,
-    SequenceMetrics,
+    read_metrics_csv, validate_metrics, write_metrics_csv, write_metrics_json, Alignment,
+    MetricsError, SequenceMetrics,
 };
 pub use output::write_poses;
 pub use replay::{replay, TimedPose};
