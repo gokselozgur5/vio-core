@@ -43,3 +43,29 @@ fn a_change_is_candidate_minus_baseline() {
     assert_eq!(printed(&old.0, &new.0), line("0.25"));
     assert_eq!(printed(&new.0, &old.0), line("-0.25"));
 }
+
+#[test]
+fn a_file_against_itself_shows_no_change() {
+    let file = report("self", "s", 0.5);
+    let line = "\"s\" ate_rmse_m=0 rpe_translation_rmse_m=0 rpe_rotation_rmse_rad=0\n";
+    assert_eq!(printed(&file.0, &file.0), line);
+}
+
+#[test]
+fn names_in_one_file_only_are_listed() {
+    let (old, new) = (report("a", "a", 0.5), report("b", "b", 0.5));
+    let lines = "\"a\" only_in_baseline\n\"b\" only_in_candidate\n";
+    assert_eq!(printed(&old.0, &new.0), lines);
+}
+
+#[test]
+fn a_missing_file_fails_and_is_named() {
+    let file = report("lonely", "s", 0.5);
+    let missing = file.0.with_extension("absent");
+    for (baseline, candidate) in [(&file.0, &missing), (&missing, &file.0)] {
+        let output = compare(baseline, candidate);
+        assert!(!output.status.success());
+        let text = String::from_utf8(output.stderr).unwrap();
+        assert!(text.contains(missing.to_str().unwrap()), "{text}");
+    }
+}
