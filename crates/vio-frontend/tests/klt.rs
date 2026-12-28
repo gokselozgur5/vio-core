@@ -44,11 +44,13 @@ fn rejects_flat_and_line_only_texture_in_either_image() {
     let center = (33.5, 33.5);
     for pixels in [rasterize(|_, _| 60.0), rasterize(|x, _| 2.0 * x)] {
         let weak = GrayImage::new(&pixels, SIZE, SIDE).unwrap();
-        for (reference, target) in [(weak, textured), (textured, weak)] {
-            assert_eq!(
-                track(&[reference], &[target], center, center),
-                Err(KltError::IllConditioned)
-            );
+        // Only the reference window is checked for texture, so a weak target
+        // fails by not converging.
+        for (reference, target, error) in [
+            (weak, textured, KltError::IllConditioned),
+            (textured, weak, KltError::Diverged),
+        ] {
+            assert_eq!(track(&[reference], &[target], center, center), Err(error));
         }
     }
 }
