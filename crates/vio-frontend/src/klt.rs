@@ -248,6 +248,8 @@ pub fn track_forward_backward(
     }
 
     let forward = track(reference, target, origin, estimate)?;
+    // A forward result outside the image has no window to return from.
+    reaches(target[0], forward)?;
     let backward_start = (
         forward.0 - (estimate.0 - origin.0),
         forward.1 - (estimate.1 - origin.1),
