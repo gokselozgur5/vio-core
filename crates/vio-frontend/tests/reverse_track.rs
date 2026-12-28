@@ -130,14 +130,18 @@ fn applies_the_return_limit_to_a_retried_backward_pass() {
 
 #[test]
 fn does_not_retry_a_backward_pass_that_diverges_with_support() {
-    // The backward start, x = 4, has support and diverges. A retry from the
-    // forward endpoint would return within the limit.
-    let still = blob(8.5);
-    let (mut before_levels, mut after_levels) = (Vec::new(), Vec::new());
-    let reference = pyramid(&still, &mut before_levels);
-    let target = pyramid(&still, &mut after_levels);
+    // The reference has twice the contrast, so a backward step is -2 times the
+    // error. From x = 29 that is 6 px, above the step limit, with support.
+    let (before, after) = (blob(32.0).map(doubled), blob(32.0));
+    let reference = [GrayImage::new(&before, SIZE, SIDE).unwrap()];
+    let target = [GrayImage::new(&after, SIZE, SIDE).unwrap()];
+    let (at, estimate) = ((32.0, 32.0), (35.0, 32.0));
+    // A retry from the forward endpoint would return within the limit.
+    let forward = track(&reference, &target, at, estimate).unwrap();
+    let back = track(&target, &reference, forward, forward).unwrap();
+    assert!((back.0 - at.0).hypot(back.1 - at.1) < 0.1);
     assert_eq!(
-        track_forward_backward(&reference, &target, (8.5, 32.0), (13.0, 32.0), 0.2),
+        track_forward_backward(&reference, &target, at, estimate, 0.2),
         Err(KltError::Diverged)
     );
 }

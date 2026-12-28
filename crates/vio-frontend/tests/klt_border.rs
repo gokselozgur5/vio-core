@@ -53,17 +53,22 @@ fn pyramid<'a>(pixels: &[u8], storage: &'a mut [u8]) -> Vec<GrayImage<'a>> {
 }
 
 #[test]
-fn tracks_a_feature_close_to_the_border() {
+fn tracks_a_feature_close_to_the_border_on_every_level() {
     let (mut a, mut b) = (storage(), storage());
     let reference = pyramid(&image(0.0), &mut a);
     let target = pyramid(&image(0.25), &mut b);
     for at in [(12.0, 240.0), (739.0, 240.0), (376.0, 12.0), (376.0, 467.0)] {
         let ((x, y), skipped) = track_with_skips(&reference, &target, at, at).unwrap();
-        assert!(skipped >= 1, "{at:?}");
+        assert_eq!(skipped, 0, "{at:?}");
         assert_eq!(track(&reference, &target, at, at), Ok((x, y)));
         assert!((x - at.0 - 0.25).abs() < 0.1, "{at:?}: x={x}");
         assert!((y - at.1).abs() < 0.1, "{at:?}: y={y}");
     }
+    // Level three ends at x = 744, so this centre lies beyond it alone.
+    let at = (746.0, 240.0);
+    let ((x, y), skipped) = track_with_skips(&reference, &target, at, at).unwrap();
+    assert_eq!(skipped, 1);
+    assert!((x - 746.25).hypot(y - 240.0) < 0.1, "({x}, {y})");
 }
 
 #[test]
@@ -75,14 +80,21 @@ fn returns_from_a_coarsest_level_narrower_than_a_window() {
             .map(|i| texture((i % 64) as f64 - dx, (i / 64) as f64).round() as u8)
             .collect()
     };
-    let (still, moved) = (render(0.0), render(10.0));
+    // The reference is flat from column 20 on, around the forward match.
+    let (mut still, moved) = (render(0.0), render(42.0));
+    for (i, pixel) in still.iter_mut().enumerate() {
+        if i % 64 >= 20 {
+            *pixel = 128;
+        }
+    }
     let len = pyramid_len(size, 4).unwrap();
     let (mut a, mut b) = (vec![0; len], vec![0; len]);
     let build = |pixels, out| build_pyramid(GrayImage::new(pixels, size, 64).unwrap(), 4, out);
     let reference: Vec<_> = build(&still, &mut a).unwrap().collect();
     let target: Vec<_> = build(&moved, &mut b).unwrap().collect();
-    // The estimate overshoots, so both earlier backward starts fail and reach the clamp.
-    let result = track_forward_backward(&reference, &target, (5.0, 40.0), (23.0, 40.0), 0.5);
+    // The predicted backward start, x = -0.5, is outside and the retry fails
+    // too, so the third start is built for the narrow level.
+    let result = track_forward_backward(&reference, &target, (3.0, 40.0), (48.5, 40.0), 0.5);
     assert!(result.is_err(), "{result:?}");
 }
 
@@ -107,12 +119,13 @@ fn does_not_retry_a_missed_backward_pass_that_skipped_no_level() {
 }
 
 #[test]
-fn keeps_diverged_when_the_retry_after_a_skipped_level_fails() {
+fn accepts_a_return_near_the_left_border_under_a_vertical_prediction() {
     let (mut a, mut b) = (storage(), storage());
     let reference = pyramid(&image(0.0), &mut a);
     let target = pyramid(&image(7.0), &mut b);
     let result = track_forward_backward(&reference, &target, (14.0, 120.0), (14.0, 144.0), 0.5);
-    assert_eq!(result, Err(KltError::Diverged));
+    let ((x, y), _) = result.expect("the windows across the left border return");
+    assert!((x - 21.0).hypot(y - 120.0) < 0.1, "({x}, {y})");
 }
 
 /// The strongest FAST corner of each 40 pixel cell of the reference.

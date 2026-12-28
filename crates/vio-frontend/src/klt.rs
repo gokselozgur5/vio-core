@@ -1,4 +1,4 @@
-use crate::patch::{sample_intensity, sample_patch, PatchError, PatchSample};
+use crate::patch::{sample_reflected, sample_reflected_intensity, PatchError, PatchSample};
 use crate::pyramid::GrayImage;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,6 +23,20 @@ fn conditioned_determinant(xx: f64, xy: f64, yy: f64) -> Result<f64, KltError> {
     Ok(det)
 }
 
+/// Accepts a window whose center lies inside the image, edge pixels included.
+fn reaches(image: GrayImage<'_>, (x, y): (f64, f64)) -> Result<(), KltError> {
+    if !x.is_finite() || !y.is_finite() {
+        return Err(KltError::Sampling(PatchError::NonFiniteOrigin));
+    }
+    let (width, height) = image.size();
+    let inside = |value: f64, size: usize| value >= 0.0 && value <= (size - 1) as f64;
+    if inside(x, width) && inside(y, height) {
+        Ok(())
+    } else {
+        Err(KltError::Sampling(PatchError::IncompleteSupport))
+    }
+}
+
 fn track_level(
     reference: GrayImage<'_>,
     target: GrayImage<'_>,
@@ -37,13 +51,14 @@ fn track_level(
         dx: 0.0,
         dy: 0.0,
     }; AREA];
-    sample_patch(
-        reference,
-        (x - radius, y - radius),
-        (SIDE, SIDE),
-        &mut template,
-    )
-    .map_err(KltError::Sampling)?;
+    reaches(reference, (x, y))?;
+    for (index, sample) in template.iter_mut().enumerate() {
+        let (i, j) = (
+            (index % SIDE) as f64 - radius,
+            (index / SIDE) as f64 - radius,
+        );
+        *sample = sample_reflected(reference, (x + i, y + j)).map_err(KltError::Sampling)?;
+    }
 
     let (mut xx, mut xy, mut yy) = (0.0, 0.0, 0.0);
     for sample in &template {
@@ -55,12 +70,14 @@ fn track_level(
 
     let mut previous = (0.0, 0.0);
     for _ in 0..24 {
+        reaches(target, (u, v))?;
         let (mut bx, mut by) = (0.0, 0.0);
         let mut squared_error = 0.0;
         for (index, a) in template.iter().enumerate() {
             let i = (index % SIDE) as f64 - radius;
             let j = (index / SIDE) as f64 - radius;
-            let b = sample_intensity(target, (u + i, v + j)).map_err(KltError::Sampling)?;
+            let b =
+                sample_reflected_intensity(target, (u + i, v + j)).map_err(KltError::Sampling)?;
             let residual = a.intensity - b;
             squared_error += residual * residual;
             bx += a.dx * residual;
@@ -98,16 +115,19 @@ fn track_level(
 /// Supply both pyramids finest first, with the dimensions and centered
 /// decimation used by [`crate::pyramid::build_pyramid`]. Positions and the
 /// returned target position are in level-zero pixels, with x right and y down.
-/// Every sample in both windows requires full bilinear support. Each level
-/// takes its gradients once, from the reference window, which must have usable
-/// gradients in two directions. The texture of the target window is not
-/// checked. Each level allows 24 iterations, caps individual steps at four
-/// pixels, and converges at a step of at most 0.001 pixels if RMS intensity
-/// error is at most 20 gray levels.
-/// A level above zero never fails a track. If its windows lack support it is
-/// skipped, and the estimate that entered it is handed down. After any other
-/// failure there, the last estimate that the level reached is handed down.
-/// Level zero always needs full support and keeps every limit. Use
+/// A window is usable while its center lies inside the image of its level, from
+/// 0 to the width or height minus one, in the reference and in the target on
+/// every iteration. Its pixels beyond the image are read as
+/// [`crate::patch::sample_reflected`] describes. A center outside is
+/// [`PatchError::IncompleteSupport`]. Each level takes its gradients once, from
+/// the reference window, which must have usable gradients in two directions.
+/// The texture of the target window is not checked. Each level allows 24
+/// iterations, caps individual steps at four pixels, and converges at a step of
+/// at most 0.001 pixels if RMS intensity error is at most 20 gray levels.
+/// A level above zero never fails a track. If a window center lies outside it,
+/// it is skipped, and the estimate that entered it is handed down. After any
+/// other failure there, the last estimate that the level reached is handed
+/// down. Level zero needs both centers inside and keeps every limit. Use
 /// [`track_with_skips`] to learn how many levels were skipped.
 /// A step that cancels the previous one to within 0.001 pixels also converges,
 /// at the midpoint and under the same intensity limit, if it is at most 0.1
@@ -183,12 +203,13 @@ pub fn track_with_skips(
 ///
 /// The backward pass starts at `forward - (estimate - origin)`, so it uses the
 /// caller's motion prediction in reverse; with `estimate == origin` it starts
-/// at the forward endpoint. If the pass from that predicted start lacks
-/// sampling support, as an overshoot near the border can cause, it is retried
+/// at the forward endpoint. A forward position outside the level-zero image is
+/// [`PatchError::IncompleteSupport`]. If the pass from the predicted start has a
+/// window center outside level zero, as an overshoot can cause, it is retried
 /// from the forward endpoint under the same return limit. If that retry fails
-/// too, a third pass starts at the predicted start clamped into the area with
-/// sampling support at the coarsest level, leaving an axis unchanged if that
-/// level has no such area; if it also fails, the retry's error is returned.
+/// too, a third pass starts at the predicted start clamped to where a window
+/// lies inside the coarsest level, leaving an axis unchanged if that level is
+/// narrower than a window; if it also fails, the retry's error is returned.
 /// A pass from the predicted start that skips a coarse level and ends beyond
 /// the return limit is also retried from the forward endpoint, under the same
 /// limit. If that retry fails, the result is [`KltError::Diverged`].
@@ -231,6 +252,8 @@ pub fn track_forward_backward(
     }
 
     let forward = track(reference, target, origin, estimate)?;
+    // A forward result outside the image has no window to return from.
+    reaches(target[0], forward)?;
     let backward_start = (
         forward.0 - (estimate.0 - origin.0),
         forward.1 - (estimate.1 - origin.1),
