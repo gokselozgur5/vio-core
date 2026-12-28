@@ -1,9 +1,10 @@
 use core::ops::{Add, Div, Mul, Neg, Sub};
 
 mod private {
-    pub trait Sealed {}
-    impl Sealed for f32 {}
-    impl Sealed for f64 {}
+    pub trait Sealed {
+        fn widen(self) -> f64;
+        fn narrow(value: f64) -> Self;
+    }
 }
 
 /// An IEEE-754 scalar supported by the math primitives.
@@ -78,6 +79,16 @@ pub type EstimatorScalar = f64;
 
 macro_rules! impl_scalar {
     ($scalar:ty) => {
+        impl private::Sealed for $scalar {
+            fn widen(self) -> f64 {
+                f64::from(self)
+            }
+
+            fn narrow(value: f64) -> Self {
+                value as Self
+            }
+        }
+
         impl Scalar for $scalar {
             const ZERO: Self = 0.0;
             const ONE: Self = 1.0;

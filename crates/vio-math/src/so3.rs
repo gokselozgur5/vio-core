@@ -1,5 +1,4 @@
 use crate::{Matrix, Scalar};
-use core::any::Any;
 use core::ops::{Add, Div, Mul, Neg, Sub};
 
 /// A three-dimensional rotation acting on column vectors.
@@ -165,15 +164,10 @@ impl<T: Scalar + Add<Output = T> + Mul<Output = T>> So3<T> {
     }
 }
 
-// Dispatch on the concrete scalar: the generic bounds of `compose` offer no subtraction.
+// The correction runs in `f64`, also for `f32` rotations.
 fn reorthonormalize<T: Scalar>(rows: &mut [[T; 3]; 3]) {
-    let rows: &mut dyn Any = rows;
-    if let Some(rows) = rows.downcast_mut::<[[f64; 3]; 3]>() {
-        *rows = polar_step(*rows);
-    } else if let Some(rows) = rows.downcast_mut::<[[f32; 3]; 3]>() {
-        let wide = polar_step(rows.map(|row| row.map(f64::from)));
-        *rows = wide.map(|row| row.map(|entry| entry as f32));
-    }
+    let wide = polar_step(rows.map(|row| row.map(T::widen)));
+    *rows = wide.map(|row| row.map(T::narrow));
 }
 
 /// One Newton step towards the nearest rotation: `R - R (R^T R - I) / 2`.
