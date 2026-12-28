@@ -201,16 +201,16 @@ pub fn track_with_skips(
 ///
 /// | limit (px)         | 0.2 | 0.5 | 0.7 | 1.0 | 2.0 |
 /// |--------------------|-----|-----|-----|-----|-----|
-/// | without prediction |   0 |   0 |   0 |   0 |   1 |
-/// | with prediction    |   0 |   1 |   3 |   7 |   7 |
+/// | without prediction |   3 |   6 |   6 |   6 |   6 |
+/// | with prediction    |   4 |   7 |   7 |   7 |   7 |
 ///
-/// The table counts accepted covered patches, not position errors. All accepted
-/// positions in that sweep were correct: with a prediction the forward pass
-/// started at the true position, and the one accept without a prediction also
-/// converged there.
+/// The table counts accepted covered patches, not position errors. No accepted
+/// position in that sweep was correct: with or without a prediction, each was
+/// 0.3 to 1.15 pixels from the true one.
 ///
-/// With predictions, start near 0.2 pixels and validate any looser limit on
-/// the target imagery. The rate on real images is not measured.
+/// A limit of 0.2 pixels accepts fewer covered patches than looser limits, but
+/// not none. Validate the limit on the target imagery. The rate on real images
+/// is not measured.
 ///
 /// Propagates tracking errors from either pass. A return distance above
 /// the limit, or a negative or non-finite limit, yields [`KltError::Diverged`].
