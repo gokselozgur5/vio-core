@@ -58,6 +58,46 @@ pub fn sample_intensity(image: GrayImage<'_>, (x, y): (f64, f64)) -> Result<f64,
     Ok((1.0 - v) * (a + u * (b - a)) + v * (c + u * (d - c)))
 }
 
+/// Index of a pixel after reflection about the edge pixels, at any distance.
+fn reflect(i: isize, n: usize) -> usize {
+    let period = 2 * (n as isize - 1).max(1);
+    let m = i.rem_euclid(period);
+    ((if m >= n as isize { period - m } else { m }) as usize).min(n - 1)
+}
+
+/// The four corners of a bilinear cell, each as its pixel after reflection and
+/// whether it lies in the image, then the fractional offsets.
+type Cell = ([((usize, usize), bool); 4], (f64, f64));
+
+fn reflected_cell(image: GrayImage<'_>, (x, y): (f64, f64)) -> Result<Cell, PatchError> {
+    if !x.is_finite() || !y.is_finite() {
+        return Err(PatchError::NonFiniteOrigin);
+    }
+    if x.abs() > 1e9 || y.abs() > 1e9 {
+        return Err(PatchError::IncompleteSupport);
+    }
+    let floor = |value: f64| value as isize - isize::from(value < (value as isize) as f64);
+    let (ix, iy) = (floor(x), floor(y));
+    let (width, height) = image.size();
+    let corner = |dx: isize, dy: isize| {
+        let (cx, cy) = (ix + dx, iy + dy);
+        let inside = cx >= 0 && cy >= 0 && (cx as usize) < width && (cy as usize) < height;
+        ((reflect(cx, width), reflect(cy, height)), inside)
+    };
+    let corners = [corner(0, 0), corner(1, 0), corner(0, 1), corner(1, 1)];
+    Ok((corners, (x - ix as f64, y - iy as f64)))
+}
+
+/// Samples intensity on or beyond the image border.
+///
+/// A pixel beyond the image reads the one reflected about the edge pixel. A
+/// coordinate larger than 1e9 in magnitude is [`PatchError::IncompleteSupport`].
+pub fn sample_reflected_intensity(image: GrayImage<'_>, at: (f64, f64)) -> Result<f64, PatchError> {
+    let (corners, (u, v)) = reflected_cell(image, at)?;
+    let [a, b, c, d] = corners.map(|((x, y), _)| f64::from(image.row(y).unwrap()[x]));
+    Ok((1.0 - v) * (a + u * (b - a)) + v * (c + u * (d - c)))
+}
+
 fn interpolate(image: GrayImage<'_>, (x, y): (usize, usize), (u, v): (f64, f64)) -> PatchSample {
     let top = image.row(y).unwrap();
     let bottom = image.row(y + 1).unwrap();
