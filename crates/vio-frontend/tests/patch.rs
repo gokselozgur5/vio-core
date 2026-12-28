@@ -16,13 +16,17 @@ fn samples_every_value_and_gradient_on_a_strided_ramp() {
 
     sample_patch(image, (0.25, 0.5), (2, 2), &mut output).unwrap();
 
-    for (sample, intensity) in output[..4].iter().zip([28.25, 31.25, 23.25, 26.25]) {
+    // Central differences are 0, 3, 0 along x and 0, -5, 0 along y, zero at
+    // the edge pixels. At (u, v) = (0.25, 0.5) that gives dx = 0.25 * 3 in the
+    // left cells, 0.75 * 3 in the right ones, and dy = 0.5 * -5 everywhere.
+    let expected = [(28.25, 0.75), (31.25, 2.25), (23.25, 0.75), (26.25, 2.25)];
+    for (sample, (intensity, dx)) in output[..4].iter().zip(expected) {
         assert_eq!(
             *sample,
             PatchSample {
                 intensity,
-                dx: 3.0,
-                dy: -5.0,
+                dx,
+                dy: -2.5,
             }
         );
     }
@@ -31,14 +35,31 @@ fn samples_every_value_and_gradient_on_a_strided_ramp() {
 
 #[test]
 fn differentiates_the_bilinear_surface_at_fractional_coordinates() {
-    // I(x, y) = 2 + 3x + 4y + 5xy on this cell.
+    // I(x, y) = 2 + 3x + 4y + 5xy on this cell. All four pixels are edge
+    // pixels of the image, so their central differences are zero.
     let image = GrayImage::new(&[2, 5, 6, 14], (2, 2), 2).unwrap();
     assert_eq!(
         sample_bilinear(image, (0.25, 0.5)),
         Ok(PatchSample {
             intensity: 5.375,
-            dx: 5.5,
-            dy: 5.25,
+            dx: 0.0,
+            dy: 0.0,
+        })
+    );
+
+    // I(x, y) = x^2 + 10y^2 + xy. Inside the image the central differences are
+    // exactly 2x + y and 20y + x, and their blend is exact at (1.25, 1.5).
+    let pixels: [u8; 16] = core::array::from_fn(|i| {
+        let (x, y) = (i % 4, i / 4);
+        (x * x + 10 * y * y + x * y) as u8
+    });
+    let image = GrayImage::new(&pixels, (4, 4), 4).unwrap();
+    assert_eq!(
+        sample_bilinear(image, (1.25, 1.5)),
+        Ok(PatchSample {
+            intensity: 28.625,
+            dx: 4.0,
+            dy: 31.25,
         })
     );
 }
