@@ -99,11 +99,15 @@ fn track_level(
 /// decimation used by [`crate::pyramid::build_pyramid`]. Positions and the
 /// returned target position are in level-zero pixels, with x right and y down.
 /// Every sample in both windows requires full bilinear support. Each level
-/// allows 24 iterations, caps individual steps at four pixels, and converges
-/// at a step of at most 0.001 pixels if RMS intensity error is at most 20 gray
-/// levels. Both patches must have usable gradients in two directions.
-/// A level above zero whose windows lack support is skipped, and the estimate
-/// that entered it is handed down. Level zero always needs full support. Use
+/// takes its gradients once, from the reference window, which must have usable
+/// gradients in two directions. The texture of the target window is not
+/// checked. Each level allows 24 iterations, caps individual steps at four
+/// pixels, and converges at a step of at most 0.001 pixels if RMS intensity
+/// error is at most 20 gray levels.
+/// A level above zero never fails a track. If its windows lack support it is
+/// skipped, and the estimate that entered it is handed down. After any other
+/// failure there, the last estimate that the level reached is handed down.
+/// Level zero always needs full support and keeps every limit. Use
 /// [`track_with_skips`] to learn how many levels were skipped.
 /// A step that cancels the previous one to within 0.001 pixels also converges,
 /// at the midpoint and under the same intensity limit, if it is at most 0.1
