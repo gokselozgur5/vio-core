@@ -42,6 +42,21 @@ fn scene(shift: Point, frame: u64) -> Vec<u8> {
     pixels
 }
 
+/// Blurs with the 3 by 3 kernel `[1 2 1]` squared, repeating the border pixel.
+fn blur(pixels: &[u8]) -> Vec<u8> {
+    let at = |x: usize, y: usize| u32::from(pixels[y * SIZE.0 + x]);
+    let near = |i: usize, n: usize| [i.saturating_sub(1), i, (i + 1).min(n - 1)];
+    let mut out = Vec::with_capacity(pixels.len());
+    for y in 0..SIZE.1 {
+        for x in 0..SIZE.0 {
+            let (xs, ys) = (near(x, SIZE.0), near(y, SIZE.1));
+            let row = |y| at(xs[0], y) + 2 * at(xs[1], y) + at(xs[2], y);
+            out.push(((row(ys[0]) + 2 * row(ys[1]) + row(ys[2]) + 8) / 16) as u8);
+        }
+    }
+    out
+}
+
 fn levels(pixels: &[u8], storage: &mut Vec<u8>) -> Vec<(usize, (usize, usize))> {
     storage.resize(pyramid_len(SIZE, 3).unwrap(), 0);
     let image = GrayImage::new(pixels, SIZE, SIZE.0).unwrap();
@@ -65,8 +80,11 @@ fn view<'a>(storage: &'a [u8], layout: &[(usize, (usize, usize))]) -> Vec<GrayIm
 }
 
 /// Counts tracks within one pixel of the truth, and accepted tracks farther off.
-fn tracked(points: &[Point], shift: Point) -> (usize, usize) {
-    let (first, second) = (scene((0.0, 0.0), 0), scene(shift, 1));
+fn tracked(points: &[Point], shift: Point, blurred: bool) -> (usize, usize) {
+    let (first, mut second) = (scene((0.0, 0.0), 0), scene(shift, 1));
+    if blurred {
+        second = blur(&second);
+    }
     let (mut a, mut b) = (Vec::new(), Vec::new());
     let (la, lb) = (levels(&first, &mut a), levels(&second, &mut b));
     let (va, vb) = (view(&a, &la), view(&b, &lb));
@@ -97,10 +115,18 @@ fn follows_shifts_wider_than_the_window() {
     // (shift, least within one pixel, most accepted elsewhere), of 448 points.
     let cases = [((11.0, 2.5), 430, 2), ((15.5, 4.0), 295, 8)];
     for (shift, least, most) in cases {
-        let (near, far) = tracked(&interior(), shift);
+        let (near, far) = tracked(&interior(), shift, false);
         assert!(
             near >= least && far <= most,
             "{shift:?}: {near} near, {far} far"
         );
+    }
+}
+
+#[test]
+fn follows_a_small_shift_into_a_blurred_frame() {
+    for shift in [(0.25, 0.1), (2.5, 1.0)] {
+        let (near, far) = tracked(&interior(), shift, true);
+        assert!(near >= 445 && far == 0, "{shift:?}: {near} near, {far} far");
     }
 }
