@@ -55,7 +55,7 @@ The arguments are `ESTIMATE REFERENCE se3|sim3 INTERVAL_NS`:
 - Both files use the CSV format that `replay` writes. The first column may be `timestamp_ns` (ns) or `timestamp_s` (seconds).
 - Poses are matched by equal timestamps.
 - `se3` fits rotation and translation; `sim3` also fits scale.
-- `INTERVAL_NS` is the positive time between the two poses of each RPE pair, in ns.
+- `INTERVAL_NS` is the positive time between the two poses of each RPE pair, in ns. A pair needs a pose exactly `INTERVAL_NS` after its first pose in both files, with no tolerance; a matched pose without one is counted in `skipped`, and the command fails when no pair is left.
 
 ## Specification Documents
 
