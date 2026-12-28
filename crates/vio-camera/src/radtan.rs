@@ -197,7 +197,8 @@ where
     /// within the subdivision depth is refused, unless the two parts of
     /// [`Self::positive_split_at_one`] decide it.
     ///
-    /// Gap: when the segment polynomial overflows, only the point is checked.
+    /// A point is also refused as undecided when its coefficients overflow and
+    /// the split parts overflow too or its radius is at most 1.
     fn check_fold(&self, point: [T; 2]) -> Result<(), VioError> {
         let [_, _, p1, p2] = self.coefficients;
         if p1 == T::ZERO && p2 == T::ZERO {
@@ -215,10 +216,8 @@ where
             return Err(VioError::InvalidProjection);
         }
         let segment = self.segment_determinant(point);
-        if segment.into_iter().all(Scalar::is_finite)
-            && !positive(segment, MAX_DEPTH)
-            && !self.positive_split_at_one(point)
-        {
+        let decided = segment.into_iter().all(Scalar::is_finite) && positive(segment, MAX_DEPTH);
+        if !decided && !self.positive_split_at_one(point) {
             return Err(VioError::InvalidProjection);
         }
         Ok(())
