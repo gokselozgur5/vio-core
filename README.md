@@ -27,7 +27,7 @@ Replay a short trace. It is read from standard input, one record per line:
 - `frame T WIDTH HEIGHT PIXEL...`: time in ns, then decimal grayscale bytes in row order.
 
 ```sh
-cargo run --locked -p vio-cli -- replay <<'END'
+cargo run --locked -p vio-cli -- replay <<'END' | tee trajectory.csv
 frame 0 1 1 0
 imu 0 0 0 1.5707963267948966 2 0 9.81
 frame 500000000 1 1 1
@@ -42,6 +42,20 @@ END
 The output is CSV: the timestamp, the position in meters and the row-major body-to-world rotation matrix.
 Replay starts at zero velocity and zero biases, with gravity of -9.81 m/s² along world Z.
 The optional `--image-period-ns N` checks both streams before replay.
+
+The replay command above also saves its output to `trajectory.csv`.
+Evaluate that file against itself:
+
+```sh
+cargo run --locked -p vio-cli -- evaluate trajectory.csv trajectory.csv se3 1000000000
+```
+
+The arguments are `ESTIMATE REFERENCE se3|sim3 INTERVAL_NS`:
+
+- Both files use the CSV format that `replay` writes. The first column may be `timestamp_ns` (ns) or `timestamp_s` (seconds).
+- Poses are matched by equal timestamps.
+- `se3` fits rotation and translation; `sim3` also fits scale.
+- `INTERVAL_NS` is the positive time between the two poses of each RPE pair, in ns.
 
 ## Specification Documents
 
