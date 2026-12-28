@@ -179,3 +179,24 @@ fn keeps_a_zero_derivative_along_a_one_pixel_axis() {
         }
     }
 }
+
+#[test]
+fn gives_a_pixel_beyond_the_image_no_derivative() {
+    // I(x, y) = x^2 + 10y^2 + xy.
+    let pixels: [u8; 16] = core::array::from_fn(|i| {
+        let (x, y) = (i % 4, i / 4);
+        (x * x + 10 * y * y + x * y) as u8
+    });
+    let image = GrayImage::new(&pixels, (4, 4), 4).unwrap();
+    for (at, intensity, dx, dy) in [
+        ((-0.5, 1.0), 11.0, 0.0, 10.0),
+        ((1.0, -0.5), 6.5, 1.0, 0.0),
+        ((3.5, 1.0), 19.0, 0.0, 11.5),
+        ((-2.0, -2.0), 48.0, 0.0, 0.0),
+    ] {
+        let expected = PatchSample { intensity, dx, dy };
+        assert_eq!(sample_reflected(image, at), Ok(expected), "{at:?}");
+    }
+    let at = (1.25, 1.5);
+    assert_eq!(sample_reflected(image, at), sample_bilinear(image, at));
+}
