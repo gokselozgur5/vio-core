@@ -314,9 +314,10 @@ where
     /// a fold of the tangential terms. A first root that is not regular is
     /// retried from another start in three cases: `k1` and `k2` nonnegative and
     /// not both zero, halving the target while its radial image stays at or
-    /// past the target; `k1 < 0` and `k2 > 0` without a radial limit, from
-    /// twice the inflection radius for every nonzero target; `k1 > 0` and
-    /// `k2 < 0`, from inside the inflection radius. If that finds no regular
+    /// past the target; `k1 < 0` and `k2 > 0` without a radial limit, for every
+    /// nonzero target, from the halved target when it lies beyond twice the
+    /// inflection radius, else from twice that radius; `k1 > 0` and `k2 < 0`,
+    /// from inside the inflection radius. If that finds no regular
     /// root, the target is approached from the axis in 16 steps, each solve
     /// starting at the previous root.
     ///
@@ -419,6 +420,10 @@ where
         if k1 < T::ZERO && k2 > T::ZERO {
             let past = self.radial_limit().is_none() && r2 > T::ZERO;
             return past.then(|| {
+                let start = self.halved_start([x, y]);
+                if start[0] * start[0] + start[1] * start[1] > two * two * inflection {
+                    return start;
+                }
                 let grow = (two * two * inflection / r2).sqrt();
                 [x * grow, y * grow]
             });
