@@ -68,7 +68,8 @@ pub enum VioError {
     ConvergenceFailure,
 }
 
-pub trait Scalar: Copy + PartialOrd + core::fmt::Debug + 'static {
+pub trait Scalar: Copy + PartialOrd + core::fmt::Debug + 'static
+    + Add<Output = Self> + Sub<Output = Self> + Mul<Output = Self> + Div<Output = Self> + Neg<Output = Self> {
     const ZERO: Self; const ONE: Self; const EPSILON: Self;
     fn sqrt(self) -> Self; fn sin_cos(self) -> (Self, Self); fn atan2(self, x: Self) -> Self;
     fn abs(self) -> Self; fn is_finite(self) -> bool;
