@@ -119,12 +119,13 @@ fn does_not_retry_a_missed_backward_pass_that_skipped_no_level() {
 }
 
 #[test]
-fn keeps_diverged_when_the_retry_after_a_skipped_level_fails() {
+fn accepts_a_return_near_the_left_border_under_a_vertical_prediction() {
     let (mut a, mut b) = (storage(), storage());
     let reference = pyramid(&image(0.0), &mut a);
     let target = pyramid(&image(7.0), &mut b);
     let result = track_forward_backward(&reference, &target, (14.0, 120.0), (14.0, 144.0), 0.5);
-    assert_eq!(result, Err(KltError::Diverged));
+    let ((x, y), _) = result.expect("the windows across the left border return");
+    assert!((x - 21.0).hypot(y - 120.0) < 0.1, "({x}, {y})");
 }
 
 /// The strongest FAST corner of each 40 pixel cell of the reference.
