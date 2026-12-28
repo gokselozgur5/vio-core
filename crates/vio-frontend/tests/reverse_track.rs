@@ -178,33 +178,43 @@ fn keeps_a_tiny_blob_when_coarse_steps_alternate() {
     }
 }
 
+/// Doubles the contrast of a bowl whose values start at 35. Against the bowl,
+/// every step is then -2 times the error, so a start off by e alternates by 2e.
+fn doubled(pixel: u8) -> u8 {
+    pixel.saturating_mul(2) - 48
+}
+
 #[test]
 fn keeps_the_tight_alternation_bound_at_level_zero() {
-    // The steps alternate by more than 0.1 px but by less than 0.25 px.
-    let (before, after) = (blob(32.0), blob(32.25).map(|pixel| pixel + 3));
+    // The steps alternate by 0.15 px: above 0.1 px and below 0.25 px.
+    let (before, after) = (blob(32.0), blob(32.0).map(doubled));
     let reference = [GrayImage::new(&before, SIZE, SIDE).unwrap()];
     let target = [GrayImage::new(&after, SIZE, SIDE).unwrap()];
-    let at = (32.0, 32.0);
-    assert_eq!(track(&reference, &target, at, at), Err(KltError::Diverged));
+    let (at, start) = ((32.0, 32.0), (32.075, 32.0));
+    assert_eq!(
+        track(&reference, &target, at, start),
+        Err(KltError::Diverged)
+    );
 }
 
 #[test]
 fn rejects_alternation_above_the_step_or_intensity_limit() {
-    // (slope, offset): the first row exceeds the step bound, the second the RMS limit.
-    for (k, offset) in [(1.0, 10.0), (16.0, 25.0)] {
-        let scene = |cx: f64, offset: f64| {
-            rasterize(|x, y| {
-                (35.0 + k * ((x - cx).powi(2) + (y - 32.0).powi(2))).min(230.0) + offset
-            })
-        };
-        let (before, after) = (scene(32.0, 0.0), scene(32.25, offset));
+    let bowl = |k: f64, cx: f64, offset: f64| {
+        rasterize(|x, y| (35.0 + k * ((x - cx).powi(2) + (y - 32.0).powi(2))).min(230.0) + offset)
+    };
+    // The first row alternates by 0.5 px, above the step bound. The second
+    // exceeds the RMS limit.
+    let rows = [
+        (blob(32.0), blob(32.0).map(doubled), 32.25),
+        (bowl(16.0, 32.0, 0.0), bowl(16.0, 32.25, 25.0), 32.0),
+    ];
+    for (row, (before, after, start)) in rows.into_iter().enumerate() {
         let reference = [GrayImage::new(&before, SIZE, SIDE).unwrap()];
         let target = [GrayImage::new(&after, SIZE, SIDE).unwrap()];
-        let at = (32.0, 32.0);
         assert_eq!(
-            track(&reference, &target, at, at),
+            track(&reference, &target, (32.0, 32.0), (start, 32.0)),
             Err(KltError::Diverged),
-            "k = {k}"
+            "row {row}"
         );
     }
 }
