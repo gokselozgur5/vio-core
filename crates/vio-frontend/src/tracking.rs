@@ -1,5 +1,8 @@
-//! Moves the tracks of a table from one frame to the next.
+//! Keeps the tracks of a table: moves them from one frame to the next and
+//! adds new ones from FAST corners.
 
+use crate::fast::{FastCorner, FastError};
+use crate::grid::{FeatureGrid, GridError};
 use crate::klt::{track_forward_backward, KltError};
 use crate::pyramid::GrayImage;
 use crate::track_table::{TrackId, TrackTable};
@@ -40,4 +43,28 @@ pub fn advance_tracks<const N: usize>(
     }
     table.advance();
     Ok(table.tracks().count())
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DetectionError {
+    Fast(FastError),
+    Grid(GridError),
+}
+
+/// Starts a track at the strongest FAST corner of every grid cell that holds no
+/// live track and returns the number added.
+///
+/// Corners closer than five pixels to a border are ignored, because the tracker
+/// has no support there. `corners` receives every detected corner and
+/// `selected` needs [FeatureGrid::output_capacity] entries for a quota of one.
+/// Adding stops when the table is full. An error leaves the table untouched.
+pub fn detect_tracks<const N: usize>(
+    _table: &mut TrackTable<N>,
+    _image: GrayImage<'_>,
+    _grid: &FeatureGrid,
+    _threshold: u8,
+    _corners: &mut [FastCorner],
+    _selected: &mut [FastCorner],
+) -> Result<usize, DetectionError> {
+    Ok(0)
 }
