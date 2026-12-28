@@ -5,6 +5,7 @@ use vio_math::{Se3, VioError};
 /// Why relative pose error could not be computed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RpeError {
+    /// The interval is not positive: a pair must run forward in time.
     ZeroInterval,
     EmptyPairs,
     NonFiniteInput,
@@ -150,7 +151,7 @@ fn masked_pose_error(
     interval_ns: i64,
     max_spacing_ns: Option<u64>,
 ) -> Result<RpeReport, RpeError> {
-    if interval_ns == 0 {
+    if interval_ns <= 0 {
         return Err(RpeError::ZeroInterval);
     }
     validate_track(estimated)?;
