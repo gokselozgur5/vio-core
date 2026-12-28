@@ -2,7 +2,7 @@ use crate::scalar::finite;
 use crate::{Matrix, Scalar, So3, VioError};
 use core::ops::{Add, Div, Mul, Neg, Sub};
 
-fn determinant<T: Scalar + Add<Output = T> + Sub<Output = T> + Mul<Output = T>>(
+pub(crate) fn determinant<T: Scalar + Add<Output = T> + Sub<Output = T> + Mul<Output = T>>(
     r: [[T; 3]; 3],
 ) -> T {
     let [[a, b, c], [d, e, f], [g, h, i]] = r;
@@ -28,6 +28,14 @@ where
     if scale == T::ZERO || det.abs() <= floor {
         return Err(VioError::SingularMatrix);
     }
+    inverse_with_det(r, det)
+}
+
+/// Divides the adjugate of `r` by `det`. The caller decides which `det` is singular.
+pub(crate) fn inverse_with_det<T>(r: [[T; 3]; 3], det: T) -> Result<[[T; 3]; 3], VioError>
+where
+    T: Scalar + Sub<Output = T> + Mul<Output = T> + Div<Output = T>,
+{
     let [[a, b, c], [d, e, f], [g, h, i]] = r;
     let inv = finite(T::ONE / det)?;
     Ok([

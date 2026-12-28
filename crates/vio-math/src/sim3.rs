@@ -1,3 +1,4 @@
+use crate::ortho_fix::{determinant, inverse_with_det};
 use crate::scalar::finite;
 use crate::so3::checked_apply;
 use crate::{Matrix, Scalar, So3, Vec3, VioError};
@@ -370,29 +371,12 @@ fn invert_map<T>(map: &Matrix<T, 3, 3>) -> Result<Matrix<T, 3, 3>, VioError>
 where
     T: Scalar + Add<Output = T> + Sub<Output = T> + Mul<Output = T> + Div<Output = T>,
 {
-    let [[a, b, c], [d, e, f], [g, h, i]] = map.into_rows();
-    let det = finite(a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g))?;
+    let rows = map.into_rows();
+    let det = finite(determinant(rows))?;
     if det == T::ZERO {
         return Err(VioError::SingularMatrix);
     }
-    let inv = finite(T::ONE / det)?;
-    let rows = [
-        [
-            (e * i - f * h) * inv,
-            (c * h - b * i) * inv,
-            (b * f - c * e) * inv,
-        ],
-        [
-            (f * g - d * i) * inv,
-            (a * i - c * g) * inv,
-            (c * d - a * f) * inv,
-        ],
-        [
-            (d * h - e * g) * inv,
-            (b * g - a * h) * inv,
-            (a * e - b * d) * inv,
-        ],
-    ];
+    let rows = inverse_with_det(rows, det)?;
     if rows.iter().flatten().all(|value| value.is_finite()) {
         Ok(Matrix::from_rows(rows))
     } else {
