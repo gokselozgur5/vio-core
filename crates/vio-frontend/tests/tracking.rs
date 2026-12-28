@@ -96,6 +96,6 @@ fn removes_a_covered_track_that_the_forward_pass_accepts() {
     let (x, y) = table.get(visible).unwrap().position();
     assert!((x - 47.0).hypot(y - 32.0) < 0.01);
 
-    // The covered patch returns more than one pixel off, within a loose limit.
+    // The covered patch returns 0.3 pixels off, within a loose limit.
     assert_eq!(advance_tracks(&mut loose, &reference, &target, 2.0), Ok(2));
 }
