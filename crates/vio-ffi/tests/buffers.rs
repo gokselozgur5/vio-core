@@ -45,7 +45,8 @@ fn run_caller(case: &str, declarations: &str) {
         .status()
         .unwrap();
     assert!(status.success());
-    assert!(Command::new(executable).status().unwrap().success());
+    let status = Command::new(executable).status().unwrap();
+    assert!(status.success(), "C caller failed: {status}");
 }
 
 fn built_library() -> PathBuf {
@@ -106,7 +107,7 @@ int main(void) {
         sample.timestamp_ns != INT64_C(1403636580838555648)) return 9;
     samples.first.timestamp_ns = INT64_C(1403636580838555649);
     if (vio_imu_read(&imu, 0, &sample) != VIO_OK ||
-        sample.timestamp_ns != INT64_C(1403636580838555649)) return 9;
+        sample.timestamp_ns != INT64_C(1403636580838555649)) return 10;
     if (vio_imu_read(&imu, 1, &sample) != VIO_OK || sample.timestamp_ns != 4500000000) return 4;
     for (size_t i = 0; i < 3; ++i) {
         if (sample.gyro_rad_per_sec[i] != samples.last.gyro_rad_per_sec[i]) return 5;
