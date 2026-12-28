@@ -53,17 +53,22 @@ fn pyramid<'a>(pixels: &[u8], storage: &'a mut [u8]) -> Vec<GrayImage<'a>> {
 }
 
 #[test]
-fn tracks_a_feature_close_to_the_border() {
+fn tracks_a_feature_close_to_the_border_on_every_level() {
     let (mut a, mut b) = (storage(), storage());
     let reference = pyramid(&image(0.0), &mut a);
     let target = pyramid(&image(0.25), &mut b);
     for at in [(12.0, 240.0), (739.0, 240.0), (376.0, 12.0), (376.0, 467.0)] {
         let ((x, y), skipped) = track_with_skips(&reference, &target, at, at).unwrap();
-        assert!(skipped >= 1, "{at:?}");
+        assert_eq!(skipped, 0, "{at:?}");
         assert_eq!(track(&reference, &target, at, at), Ok((x, y)));
         assert!((x - at.0 - 0.25).abs() < 0.1, "{at:?}: x={x}");
         assert!((y - at.1).abs() < 0.1, "{at:?}: y={y}");
     }
+    // Level three ends at x = 744, so this centre lies beyond it alone.
+    let at = (746.0, 240.0);
+    let ((x, y), skipped) = track_with_skips(&reference, &target, at, at).unwrap();
+    assert_eq!(skipped, 1);
+    assert!((x - 746.25).hypot(y - 240.0) < 0.1, "({x}, {y})");
 }
 
 #[test]
