@@ -69,3 +69,33 @@ fn leaves_the_table_untouched_on_an_argument_error() {
     let mut empty = TrackTable::<2>::new();
     assert_eq!(advance_tracks(&mut empty, &[], &[], 0.2), Ok(0));
 }
+
+#[test]
+fn removes_a_covered_track_that_the_forward_pass_accepts() {
+    let before = rasterize(|x, y| {
+        let local_x = if x < 34.0 { x - 21.0 } else { x - 45.0 };
+        (35.0 + local_x.powi(2) + (y - 32.0).powi(2)).min(230.0)
+    });
+    // Both features move two pixels right; a flat edge covers the lower left one.
+    let after = rasterize(|x, y| {
+        if x < 34.0 && y >= 29.0 {
+            60.0
+        } else {
+            f64::from(before[y as usize * SIDE + (x as usize).saturating_sub(2)])
+        }
+    });
+    let reference = [GrayImage::new(&before, SIZE, SIDE).unwrap()];
+    let target = [GrayImage::new(&after, SIZE, SIDE).unwrap()];
+    let mut table = TrackTable::<2>::new();
+    let covered = table.insert((21.0, 32.0)).unwrap();
+    let visible = table.insert((45.0, 32.0)).unwrap();
+    let mut loose = table.clone();
+
+    assert_eq!(advance_tracks(&mut table, &reference, &target, 0.2), Ok(1));
+    assert!(table.get(covered).is_none());
+    let (x, y) = table.get(visible).unwrap().position();
+    assert!((x - 47.0).hypot(y - 32.0) < 0.01);
+
+    // The covered patch returns more than one pixel off, within a loose limit.
+    assert_eq!(advance_tracks(&mut loose, &reference, &target, 2.0), Ok(2));
+}
