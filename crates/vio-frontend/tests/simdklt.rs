@@ -278,23 +278,30 @@ fn vector_track_converges_when_steps_alternate() {
 
 #[test]
 fn vector_track_keeps_the_limits_on_alternating_steps() {
-    // (slope, offset): the first row exceeds the step bound, the second the RMS limit.
-    for (k, offset) in [(1.0, 3.0), (16.0, 25.0)] {
-        let scene = |cx: f64, offset: f64| -> [u8; SIDE * SIDE] {
-            core::array::from_fn(|i| {
-                let (x, y) = ((i % SIDE) as f64, (i / SIDE) as f64);
-                let bowl = 35.0 + k * ((x - cx).powi(2) + (y - 32.0).powi(2));
-                (bowl.min(230.0) + offset).round() as u8
-            })
-        };
-        let (pixels, shifted) = (scene(32.0, 0.0), scene(32.25, offset));
+    let scene = |k: f64, cx: f64, offset: f64| -> [u8; SIDE * SIDE] {
+        core::array::from_fn(|i| {
+            let (x, y) = ((i % SIDE) as f64, (i / SIDE) as f64);
+            let bowl = 35.0 + k * ((x - cx).powi(2) + (y - 32.0).powi(2));
+            (bowl.min(230.0) + offset).round() as u8
+        })
+    };
+    // Twice the contrast makes every step -2 times the error, so the first row
+    // alternates by 0.5 px, above the step bound. The second exceeds the RMS limit.
+    let rows = [
+        (
+            scene(1.0, 32.0, 0.0),
+            scene(1.0, 32.0, 0.0).map(|pixel| pixel.saturating_mul(2) - 48),
+            32.25,
+        ),
+        (scene(16.0, 32.0, 0.0), scene(16.0, 32.25, 25.0), 32.0),
+    ];
+    for (row, (pixels, shifted, start)) in rows.into_iter().enumerate() {
         let reference = GrayImage::new(&pixels, (SIDE, SIDE), SIDE).unwrap();
         let target = GrayImage::new(&shifted, (SIDE, SIDE), SIDE).unwrap();
-        let at = (32.0, 32.0);
         assert_eq!(
-            track(&[reference], &[target], at, at),
+            track(&[reference], &[target], (32.0, 32.0), (start, 32.0)),
             Err(TrackError::Diverged),
-            "k = {k}"
+            "row {row}"
         );
     }
 }
