@@ -1,4 +1,4 @@
-use crate::patch::{sample_intensity, sample_patch, PatchError, PatchSample};
+use crate::patch::{sample_reflected, sample_reflected_intensity, PatchError, PatchSample};
 use crate::pyramid::GrayImage;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,6 +23,20 @@ fn conditioned_determinant(xx: f64, xy: f64, yy: f64) -> Result<f64, KltError> {
     Ok(det)
 }
 
+/// Accepts a window whose center lies inside the image, edge pixels included.
+fn reaches(image: GrayImage<'_>, (x, y): (f64, f64)) -> Result<(), KltError> {
+    if !x.is_finite() || !y.is_finite() {
+        return Err(KltError::Sampling(PatchError::NonFiniteOrigin));
+    }
+    let (width, height) = image.size();
+    let inside = |value: f64, size: usize| value >= 0.0 && value <= (size - 1) as f64;
+    if inside(x, width) && inside(y, height) {
+        Ok(())
+    } else {
+        Err(KltError::Sampling(PatchError::IncompleteSupport))
+    }
+}
+
 fn track_level(
     reference: GrayImage<'_>,
     target: GrayImage<'_>,
@@ -37,13 +51,14 @@ fn track_level(
         dx: 0.0,
         dy: 0.0,
     }; AREA];
-    sample_patch(
-        reference,
-        (x - radius, y - radius),
-        (SIDE, SIDE),
-        &mut template,
-    )
-    .map_err(KltError::Sampling)?;
+    reaches(reference, (x, y))?;
+    for (index, sample) in template.iter_mut().enumerate() {
+        let (i, j) = (
+            (index % SIDE) as f64 - radius,
+            (index / SIDE) as f64 - radius,
+        );
+        *sample = sample_reflected(reference, (x + i, y + j)).map_err(KltError::Sampling)?;
+    }
 
     let (mut xx, mut xy, mut yy) = (0.0, 0.0, 0.0);
     for sample in &template {
@@ -55,12 +70,14 @@ fn track_level(
 
     let mut previous = (0.0, 0.0);
     for _ in 0..24 {
+        reaches(target, (u, v))?;
         let (mut bx, mut by) = (0.0, 0.0);
         let mut squared_error = 0.0;
         for (index, a) in template.iter().enumerate() {
             let i = (index % SIDE) as f64 - radius;
             let j = (index / SIDE) as f64 - radius;
-            let b = sample_intensity(target, (u + i, v + j)).map_err(KltError::Sampling)?;
+            let b =
+                sample_reflected_intensity(target, (u + i, v + j)).map_err(KltError::Sampling)?;
             let residual = a.intensity - b;
             squared_error += residual * residual;
             bx += a.dx * residual;

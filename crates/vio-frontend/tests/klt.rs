@@ -114,3 +114,13 @@ fn rejects_non_finite_positions_and_invalid_octave_geometry() {
         );
     }
 }
+
+#[test]
+fn finds_no_texture_in_a_level_one_pixel_wide() {
+    let pixels = [7; 16];
+    let level = [GrayImage::new(&pixels, (1, 16), 1).unwrap()];
+    assert_eq!(
+        track(&level, &level, (0.0, 8.0), (0.0, 8.0)),
+        Err(KltError::IllConditioned)
+    );
+}
