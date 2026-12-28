@@ -92,23 +92,23 @@ int main(void) {
         VioImuSample gap;
         VioImuSample last;
     } samples = {
-        .first = {1.25, {1, 2, 3}, {4, 5, 6}},
-        .last = {4.5, {7, 8, 9}, {10, 11, 12}}
+        .first = {1250000000, {1, 2, 3}, {4, 5, 6}},
+        .last = {4500000000, {7, 8, 9}, {10, 11, 12}}
     };
     VioImuView imu = {
         (const VioImuSample *)&samples, offsetof(struct Pair, last) + sizeof samples.last,
         2, offsetof(struct Pair, last)
     };
     VioImuSample sample;
-    if (vio_imu_read(&imu, 0, &sample) != VIO_OK || sample.timestamp_seconds != 1.25) return 3;
-    if (vio_imu_read(&imu, 1, &sample) != VIO_OK || sample.timestamp_seconds != 4.5) return 4;
+    if (vio_imu_read(&imu, 0, &sample) != VIO_OK || sample.timestamp_ns != 1250000000) return 3;
+    if (vio_imu_read(&imu, 1, &sample) != VIO_OK || sample.timestamp_ns != 4500000000) return 4;
     for (size_t i = 0; i < 3; ++i) {
         if (sample.gyro_rad_per_sec[i] != samples.last.gyro_rad_per_sec[i]) return 5;
         if (sample.accel_m_per_sec2[i] != samples.last.accel_m_per_sec2[i]) return 6;
     }
     --imu.len_bytes;
     if (vio_imu_read(&imu, 0, &sample) != VIO_INVALID_PARAMETER) return 7;
-    return sample.timestamp_seconds == 4.5 ? 0 : 8;
+    return sample.timestamp_ns == 4500000000 ? 0 : 8;
 }
 "#;
 
@@ -124,7 +124,8 @@ typedef struct {
 } VioGrayImageView;
 
 typedef struct {
-    double timestamp_seconds, gyro_rad_per_sec[3], accel_m_per_sec2[3];
+    int64_t timestamp_ns;
+    double gyro_rad_per_sec[3], accel_m_per_sec2[3];
 } VioImuSample;
 
 typedef struct {

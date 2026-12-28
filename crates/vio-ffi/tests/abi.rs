@@ -38,7 +38,7 @@ fn c_host_checks_version_without_an_estimator() {
 
 int main(void) {
     uint32_t revision = vio_abi_version();
-    if (revision != 1 || revision != VIO_ABI_VERSION) return 1;
+    if (revision != 2 || revision != VIO_ABI_VERSION) return 1;
     if (vio_abi_check_version(revision) != VIO_OK) return 2;
     VioStatus mismatch = vio_abi_check_version(UINT32_MAX);
     if (mismatch != VIO_INVALID_PARAMETER || mismatch != 4) return 3;
@@ -169,8 +169,8 @@ fn layout_cases() -> [(&'static str, usize); 27] {
         ("VioImuSample.size", size_of::<VioImuSample>()),
         ("VioImuSample.align", align_of::<VioImuSample>()),
         (
-            "VioImuSample.timestamp_seconds",
-            offset_of!(VioImuSample, timestamp_seconds),
+            "VioImuSample.timestamp_ns",
+            offset_of!(VioImuSample, timestamp_ns),
         ),
         (
             "VioImuSample.gyro_rad_per_sec",
@@ -215,7 +215,7 @@ int main(void) {
     ROW("VioGrayImageView.row_stride_bytes", offsetof(VioGrayImageView, row_stride_bytes));
     ROW("VioImuSample.size", sizeof(VioImuSample));
     ROW("VioImuSample.align", _Alignof(VioImuSample));
-    ROW("VioImuSample.timestamp_seconds", offsetof(VioImuSample, timestamp_seconds));
+    ROW("VioImuSample.timestamp_ns", offsetof(VioImuSample, timestamp_ns));
     ROW("VioImuSample.gyro_rad_per_sec", offsetof(VioImuSample, gyro_rad_per_sec));
     ROW("VioImuSample.accel_m_per_sec2", offsetof(VioImuSample, accel_m_per_sec2));
     ROW("VioImuView.size", sizeof(VioImuView));
@@ -314,54 +314,54 @@ int main(void) {
     view.row_stride_bytes = (size_t)-1;
     if (vio_gray_image_read(&view, 0, 0, &pixel) != VIO_INVALID_PARAMETER || pixel != 40)
         return fail("image overflow");
-    VioImuSample sample = {1.25, {1, 2, 3}, {4, 5, 6}};
+    VioImuSample sample = {1250000000, {1, 2, 3}, {4, 5, 6}};
     VioImuSample out = {9, {9, 9, 9}, {9, 9, 9}};
     VioImuView imu = {&sample, sizeof sample, 1, sizeof sample};
-    if (vio_imu_read(&imu, 0, &out) != VIO_OK || out.timestamp_seconds != 1.25)
+    if (vio_imu_read(&imu, 0, &out) != VIO_OK || out.timestamp_ns != 1250000000)
         return fail("imu read");
-    if (vio_imu_read(NULL, 0, &out) != VIO_NULL_POINTER || out.timestamp_seconds != 1.25)
+    if (vio_imu_read(NULL, 0, &out) != VIO_NULL_POINTER || out.timestamp_ns != 1250000000)
         return fail("imu null view");
     if (vio_imu_read(&imu, 0, NULL) != VIO_NULL_POINTER) return fail("imu null out");
     if (vio_imu_read((const VioImuView *)(raw + 1), 0, &out) != VIO_MISALIGNED_POINTER ||
-        out.timestamp_seconds != 1.25)
+        out.timestamp_ns != 1250000000)
         return fail("imu misaligned view");
     if (vio_imu_read(&imu, 0, (VioImuSample *)(raw + 1)) != VIO_MISALIGNED_POINTER)
         return fail("imu misaligned out");
     imu.data = NULL;
-    if (vio_imu_read(&imu, 0, &out) != VIO_NULL_POINTER || out.timestamp_seconds != 1.25)
+    if (vio_imu_read(&imu, 0, &out) != VIO_NULL_POINTER || out.timestamp_ns != 1250000000)
         return fail("imu null data");
     imu.data = (const VioImuSample *)(raw + 1);
-    if (vio_imu_read(&imu, 0, &out) != VIO_MISALIGNED_POINTER || out.timestamp_seconds != 1.25)
+    if (vio_imu_read(&imu, 0, &out) != VIO_MISALIGNED_POINTER || out.timestamp_ns != 1250000000)
         return fail("imu misaligned data");
     imu.data = &sample;
-    if (vio_imu_read(&imu, 1, &out) != VIO_INVALID_PARAMETER || out.timestamp_seconds != 1.25)
+    if (vio_imu_read(&imu, 1, &out) != VIO_INVALID_PARAMETER || out.timestamp_ns != 1250000000)
         return fail("imu index");
     imu.count = 0;
-    if (vio_imu_read(&imu, 0, &out) != VIO_INVALID_PARAMETER || out.timestamp_seconds != 1.25)
+    if (vio_imu_read(&imu, 0, &out) != VIO_INVALID_PARAMETER || out.timestamp_ns != 1250000000)
         return fail("imu empty");
     imu.count = 1;
     imu.sample_stride_bytes = sizeof sample - 1;
-    if (vio_imu_read(&imu, 0, &out) != VIO_INVALID_PARAMETER || out.timestamp_seconds != 1.25)
+    if (vio_imu_read(&imu, 0, &out) != VIO_INVALID_PARAMETER || out.timestamp_ns != 1250000000)
         return fail("imu short stride");
     imu.sample_stride_bytes = sizeof sample + 1;
-    if (vio_imu_read(&imu, 0, &out) != VIO_INVALID_PARAMETER || out.timestamp_seconds != 1.25)
+    if (vio_imu_read(&imu, 0, &out) != VIO_INVALID_PARAMETER || out.timestamp_ns != 1250000000)
         return fail("imu unaligned stride");
     imu.sample_stride_bytes = sizeof sample;
     imu.len_bytes = sizeof sample - 1;
-    if (vio_imu_read(&imu, 0, &out) != VIO_INVALID_PARAMETER || out.timestamp_seconds != 1.25)
+    if (vio_imu_read(&imu, 0, &out) != VIO_INVALID_PARAMETER || out.timestamp_ns != 1250000000)
         return fail("imu span");
     imu.len_bytes = sizeof sample;
     sample.accel_m_per_sec2[2] = NAN;
-    if (vio_imu_read(&imu, 0, &out) != VIO_NON_FINITE_INPUT || out.timestamp_seconds != 1.25)
+    if (vio_imu_read(&imu, 0, &out) != VIO_NON_FINITE_INPUT || out.timestamp_ns != 1250000000)
         return fail("imu nan");
     sample.accel_m_per_sec2[2] = INFINITY;
-    if (vio_imu_read(&imu, 0, &out) != VIO_NON_FINITE_INPUT || out.timestamp_seconds != 1.25)
+    if (vio_imu_read(&imu, 0, &out) != VIO_NON_FINITE_INPUT || out.timestamp_ns != 1250000000)
         return fail("imu inf");
     sample.accel_m_per_sec2[2] = 6;
     imu.count = (size_t)-1;
     imu.len_bytes = (size_t)-1;
     imu.sample_stride_bytes = sizeof sample;
-    if (vio_imu_read(&imu, 0, &out) != VIO_INVALID_PARAMETER || out.timestamp_seconds != 1.25)
+    if (vio_imu_read(&imu, 0, &out) != VIO_INVALID_PARAMETER || out.timestamp_ns != 1250000000)
         return fail("imu overflow");
     return 0;
 }
