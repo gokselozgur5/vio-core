@@ -2,7 +2,7 @@
 
 use vio_frontend::pyramid::{build_pyramid, pyramid_len, GrayImage};
 use vio_frontend::track_table::TrackTable;
-use vio_frontend::tracking::advance_tracks;
+use vio_frontend::tracking::{advance_tracks, TrackingError};
 
 const SIDE: usize = 67;
 const SIZE: (usize, usize) = (SIDE, SIDE);
@@ -48,4 +48,24 @@ fn follows_the_shift_and_never_reuses_a_removed_identity() {
     assert_eq!(track.age(), 3);
     let later = table.insert((30.0, 30.0)).unwrap();
     assert!(later != covered && later != textured);
+}
+
+#[test]
+fn leaves_the_table_untouched_on_an_argument_error() {
+    let pixels = rasterize(texture);
+    let level = [GrayImage::new(&pixels, SIZE, SIDE).unwrap()];
+    let mut table = TrackTable::<2>::new();
+    table.insert((20.0, 32.0)).unwrap();
+    table.insert((45.0, 32.0)).unwrap();
+    table.advance();
+    let before: Vec<_> = table.tracks().copied().collect();
+    for limit in [f64::NAN, f64::INFINITY, -1.0] {
+        let result = advance_tracks(&mut table, &level, &level, limit);
+        assert_eq!(result, Err(TrackingError::InvalidLimit));
+    }
+    let result = advance_tracks(&mut table, &[], &[], 0.2);
+    assert_eq!(result, Err(TrackingError::InvalidPyramid));
+    assert!(table.tracks().copied().eq(before));
+    let mut empty = TrackTable::<2>::new();
+    assert_eq!(advance_tracks(&mut empty, &[], &[], 0.2), Ok(0));
 }
