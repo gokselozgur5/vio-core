@@ -147,3 +147,18 @@ pub fn checked_atan2<T: Scalar>(y: T, x: T) -> Result<T, crate::VioError> {
     }
     Ok(y.atan2(x))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Scalar;
+
+    fn expression<T: Scalar>(a: T, b: T, c: T, d: T) -> T {
+        -(a + b) * c / d
+    }
+
+    #[test]
+    fn scalar_bound_alone_offers_closed_arithmetic() {
+        assert_eq!(expression(1.0_f32, 2.0, 4.0, 8.0), -1.5);
+        assert_eq!(expression(1.0_f64, 2.0, 4.0, 8.0), -1.5);
+    }
+}
