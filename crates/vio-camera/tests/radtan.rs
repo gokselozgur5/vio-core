@@ -331,3 +331,13 @@ fn rejects_folded_points_when_the_segment_polynomial_overflows() {
     let outcome = folded.project(&camera, &ray);
     assert_eq!(outcome, Err(VioError::InvalidProjection));
 }
+
+#[test]
+fn rejects_a_fold_inside_radius_one_in_the_split_proof() {
+    let camera = Pinhole::new(1.0_f64, 1.0, 0.0, 0.0).unwrap();
+    let lens = RadTan::new([-1.68, 1.296, 0.02, 0.0]).unwrap();
+    // The determinant is negative near radius 0.625 and positive at the point.
+    let ray = Vec3::from_rows([[0.0], [-2.0], [1.0]]);
+    let outcome = lens.project(&camera, &ray);
+    assert_eq!(outcome, Err(VioError::InvalidProjection));
+}
