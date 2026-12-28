@@ -111,3 +111,27 @@ fn matches_at_the_true_disparity_beside_an_occluder() {
     assert!((found.disparity - 4.35).abs() < 0.1);
     assert!((found.right.1 - at.1).abs() < 0.1);
 }
+
+#[test]
+fn rejects_an_occluded_feature_that_returns_too_far() {
+    let left = rasterize(|x, y| (35.0 + (x - 45.0).powi(2) + (y - 32.0).powi(2)).min(230.0));
+    // The right view moves two pixels left, and a flat edge covers its lower part.
+    let right = rasterize(|x, y| match y >= 30.0 {
+        true => 60.0,
+        false => f64::from(left[y as usize * SIDE + (x as usize + 2).min(SIDE - 1)]),
+    });
+    let reference = [GrayImage::new(&left, SIZE, SIDE).unwrap()];
+    let target = [GrayImage::new(&right, SIZE, SIDE).unwrap()];
+    let at = (45.0, 32.0);
+    let run = |max_return_distance| {
+        let config = StereoMatchConfig {
+            max_row_error: 2.0,
+            max_return_distance,
+            ..CONFIG
+        };
+        match_stereo(&reference, &target, at, 0.0, config)
+    };
+    assert!(track(&reference, &target, at, at).is_ok());
+    assert_eq!(run(0.2), Err(StereoMatchError::Track(KltError::Diverged)));
+    assert!(run(2.0).is_ok());
+}
