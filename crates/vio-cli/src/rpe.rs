@@ -1,5 +1,6 @@
 use crate::truth_mask::island_of;
 use crate::TimedPose;
+use std::fmt;
 use vio_math::{Se3, VioError};
 
 /// Why relative pose error could not be computed.
@@ -11,6 +12,19 @@ pub enum RpeError {
     NonFiniteInput,
     NonMonotonicTimestamp,
 }
+
+impl fmt::Display for RpeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::ZeroInterval => f.write_str("the interval is not positive"),
+            Self::EmptyPairs => f.write_str("no pose pairs at the interval"),
+            Self::NonFiniteInput => f.write_str("non-finite input"),
+            Self::NonMonotonicTimestamp => f.write_str("timestamps do not increase"),
+        }
+    }
+}
+
+impl std::error::Error for RpeError {}
 
 /// RMSE, per-pair translation and rotation residuals, and skipped pair count.
 #[derive(Debug, Clone, PartialEq)]
