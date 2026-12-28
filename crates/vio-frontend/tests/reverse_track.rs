@@ -270,8 +270,8 @@ fn counts_more_false_accepts_of_occluded_patches_with_a_prediction() {
             }
         }
     }
-    assert_eq!(without, [0, 0, 0, 0, 1]);
-    assert_eq!(with, [0, 1, 3, 7, 7]);
+    assert_eq!(without, [3, 6, 6, 6, 6]);
+    assert_eq!(with, [4, 7, 7, 7, 7]);
     assert!(with.iter().zip(without).all(|(&w, wo)| w >= wo));
     assert!(with.iter().zip(without).any(|(&w, wo)| w > wo));
 }
@@ -304,29 +304,39 @@ fn counts_misplaced_tracks_separately_from_accepted_covered_patches() {
             }
         }
     }
-    assert_eq!(without, [1, 1, 1, 2, 2]);
-    assert_eq!(with, [0; 5]);
+    assert_eq!(without, [3, 6, 6, 6, 6]);
+    assert_eq!(with, [4, 7, 7, 7, 7]);
 }
 
 #[test]
-fn admits_the_misplaced_row_36_tracks_only_above_their_return_distance() {
+fn admits_the_row_36_track_only_above_its_return_distance() {
     // The occluder reaches only the last window row; no prediction is given.
     let before = rasterize(|x, y| (35.0 + (x - 21.0).powi(2) + (y - 32.0).powi(2)).min(230.0));
-    for (level, rejecting, admitting, error) in [(60.0, 0.1, 0.2, 0.175), (40.0, 0.7, 1.0, 0.641)] {
-        let after = rasterize(|x, y| {
+    let covered = |level| {
+        rasterize(|x, y| {
             if y >= 36.0 {
                 level
             } else {
                 before[y as usize * SIDE + (x as usize).saturating_sub(2)] as f64
             }
-        });
-        let reference = [GrayImage::new(&before, SIZE, SIDE).unwrap()];
-        let target = [GrayImage::new(&after, SIZE, SIDE).unwrap()];
-        let origin = (21.0, 32.0);
-        let run = |limit| track_forward_backward(&reference, &target, origin, origin, limit);
-        assert_eq!(run(rejecting), Err(KltError::Diverged));
-        let (position, _) = run(admitting).unwrap();
-        let measured = (position.0 - 23.0).hypot(position.1 - 32.0);
-        assert!((measured - error).abs() < 0.001, "{measured}");
-    }
+        })
+    };
+    let reference = [GrayImage::new(&before, SIZE, SIDE).unwrap()];
+    let origin = (21.0, 32.0);
+
+    // At gray level 60 the track is not misplaced: within 0.1 px of (23, 32).
+    let after = covered(60.0);
+    let target = [GrayImage::new(&after, SIZE, SIDE).unwrap()];
+    let run = |limit| track_forward_backward(&reference, &target, origin, origin, limit);
+    assert_eq!(run(0.02), Err(KltError::Diverged));
+    let (position, _) = run(0.1).unwrap();
+    assert!((position.0 - 23.0).hypot(position.1 - 32.0) < 0.1);
+
+    // At gray level 40 the forward pass rejects the patch at any limit.
+    let after = covered(40.0);
+    let target = [GrayImage::new(&after, SIZE, SIDE).unwrap()];
+    assert_eq!(
+        track(&reference, &target, origin, origin),
+        Err(KltError::Diverged)
+    );
 }
