@@ -129,18 +129,46 @@ fn csv_number<T: std::str::FromStr>(text: &str) -> Result<T, MetricsError> {
     text.parse().map_err(|_| MetricsError::InvalidValue)
 }
 
-fn csv_record(fields: &[&str]) -> Result<SequenceMetrics, MetricsError> {
-    let [sequence, matched, discarded, skipped, alignment, scale, "m", "rad", ate, rpe_m, rpe_rad, interval] =
+/// Reads one field. Returns it, whether it ended its record, and the text left.
+fn csv_next(text: &str) -> Option<(String, bool, &str)> {
+    let mut field = String::new();
+    let mut rest = text;
+    let quoted = text.strip_prefix('"');
+    if let Some(mut inside) = quoted {
+        loop {
+            let (part, after) = inside.split_once('"')?;
+            field.push_str(part);
+            let Some(more) = after.strip_prefix('"') else {
+                rest = after;
+                break;
+            };
+            field.push('"');
+            inside = more;
+        }
+    }
+    let end = rest.find([',', '\n'])?;
+    if quoted.is_some() && end != 0 {
+        return None;
+    }
+    field.push_str(&rest[..end]);
+    Some((field, rest[end..].starts_with('\n'), &rest[end + 1..]))
+}
+
+fn csv_record(fields: &[String]) -> Result<SequenceMetrics, MetricsError> {
+    let [sequence, matched, discarded, skipped, alignment, scale, translation, rotation, ate, rpe_m, rpe_rad, interval] =
         fields
     else {
         return Err(MetricsError::InvalidValue);
     };
+    if translation != "m" || rotation != "rad" {
+        return Err(MetricsError::InvalidValue);
+    }
     let record = SequenceMetrics {
         sequence: sequence.to_string(),
         matched: csv_number(matched)?,
         discarded: csv_number(discarded)?,
         skipped: csv_number(skipped)?,
-        alignment: match *alignment {
+        alignment: match alignment.as_str() {
             "se3" => Alignment::Se3,
             "sim3" => Alignment::Sim3,
             _ => return Err(MetricsError::InvalidValue),
@@ -161,12 +189,22 @@ pub fn read_metrics_csv(text: &str) -> Result<Vec<SequenceMetrics>, MetricsError
         .strip_prefix(CSV_HEADER)
         .and_then(|rest| rest.strip_prefix('\n'))
         .ok_or(MetricsError::InvalidValue)?;
-    body.split_inclusive('\n')
-        .map(|line| {
-            let line = line.strip_suffix('\n').ok_or(MetricsError::InvalidValue)?;
-            csv_record(&line.split(',').collect::<Vec<_>>())
-        })
-        .collect()
+    let mut records = Vec::new();
+    let mut fields = Vec::new();
+    let mut rest = body;
+    while !rest.is_empty() {
+        let (field, ends_record, after) = csv_next(rest).ok_or(MetricsError::InvalidValue)?;
+        fields.push(field);
+        rest = after;
+        if ends_record {
+            records.push(csv_record(&fields)?);
+            fields.clear();
+        }
+    }
+    if !fields.is_empty() {
+        return Err(MetricsError::InvalidValue);
+    }
+    Ok(records)
 }
 
 fn json_string(value: &str) -> String {
