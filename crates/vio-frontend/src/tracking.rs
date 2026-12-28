@@ -1,0 +1,43 @@
+//! Moves the tracks of a table from one frame to the next.
+
+use crate::klt::{track_forward_backward, KltError};
+use crate::pyramid::GrayImage;
+use crate::track_table::{TrackId, TrackTable};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrackingError {
+    /// The return distance limit is negative or not finite.
+    InvalidLimit,
+    InvalidPyramid,
+}
+
+/// Tracks every live track with the forward-backward check, removes the ones
+/// that fail it, ages the table by one frame and returns the number kept.
+///
+/// An error leaves the table untouched. An empty table returns `Ok(0)`, and
+/// the pyramids are then not checked.
+pub fn advance_tracks<const N: usize>(
+    table: &mut TrackTable<N>,
+    reference: &[GrayImage<'_>],
+    target: &[GrayImage<'_>],
+    max_return_distance: f64,
+) -> Result<usize, TrackingError> {
+    // The check reports a bad limit as divergence, which would empty the table.
+    if !max_return_distance.is_finite() || max_return_distance < 0.0 {
+        return Err(TrackingError::InvalidLimit);
+    }
+    let mut live: [Option<(TrackId, (f64, f64))>; N] = [None; N];
+    for (slot, track) in live.iter_mut().zip(table.tracks()) {
+        *slot = Some((track.id(), track.position()));
+    }
+    for (id, at) in live.into_iter().flatten() {
+        match track_forward_backward(reference, target, at, at, max_return_distance) {
+            // The identity is live and a tracked position is finite.
+            Ok((position, _)) => drop(table.observe(id, position)),
+            Err(KltError::InvalidPyramid) => return Err(TrackingError::InvalidPyramid),
+            Err(_) => drop(table.remove(id)),
+        }
+    }
+    table.advance();
+    Ok(table.tracks().count())
+}
