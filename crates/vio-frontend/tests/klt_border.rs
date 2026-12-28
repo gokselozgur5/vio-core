@@ -82,7 +82,7 @@ fn returns_from_a_coarsest_level_narrower_than_a_window() {
     let reference: Vec<_> = build(&still, &mut a).unwrap().collect();
     let target: Vec<_> = build(&moved, &mut b).unwrap().collect();
     // The estimate overshoots, so both earlier backward starts fail and reach the clamp.
-    let result = track_forward_backward(&reference, &target, (8.5, 32.0), (36.0, 32.0), 0.5);
+    let result = track_forward_backward(&reference, &target, (5.0, 40.0), (23.0, 40.0), 0.5);
     assert!(result.is_err(), "{result:?}");
 }
 
@@ -102,7 +102,7 @@ fn does_not_retry_a_missed_backward_pass_that_skipped_no_level() {
     let (mut a, mut b) = (storage(), storage());
     let reference = pyramid(&image(0.0), &mut a);
     let target = pyramid(&image(7.0), &mut b);
-    let result = track_forward_backward(&reference, &target, (60.0, 82.0), (61.0, 86.0), 0.5);
+    let result = track_forward_backward(&reference, &target, (110.0, 192.0), (140.0, 192.0), 0.5);
     assert_eq!(result, Err(KltError::Diverged));
 }
 
@@ -111,7 +111,7 @@ fn keeps_diverged_when_the_retry_after_a_skipped_level_fails() {
     let (mut a, mut b) = (storage(), storage());
     let reference = pyramid(&image(0.0), &mut a);
     let target = pyramid(&image(7.0), &mut b);
-    let result = track_forward_backward(&reference, &target, (20.0, 244.0), (31.0, 238.0), 0.5);
+    let result = track_forward_backward(&reference, &target, (220.0, 460.0), (220.0, 472.0), 0.5);
     assert_eq!(result, Err(KltError::Diverged));
 }
 
