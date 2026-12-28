@@ -27,9 +27,10 @@ fn track_level(
     reference: GrayImage<'_>,
     target: GrayImage<'_>,
     (x, y): (f64, f64),
-    (mut u, mut v): (f64, f64),
+    estimate: &mut (f64, f64),
     max_alternation: f64,
-) -> Result<(f64, f64), KltError> {
+) -> Result<(), KltError> {
+    let (mut u, mut v) = *estimate;
     let radius = RADIUS as f64;
     let mut template = [PatchSample {
         intensity: 0.0,
@@ -80,18 +81,18 @@ fn track_level(
         let alternates =
             step <= max_alternation * max_alternation && su * su + sv * sv <= 0.001 * 0.001;
         if step <= 0.001 * 0.001 || alternates {
+            if alternates {
+                *estimate = (u + 0.5 * du, v + 0.5 * dv);
+            }
             if squared_error > AREA as f64 * 20.0 * 20.0 {
                 return Err(KltError::Diverged);
             }
-            return Ok(if alternates {
-                (u + 0.5 * du, v + 0.5 * dv)
-            } else {
-                (u, v)
-            });
+            return Ok(());
         }
         previous = (du, dv);
         u += du;
         v += dv;
+        *estimate = (u, v);
     }
     Err(KltError::Diverged)
 }
@@ -150,19 +151,22 @@ pub fn track_with_skips(
     let mut skipped = 0;
     for level in (0..levels).rev() {
         let scale = (1usize << level) as f64;
-        estimate = match track_level(
+        let entered = estimate;
+        match track_level(
             reference[level],
             target[level],
             (x / scale, y / scale),
-            estimate,
+            &mut estimate,
             if level == 0 { 0.1 } else { 0.25 },
         ) {
             Err(KltError::Sampling(PatchError::IncompleteSupport)) if level > 0 => {
                 skipped += 1;
-                estimate
+                estimate = entered;
             }
+            // A coarse level only supplies the start of the next finer one.
+            Err(_) if level > 0 => {}
             result => result?,
-        };
+        }
         if level > 0 {
             estimate = (2.0 * estimate.0, 2.0 * estimate.1);
         }
