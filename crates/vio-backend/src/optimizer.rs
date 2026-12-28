@@ -118,9 +118,8 @@ impl<const W: usize> KeyframeWindow<W, f64> {
             if trial.accepted
                 && small_decrease
                 && !options.cost_tolerance.is_some_and(|tolerance| {
-                    equations
-                        .scaled_damped_step(scale, 0.0)
-                        .is_ok_and(|(_, predicted)| predicted > tolerance * equations.cost)
+                    undamped_prediction(&equations, scale)
+                        .is_some_and(|predicted| predicted > tolerance * equations.cost)
                 })
             {
                 return Ok((LmStop::SmallDecrease, equations.cost));
@@ -134,4 +133,27 @@ impl<const W: usize> KeyframeWindow<W, f64> {
         }
         Ok((LmStop::TrialLimit, equations.cost))
     }
+}
+
+/// Cost reduction the undamped step predicts. A singular Hessian is solved with
+/// a damping of 1e-9 times its largest scaled diagonal entry instead.
+fn undamped_prediction<const N: usize>(
+    equations: &NormalEquations<N>,
+    scale: &[f64; N],
+) -> Option<f64> {
+    let step = match equations.scaled_damped_step(scale, 0.0) {
+        Err(VioError::SingularMatrix) => {
+            let largest = (0..N)
+                .map(|i| equations.hessian[i][i] * scale[i] * scale[i])
+                .fold(0.0, f64::max);
+            // A zero damping would repeat the solve that just failed.
+            if largest > 0.0 {
+                equations.scaled_damped_step(scale, 1e-9 * largest)
+            } else {
+                return None;
+            }
+        }
+        step => step,
+    };
+    step.ok().map(|(_, predicted)| predicted)
 }
