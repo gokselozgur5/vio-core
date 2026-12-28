@@ -312,3 +312,22 @@ fn accepts_a_regular_ray_far_off_the_axis() {
     let refused = Err(VioError::InvalidProjection);
     assert_eq!(folded.project(&camera, &ray(-1.5)), refused);
 }
+
+#[test]
+fn rejects_folded_points_when_the_segment_polynomial_overflows() {
+    let refused = Err(VioError::InvalidProjection);
+    let camera = Pinhole::new(1.0_f32, 1.0, 0.0, 0.0).unwrap();
+    let folded = RadTan::new([-0.42_f32, 0.081, 0.01, 0.0]).unwrap();
+    for y in [-1e4_f32, -1e5] {
+        let ray = Vec3::from_rows([[0.0], [y], [1.0]]);
+        assert_eq!(folded.project(&camera, &ray), refused, "{y}");
+    }
+    let regular = RadTan::new([-0.28_f32, 0.074, 0.00019, 0.000018]).unwrap();
+    let ray = Vec3::from_rows([[0.0], [1e5], [1.0]]);
+    assert!(regular.project(&camera, &ray).is_ok());
+    let camera = Pinhole::new(1.0_f64, 1.0, 0.0, 0.0).unwrap();
+    let folded = RadTan::new([-0.42, 0.081, 0.01, 0.0]).unwrap();
+    let ray = Vec3::from_rows([[0.0], [-1e45], [1.0]]);
+    let outcome = folded.project(&camera, &ray);
+    assert_eq!(outcome, Err(VioError::InvalidProjection));
+}
