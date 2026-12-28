@@ -72,7 +72,7 @@ fn track_level(
         if !step.is_finite() || step > 4.0 * 4.0 {
             return Err(KltError::Diverged);
         }
-        // The gradients jump at pixel centers, so steps can alternate around one.
+        // The target slope jumps at pixel centers, so steps can alternate around one.
         let (su, sv) = (du + previous.0, dv + previous.1);
         let alternates =
             step <= max_alternation * max_alternation && su * su + sv * sv <= 0.001 * 0.001;
@@ -112,6 +112,11 @@ fn track_level(
 /// A step that cancels the previous one to within 0.001 pixels also converges,
 /// at the midpoint and under the same intensity limit, if it is at most 0.1
 /// pixels at level zero or 0.25 pixels of that level at coarser levels.
+///
+/// This is a forward pass alone and checks nothing against the reference
+/// afterwards. When coarse levels fail on repeated or covered texture it can
+/// return a position far from the true one, so callers that keep the result use
+/// [`track_forward_backward`].
 pub fn track(
     reference: &[GrayImage<'_>],
     target: &[GrayImage<'_>],
@@ -192,9 +197,9 @@ pub fn track_with_skips(
 /// position and the Euclidean distance between the original and returned
 /// positions, both in level-zero pixels.
 ///
-/// A prediction starts the backward pass nearer the origin, which can lower
-/// the return distance of an occluded patch. It can also let the forward pass
-/// converge on a covered patch. Do not reuse a limit tuned without predictions.
+/// A prediction starts the backward pass nearer the origin, and it can let the
+/// forward pass converge on a covered patch. Do not reuse a limit tuned without
+/// predictions.
 ///
 /// False accepts of a covered patch over nine synthetic occluder offsets, with
 /// a 2 pixel motion and an exact prediction:
