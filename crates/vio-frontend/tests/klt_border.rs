@@ -91,10 +91,10 @@ fn retries_a_backward_pass_that_skipped_a_level_and_missed() {
     let (mut a, mut b) = (storage(), storage());
     let reference = pyramid(&image(0.0), &mut a);
     let target = pyramid(&image(7.0), &mut b);
-    // The predicted backward start, 712.5, has no support at the coarsest level.
-    let result = track_forward_backward(&reference, &target, (701.0, 432.5), (696.5, 432.5), 0.5);
+    // The predicted backward start, 716, has no support at the coarsest level.
+    let result = track_forward_backward(&reference, &target, (701.0, 40.0), (693.0, 40.0), 0.5);
     let ((x, y), _) = result.expect("the retry from the forward match returns");
-    assert!((x - 708.0).hypot(y - 432.5) < 0.1, "({x}, {y})");
+    assert!((x - 708.0).hypot(y - 40.0) < 0.1, "({x}, {y})");
 }
 
 #[test]
