@@ -233,9 +233,14 @@ where
         }
         let direction = [x / r, y / r];
         let near = self.segment_determinant(direction);
-        // Reversed, the coefficients give `u^8 D(1 / u)`, of the sign of `D`.
+        // Reversed, with `n` the degree of `D` along the direction, the
+        // coefficients give `u^n D(1 / u)`, of the sign of `D`.
         let mut reversed = self.determinant_powers(direction);
         reversed.reverse();
+        // A zero leading coefficient is a factor `u`, which could underflow.
+        while reversed[0] == T::ZERO {
+            reversed.rotate_left(1);
+        }
         let mut d = bernstein(reversed);
         // One de Casteljau pass keeps the part `[1 / r, 1]`.
         let t = T::ONE / r;
