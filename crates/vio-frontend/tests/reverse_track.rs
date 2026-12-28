@@ -200,14 +200,15 @@ fn keeps_the_tight_alternation_bound_at_level_zero() {
 
 #[test]
 fn rejects_alternation_above_the_step_or_intensity_limit() {
-    let bowl = |k: f64, cx: f64, offset: f64| {
-        rasterize(|x, y| (35.0 + k * ((x - cx).powi(2) + (y - 32.0).powi(2))).min(230.0) + offset)
-    };
     // The first row alternates by 0.5 px, above the step bound. The second
-    // exceeds the RMS limit.
+    // alternates by 0.08 px and exceeds the RMS limit.
     let rows = [
         (blob(32.0), blob(32.0).map(doubled), 32.25),
-        (bowl(16.0, 32.0, 0.0), bowl(16.0, 32.25, 25.0), 32.0),
+        (
+            blob(32.0),
+            blob(32.0).map(|pixel| doubled(pixel) + 25),
+            32.04,
+        ),
     ];
     for (row, (before, after, start)) in rows.into_iter().enumerate() {
         let reference = [GrayImage::new(&before, SIZE, SIDE).unwrap()];
