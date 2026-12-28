@@ -81,3 +81,17 @@ fn a_fixture_is_removed_when_a_test_panics() {
     assert!(result.is_err());
     assert!(!path.exists(), "{} was left behind", path.display());
 }
+
+#[test]
+fn the_usage_text_keeps_the_record_formats_with_replay() {
+    let output = Command::new(env!("CARGO_BIN_EXE_vio-cli"))
+        .output()
+        .unwrap();
+    let text = String::from_utf8(output.stderr).unwrap();
+    let position = |needle: &str| text.find(needle).unwrap_or_else(|| panic!("{text}"));
+    assert!(position("imu ") < position("vio-cli evaluate"), "{text}");
+    assert!(
+        text.contains("ESTIMATE and REFERENCE are CSV files as written by replay"),
+        "{text}"
+    );
+}
