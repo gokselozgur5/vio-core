@@ -79,6 +79,7 @@ fn a_fixture_is_removed_when_a_test_panics() {
         panic!("an assertion failed");
     }));
     assert!(result.is_err());
+    assert!(!path.as_os_str().is_empty(), "no fixture was created");
     assert!(!path.exists(), "{} was left behind", path.display());
 }
 
