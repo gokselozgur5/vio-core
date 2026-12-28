@@ -369,3 +369,29 @@ fn accepts_a_far_ray_when_the_segment_polynomial_overflows_without_k2() {
     let ray = Vec3::from_rows([[0.0], [1e88], [1.0]]);
     assert!(lens.project(&camera, &ray).is_ok());
 }
+
+#[test]
+fn unproject_accepts_a_root_where_distorted_terms_cancel() {
+    let camera = Pinhole::new(1.0_f64, 1.0, 0.0, 0.0).unwrap();
+    let rows = [
+        (
+            [
+                -0.01269900438860911,
+                0.00013443225009725508,
+                -0.043907991388156355,
+                -0.018039937452314005,
+            ],
+            [-14.957399012869635, 1.686158646663702],
+        ),
+        ([-0.0191, 0.000183, -0.203, -0.354], [-6.62, 2.26]),
+    ];
+    for (coefficients, [x, y]) in rows {
+        let lens = RadTan::new(coefficients).unwrap();
+        let pixel = lens.project(&camera, &Vec3::from_rows([[x], [y], [1.0]]));
+        let ray = lens.unproject(&camera, &pixel.unwrap()).expect("root");
+        let [[a], [b], [c]] = ray.into_rows();
+        let norm = (x * x + y * y + 1.0).sqrt();
+        assert_near([a, b], [x / norm, y / norm], 1e-12);
+        assert!((c - 1.0 / norm).abs() <= 1e-12);
+    }
+}
