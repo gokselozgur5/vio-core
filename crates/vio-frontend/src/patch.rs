@@ -38,6 +38,23 @@ pub fn sample_bilinear(
     Ok(interpolate(image, (ix, iy), (x - ix as f64, y - iy as f64)))
 }
 
+/// Samples intensity alone, with the support rule of [`sample_bilinear`].
+pub fn sample_intensity(image: GrayImage<'_>, (x, y): (f64, f64)) -> Result<f64, PatchError> {
+    if !x.is_finite() || !y.is_finite() {
+        return Err(PatchError::NonFiniteOrigin);
+    }
+    let (ix, iy) = (x as usize, y as usize);
+    let (width, height) = image.size();
+    if x < 0.0 || y < 0.0 || ix >= width - 1 || iy >= height - 1 {
+        return Err(PatchError::IncompleteSupport);
+    }
+    let (u, v) = (x - ix as f64, y - iy as f64);
+    let (top, bottom) = (image.row(iy).unwrap(), image.row(iy + 1).unwrap());
+    let (a, b) = (f64::from(top[ix]), f64::from(top[ix + 1]));
+    let (c, d) = (f64::from(bottom[ix]), f64::from(bottom[ix + 1]));
+    Ok((1.0 - v) * (a + u * (b - a)) + v * (c + u * (d - c)))
+}
+
 fn interpolate(image: GrayImage<'_>, (x, y): (usize, usize), (u, v): (f64, f64)) -> PatchSample {
     let top = image.row(y).unwrap();
     let bottom = image.row(y + 1).unwrap();

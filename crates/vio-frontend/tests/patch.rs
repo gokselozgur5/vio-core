@@ -1,4 +1,6 @@
-use vio_frontend::patch::{sample_bilinear, sample_patch, PatchError, PatchSample};
+use vio_frontend::patch::{
+    sample_bilinear, sample_intensity, sample_patch, PatchError, PatchSample,
+};
 use vio_frontend::pyramid::GrayImage;
 
 const SENTINEL: PatchSample = PatchSample {
@@ -107,5 +109,32 @@ fn rejects_invalid_arguments_without_modifying_output() {
     ] {
         assert_eq!(sample_patch(image, origin, size, &mut output), Err(error));
         assert_eq!(output, [SENTINEL; 1]);
+    }
+}
+
+#[test]
+fn samples_intensity_alone_with_the_support_of_bilinear_sampling() {
+    // Rows of 3x + 7y * y on a 4 by 3 image with one padding byte per row.
+    let pixels = [0, 3, 6, 9, 255, 7, 10, 13, 16, 255, 28, 31, 34, 37];
+    let image = GrayImage::new(&pixels, (4, 3), 5).unwrap();
+    // At y = 1.5 the rows 1 and 2 give 7 and 28, so 17.5 plus 3x.
+    assert_eq!(sample_intensity(image, (1.25, 1.5)), Ok(21.25));
+    for at in [(0.0, 0.0), (2.75, 0.5), (0.5, 1.75)] {
+        let expected = sample_bilinear(image, at).map(|sample| sample.intensity);
+        assert_eq!(sample_intensity(image, at), expected, "{at:?}");
+    }
+    for at in [(3.0, 0.0), (0.0, 2.0), (-0.25, 0.0), (0.0, -0.25)] {
+        assert_eq!(
+            sample_intensity(image, at),
+            Err(PatchError::IncompleteSupport),
+            "{at:?}"
+        );
+    }
+    for at in [(f64::NAN, 0.0), (0.0, f64::INFINITY)] {
+        assert_eq!(
+            sample_intensity(image, at),
+            Err(PatchError::NonFiniteOrigin),
+            "{at:?}"
+        );
     }
 }
