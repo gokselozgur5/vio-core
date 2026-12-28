@@ -58,13 +58,14 @@ fn valid_scale(alignment: Alignment, scale: f64) -> bool {
     }
 }
 
-/// Rejects empty names, a zero RPE interval, non-finite or negative errors, and
-/// a scale that the alignment cannot produce.
+/// Rejects empty names, a zero match count, an RPE interval that is not
+/// positive, non-finite or negative errors, and a scale that the alignment
+/// cannot produce.
 pub fn validate_metrics(record: &SequenceMetrics) -> Result<(), MetricsError> {
     if record.sequence.is_empty() {
         return Err(MetricsError::EmptySequence);
     }
-    if record.matched == 0 || record.rpe_interval_ns == 0 {
+    if record.matched == 0 || record.rpe_interval_ns <= 0 {
         return Err(MetricsError::InvalidValue);
     }
     if !valid_scale(record.alignment, record.scale) {
