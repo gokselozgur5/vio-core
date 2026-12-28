@@ -43,11 +43,31 @@ fn interpolate(image: GrayImage<'_>, (x, y): (usize, usize), (u, v): (f64, f64))
     let bottom = image.row(y + 1).unwrap();
     let (a, b) = (f64::from(top[x]), f64::from(top[x + 1]));
     let (c, d) = (f64::from(bottom[x]), f64::from(bottom[x + 1]));
+    let blend = |[a, b, c, d]: [f64; 4]| (1.0 - v) * (a + u * (b - a)) + v * (c + u * (d - c));
+    let slopes = [(x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1)].map(|at| central(image, at));
     PatchSample {
-        intensity: (1.0 - v) * (a + u * (b - a)) + v * (c + u * (d - c)),
-        dx: (1.0 - v) * (b - a) + v * (d - c),
-        dy: (1.0 - u) * (c - a) + u * (d - b),
+        intensity: blend([a, b, c, d]),
+        dx: blend(slopes.map(|slope| slope.0)),
+        dy: blend(slopes.map(|slope| slope.1)),
     }
+}
+
+/// Half the difference of the two neighbors of a pixel along each axis.
+/// A neighbor beyond the image is the one reflected about the edge pixel.
+fn central(image: GrayImage<'_>, (x, y): (usize, usize)) -> (f64, f64) {
+    let (width, height) = image.size();
+    let at = |x: usize, y: usize| f64::from(image.row(y).unwrap()[x]);
+    let near = |i: usize, n: usize| {
+        (
+            if i == 0 { 1 } else { i - 1 },
+            (i + 1).min(n - 1) - usize::from(i + 1 == n),
+        )
+    };
+    let ((left, right), (up, down)) = (near(x, width), near(y, height));
+    (
+        0.5 * (at(right, y) - at(left, y)),
+        0.5 * (at(x, down) - at(x, up)),
+    )
 }
 
 /// Samples a rectangular patch into row-major caller-provided storage.
