@@ -65,7 +65,7 @@ fn rejects_covered_and_unsupported_features() {
     let (left, covered) = (pyramid(&left, &mut a), pyramid(&covered, &mut b));
     assert_eq!(
         match_stereo(&left, &covered, (33.2, 31.4), 4.0, CONFIG),
-        Err(StereoMatchError::Track(KltError::IllConditioned))
+        Err(StereoMatchError::Track(KltError::Diverged))
     );
     assert!(matches!(
         match_stereo(&left, &left, (2.0, 31.4), 0.0, CONFIG),
@@ -100,15 +100,14 @@ fn keeps_bounds_inclusive_and_refuses_bad_values() {
 }
 
 #[test]
-fn rejects_an_occluder_the_forward_pass_accepts() {
+fn matches_at_the_true_disparity_beside_an_occluder() {
     let at = (33.2, 31.4);
     let left = rasterize(texture);
     let right = rasterize(|x, y| if x < 20.0 { 60.0 } else { texture(x + 4.35, y) });
     let (mut a, mut b) = (Vec::new(), Vec::new());
     let (left, right) = (pyramid(&left, &mut a), pyramid(&right, &mut b));
     assert!(track(&left, &right, at, (at.0 - 4.0, at.1)).is_ok());
-    assert_eq!(
-        match_stereo(&left, &right, at, 4.0, CONFIG),
-        Err(StereoMatchError::Track(KltError::Diverged))
-    );
+    let found = match_stereo(&left, &right, at, 4.0, CONFIG).unwrap();
+    assert!((found.disparity - 4.35).abs() < 0.1);
+    assert!((found.right.1 - at.1).abs() < 0.1);
 }
